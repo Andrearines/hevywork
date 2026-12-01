@@ -36,6 +36,57 @@ class CustomExerciseValidationException implements Exception {
   String toString() => message;
 }
 
+class MuscleSelection {
+  final String target;
+  final List<String> secondaryMuscles;
+
+  const MuscleSelection({
+    required this.target,
+    this.secondaryMuscles = const [],
+  });
+
+  ValidatedMuscleSelection validate() {
+    final cleanTarget = _normalizeTarget(target);
+    final cleanSecondary = <String>[];
+    final seen = <String>{};
+    final canonicalTarget = canonicalTargetMuscle(cleanTarget);
+    for (final muscle in secondaryMuscles) {
+      final normalized = _normalizeSecondary(muscle);
+      final canonical = canonicalSecondaryMuscle(normalized);
+      if (canonical == null) {
+        throw const CustomExerciseValidationException(
+          'Selecciona músculos secundarios conocidos',
+        );
+      }
+      if (canonical == canonicalTarget || !seen.add(canonical)) {
+        throw const CustomExerciseValidationException(
+          'No repitas el objetivo ni los músculos secundarios',
+        );
+      }
+      cleanSecondary.add(canonical);
+    }
+    return ValidatedMuscleSelection(
+      target: cleanTarget,
+      secondaryMuscles: List.unmodifiable(cleanSecondary),
+      muscleGroup: cleanSecondary.isEmpty
+          ? canonicalTarget ?? cleanTarget
+          : cleanSecondary.first,
+    );
+  }
+}
+
+class ValidatedMuscleSelection {
+  final String target;
+  final List<String> secondaryMuscles;
+  final String muscleGroup;
+
+  const ValidatedMuscleSelection({
+    required this.target,
+    required this.secondaryMuscles,
+    required this.muscleGroup,
+  });
+}
+
 class CustomExerciseDraft {
   final String name;
   final String bodyPart;
@@ -94,35 +145,18 @@ class CustomExerciseDraft {
       );
     }
 
-    final cleanTarget = _normalizeTarget(target);
-    final cleanSecondary = <String>[];
-    final seen = <String>{};
-    final canonicalTarget = canonicalTargetMuscle(cleanTarget);
-    for (final muscle in secondaryMuscles) {
-      final normalized = _normalizeSecondary(muscle);
-      final canonical = canonicalSecondaryMuscle(normalized);
-      if (canonical == null) {
-        throw const CustomExerciseValidationException(
-          'Selecciona músculos secundarios conocidos',
-        );
-      }
-      if (canonical == canonicalTarget || !seen.add(canonical)) {
-        throw const CustomExerciseValidationException(
-          'No repitas el objetivo ni los músculos secundarios',
-        );
-      }
-      cleanSecondary.add(canonical);
-    }
+    final muscles = MuscleSelection(
+      target: target,
+      secondaryMuscles: secondaryMuscles,
+    ).validate();
 
     return ValidatedCustomExercise(
       name: cleanName,
       bodyPart: cleanBodyPart,
       equipment: cleanEquipment,
-      target: cleanTarget,
-      secondaryMuscles: cleanSecondary,
-      muscleGroup: cleanSecondary.isEmpty
-          ? canonicalTarget ?? cleanTarget
-          : cleanSecondary.first,
+      target: muscles.target,
+      secondaryMuscles: muscles.secondaryMuscles,
+      muscleGroup: muscles.muscleGroup,
       restSeconds: restSeconds,
     );
   }

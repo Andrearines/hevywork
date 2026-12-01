@@ -29,6 +29,8 @@ const Map<String, Set<String>> remoteColumns = {
     'target_rir',
     'suggested_weight_kg',
     'notes',
+    'rest_ends_at',
+    'rest_paused_seconds',
   },
   'workout_sets': {
     'id',
@@ -97,6 +99,43 @@ const Map<String, Set<String>> remoteColumns = {
     'notes',
   },
   'progress_photos': {'id', 'user_id', 'date', 'view', 'path'},
+  'custom_exercises': {
+    'id',
+    'user_id',
+    'name',
+    'body_part',
+    'equipment',
+    'target',
+    'muscle_group',
+    'secondary_muscles',
+    'rest_seconds',
+    'image_path',
+    'image_mime_type',
+    'client_updated_at',
+  },
+  'exercise_preferences': {
+    'id',
+    'user_id',
+    'exercise_id',
+    'rest_seconds',
+    'target',
+    'muscle_group',
+    'secondary_muscles',
+  },
+};
+
+/// Columnas cuyo `null` es un valor de dominio y debe viajar al remoto:
+/// borrado de imagen, restauración muscular, ausencia de preferencia y
+/// transiciones de countdown. El resto conserva el filtro general de nulos.
+const Map<String, Set<String>> nullableRemoteColumns = {
+  'custom_exercises': {'image_path', 'image_mime_type', 'client_updated_at'},
+  'exercise_preferences': {
+    'rest_seconds',
+    'target',
+    'muscle_group',
+    'secondary_muscles',
+  },
+  'workout_exercises': {'rest_ends_at', 'rest_paused_seconds'},
 };
 
 /// Convierte el payload encolado en la fila que Postgres espera (RF-13).
@@ -119,27 +158,29 @@ Map<String, dynamic> buildRemoteRow({
     throw StateError('El payload de $table no es un objeto JSON');
   }
 
+  final nullable = nullableRemoteColumns[table] ?? const <String>{};
   final row = <String, dynamic>{
     for (final entry in payload.entries)
       if (columns.contains(entry.key) &&
-          // En el perfil el nulo es un valor: borrar el nombre, el sexo o la
-          // altura debe propagarse al remoto, no quedarse con el anterior.
-          (entry.value != null || table == 'profiles'))
+          (entry.value != null ||
+              table == 'profiles' ||
+              nullable.contains(entry.key)))
         entry.key: entry.value,
   };
 
   if (table == 'body_metrics') {
-    // Clave compuesta (user_id, date): el payload no trae `id`, pero debe
-    // traer la fecha civil en ISO.
     if (row['date'] == null) {
       throw StateError('El payload de $table no trae date');
+    }
+  } else if (table == 'exercise_preferences') {
+    // La identidad remota es (user_id, exercise_id), no el UUID local.
+    if (row['exercise_id'] == null) {
+      throw StateError('El payload de $table no trae exercise_id');
     }
   } else if (table != 'profiles' && row['id'] == null) {
     throw StateError('El payload de $table no trae id');
   }
 
-  // `profiles` se identifica por el uuid de auth (PK `id`); el resto de
-  // tablas llevan `user_id` para RLS.
   if (table == 'profiles') {
     row['id'] = userId;
   } else {
@@ -147,10 +188,23 @@ Map<String, dynamic> buildRemoteRow({
   }
 
   if (table == 'progress_photos') {
-    // El objeto vive en la carpeta del usuario autenticado (política del
-    // bucket): la clave se deriva siempre de `user_id` real, no del id
-    // local, que puede diferir tras el claim.
     row['path'] = '${row['user_id']}/${row['id']}.jpg';
+  }
+
+  if (table == 'custom_exercises') {
+    // La clave de Storage se deriva siempre del Auth UID real. La ruta
+    // absoluta local del payload solo indica si existe imagen.
+    row['image_path'] = payload['image_path'] == null
+        ? null
+        : '$userId/${row['id']}';
+  }
+
+  for (final key in const ['secondary_muscles']) {
+    final value = row[key];
+    if (value is String) {
+      final decoded = jsonDecode(value);
+      row[key] = decoded;
+    }
   }
 
   if (table == 'workouts') {

@@ -13,7 +13,9 @@ import 'package:hevywork/data/sync/sync_engine.dart';
 import 'package:hevywork/domain/services/rest_notifier.dart';
 import 'package:hevywork/domain/units.dart';
 import 'package:hevywork/main.dart';
+import 'package:hevywork/ui/views/exercise_info_view.dart';
 import 'package:hevywork/ui/views/live_workout_view.dart';
+import 'package:hevywork/ui/widgets/exercise_thumb.dart';
 
 class FakeRestNotifier implements RestNotificationService {
   final List<({String timerKey, DateTime when})> scheduled = [];
@@ -1436,6 +1438,168 @@ void main() {
       await unmount(tester);
     }
   });
+
+  testWidgets(
+    'editar y restaurar músculos conserva borradores, sets y timers en Live',
+    (tester) async {
+      final now = DateTime.now().copyWith(millisecond: 0, microsecond: 0);
+      final workout = await workoutRepository.startWorkout();
+      final item = await workoutRepository.addExercise(
+        workoutId: workout.id,
+        exerciseId: 'bench-press',
+      );
+      final storedSet = await workoutRepository.logSet(
+        workoutExerciseId: item.id,
+        weightKg: 60,
+        reps: 8,
+        rir: 2,
+      );
+      await catalogRepository.updateRestSeconds('bench-press', 135);
+      await workoutRepository.startRestTimer(
+        workoutExerciseId: item.id,
+        now: now,
+      );
+      await workoutRepository.pauseRestTimer(item.id, now);
+      await workoutRepository.saveRestTimer(
+        workout.id,
+        endsAt: now.add(const Duration(seconds: 300)),
+      );
+      expect((await storedItem(item.id)).restPausedSeconds, 135);
+      final workoutJson = (await localDb.select(localDb.workouts).getSingle())
+          .toJson();
+      final itemJson = (await storedItem(item.id)).toJson();
+      final setJson = (await localDb.select(localDb.workoutSets).getSingle())
+          .toJson();
+
+      await pumpView(
+        tester,
+        workout.id,
+        clock: () => now,
+        notifier: FakeRestNotifier(),
+      );
+      expect(find.text('PECTORALS'), findsOneWidget);
+      expect(find.text('EN PAUSA'), findsOneWidget);
+      expect(find.text('2:15'), findsOneWidget);
+      expect(find.text('5:00'), findsNWidgets(2));
+
+      final fields = [
+        find.byKey(Key('set-weight-${item.id}')),
+        find.byKey(Key('set-reps-${item.id}')),
+        find.byKey(Key('set-rir-${item.id}')),
+        find.byKey(Key('set-weight-${storedSet.id}')),
+        find.byKey(Key('set-reps-${storedSet.id}')),
+        find.byKey(Key('set-rir-${storedSet.id}')),
+      ];
+      final controllers = [
+        for (final field in fields) tester.widget<TextField>(field).controller!,
+      ];
+      await tester.enterText(fields[0], '82.5');
+      await tester.enterText(fields[1], '9');
+      await tester.enterText(fields[2], '1');
+      await tester.pump();
+
+      Future<void> openMuscleEditor() async {
+        await tester.ensureVisible(find.byType(ExerciseThumb));
+        await tester.pump();
+        await tester.tap(find.byType(ExerciseThumb));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(ExerciseInfoView), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byKey(const Key('muscle-target')), findsOneWidget);
+      }
+
+      Future<void> backToLive() async {
+        expect(find.byType(ExerciseInfoView), findsOneWidget);
+        await tester.ensureVisible(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(LiveWorkoutView), findsOneWidget);
+      }
+
+      void expectDraftPreserved() {
+        final values = ['82.5', '9', '1', '60', '8', '2'];
+        for (var i = 0; i < fields.length; i++) {
+          final field = tester.widget<TextField>(fields[i]);
+          expect(field.controller, same(controllers[i]));
+          expect(field.controller!.text, values[i]);
+        }
+      }
+
+      Future<void> expectWorkoutPreserved() async {
+        expect(
+          (await localDb.select(localDb.workouts).getSingle()).toJson(),
+          workoutJson,
+        );
+        expect((await storedItem(item.id)).toJson(), itemJson);
+        expect(
+          (await localDb.select(localDb.workoutSets).getSingle()).toJson(),
+          setJson,
+        );
+        expect(
+          (await localDb.select(localDb.exercisePreferences).getSingle())
+              .restSeconds,
+          135,
+        );
+        expect(find.text('EN PAUSA'), findsOneWidget);
+        expect(find.text('2:15'), findsOneWidget);
+        expect(find.text('5:00'), findsNWidgets(2));
+      }
+
+      await openMuscleEditor();
+      await tester.tap(find.byKey(const Key('muscle-target')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final targetOption = find.text('biceps').last;
+      await tester.ensureVisible(targetOption);
+      await tester.pump();
+      await tester.tap(targetOption);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.ensureVisible(
+        find.byKey(const Key('muscle-secondary-triceps')),
+      );
+      await tester.tap(find.byKey(const Key('muscle-secondary-triceps')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('muscle-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToLive();
+
+      expect(find.text('BICEPS'), findsOneWidget);
+      expect(find.text('TRICEPS'), findsOneWidget);
+      expectDraftPreserved();
+      await expectWorkoutPreserved();
+
+      await openMuscleEditor();
+      await tester.ensureVisible(find.byKey(const Key('muscle-restore')));
+      await tester.tap(find.byKey(const Key('muscle-restore')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byKey(const Key('muscle-restore-confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToLive();
+
+      expect(find.text('PECTORALS'), findsOneWidget);
+      expect(find.text('CHEST'), findsOneWidget);
+      expect(find.text('BICEPS'), findsNothing);
+      expectDraftPreserved();
+      await expectWorkoutPreserved();
+      await unmount(tester);
+    },
+  );
 
   testWidgets('golden: LiveWorkoutView con datos (T-009 / SCR-03)', (
     tester,

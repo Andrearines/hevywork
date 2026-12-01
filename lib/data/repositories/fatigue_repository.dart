@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,6 +5,7 @@ import '../../domain/fatigue_trend.dart';
 import '../../domain/muscle_fatigue.dart';
 import '../local/database.dart';
 import '../util/combine_latest.dart';
+import 'effective_exercise.dart';
 
 /// Terna que alimenta la UI de fatiga (spec 014, RF-8): el mapa del caché,
 /// el desglose semanal de zonas y la tendencia diaria de 14 días, todo
@@ -53,9 +52,7 @@ class FatigueRepository {
       final existing = await (_db.select(
         _db.muscleFatigue,
       )..where((t) => t.localUserId.equals(profile.localUserId))).get();
-      final existingByMuscle = {
-        for (final row in existing) row.muscle: row,
-      };
+      final existingByMuscle = {for (final row in existing) row.muscle: row};
 
       final toInsert = <MuscleFatigueCompanion>[];
       final toReplace = <MuscleFatigueRow>[];
@@ -70,19 +67,23 @@ class FatigueRepository {
           continue;
         }
         if (current == null) {
-          toInsert.add(MuscleFatigueCompanion.insert(
-            localUserId: profile.localUserId,
-            muscle: entry.key,
-            fatigue: entry.value,
-            raw: rawValue,
-            computedAt: clock,
-          ));
+          toInsert.add(
+            MuscleFatigueCompanion.insert(
+              localUserId: profile.localUserId,
+              muscle: entry.key,
+              fatigue: entry.value,
+              raw: rawValue,
+              computedAt: clock,
+            ),
+          );
         } else {
-          toReplace.add(current.copyWith(
-            fatigue: entry.value,
-            raw: rawValue,
-            computedAt: clock,
-          ));
+          toReplace.add(
+            current.copyWith(
+              fatigue: entry.value,
+              raw: rawValue,
+              computedAt: clock,
+            ),
+          );
         }
       }
       final removed = [
@@ -145,8 +146,9 @@ class FatigueRepository {
   /// caché del mapa con zonas semanales y tendencia de 14 días derivadas de
   /// las series. Vuelve a emitir cuando cambian las series (workouts/sets)
   /// o cuando cambia el caché (`muscle_fatigue`).
-  Stream<FatiguePanel> watchFatiguePanel({DateTime? now}) {
+  Stream<FatiguePanel> watchFatiguePanel({DateTime? now}) async* {
     final clock = now ?? DateTime.now();
+    final profile = await _profile();
     final zonesAndTrend = _db
         .select(_db.workoutSets)
         .join([
@@ -164,14 +166,23 @@ class FatigueRepository {
             _db.exercises,
             _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
           ),
+          leftOuterJoin(
+            _db.exercisePreferences,
+            _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+                _db.exercisePreferences.localUserId.equals(
+                  profile.localUserId,
+                ) &
+                _db.exercises.origin.equals('catalog'),
+          ),
         ])
         .watch()
         .asyncMap((rows) => _zonesAndTrend(rows, clock));
-    return combineLatest2(watchFatigue(), zonesAndTrend, (fatigue, rest) => (
-          fatigue: fatigue,
-          zones: rest.zones,
-          trend: rest.trend,
-        ));
+    yield* combineLatest2(
+      watchFatigue(),
+      zonesAndTrend,
+      (fatigue, rest) =>
+          (fatigue: fatigue, zones: rest.zones, trend: rest.trend),
+    );
   }
 
   /// Desglose semanal por zona (spec 008, RF-24): volumen, series y fatiga
@@ -202,14 +213,17 @@ class FatigueRepository {
   }
 
   Future<LocalProfile> _profile() async {
-    final profiles = await (_db.select(_db.localProfiles)..where((t) => t.id.equals(1))).get();
+    final profiles = await (_db.select(
+      _db.localProfiles,
+    )..where((t) => t.id.equals(1))).get();
     if (profiles.isNotEmpty) return profiles.first;
     // Crear perfil por defecto si no existe
-    await (_db.into(_db.localProfiles)).insert(
-      LocalProfilesCompanion.insert(localUserId: Uuid().v4()),
-    );
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: Uuid().v4()));
     // Retornar el perfil recién creado
-    return await (_db.select(_db.localProfiles)..where((t) => t.id.equals(1))).getSingle();
+    return await (_db.select(
+      _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
   }
 
   /// Fecha de cierre de una sesión para el cálculo de fatiga (RF-5 de la
@@ -234,6 +248,7 @@ class FatigueRepository {
   /// que las series de la sesión activa también alimentan el cálculo.
   Future<List<FatigueSet>> _setsOf(List<String> workoutIds) async {
     if (workoutIds.isEmpty) return const [];
+    final profile = await _profile();
     final joined =
         await (_db.select(_db.workoutSets).join([
               innerJoin(
@@ -250,6 +265,14 @@ class FatigueRepository {
                 _db.exercises,
                 _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
               ),
+              leftOuterJoin(
+                _db.exercisePreferences,
+                _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+                    _db.exercisePreferences.localUserId.equals(
+                      profile.localUserId,
+                    ) &
+                    _db.exercises.origin.equals('catalog'),
+              ),
             ])..where(
               _db.workouts.id.isIn(workoutIds) &
                   _db.workouts.status.isIn(['finished', 'active']),
@@ -265,14 +288,6 @@ class FatigueRepository {
   _zonesAndTrend(List<TypedResult> rows, DateTime clock) async {
     final profile = await _profile();
     final fatigueSets = _setsFromRows(rows);
-    // Convierte FatigueSet a ExerciseSetRow para la tendencia de fatiga.
-    // Se pierde información de endedAt/secondaries, pero se conserva el volumen
-    // y el tipo de serie.
-    final exerciseSets = [
-      for (int i = 0; i < fatigueSets.length; i++)
-        fatiguesetToExerciseSetRow(fatigueSets[i], i),
-    ];
-
     final cacheRows = await (_db.select(
       _db.muscleFatigue,
     )..where((t) => t.localUserId.equals(profile.localUserId))).get();
@@ -285,7 +300,7 @@ class FatigueRepository {
         now: clock,
       ),
       trend: fatigueTrend(
-        sets: exerciseSets,
+        sets: fatigueSets,
         days: kFatigueTrendDays,
         now: clock,
       ),
@@ -302,31 +317,18 @@ class FatigueRepository {
       final set = row.readTable(_db.workoutSets);
       if (!set.completed || set.reps <= 0) continue;
       final workout = row.readTable(_db.workouts);
+      final exercise = projectEffectiveExercise(
+        row.readTable(_db.exercises),
+        row.readTableOrNull(_db.exercisePreferences),
+      );
       sets.add((
         endedAt: workout.endedAt ?? workout.startedAt,
         volume: set.weightKg * set.reps,
         setType: set.setType,
-        target: row.readTable(_db.exercises).target,
-        secondaryMuscles: _decodeSecondaries(
-          row.readTable(_db.exercises).secondaryMuscles,
-        ),
+        target: exercise.target,
+        secondaryMuscles: decodeSecondaryMuscles(exercise.secondaryMuscles),
       ));
     }
     return sets;
-  }
-
-  /// `secondary_muscles` del catálogo como lista (JSON array); vacío si el
-  /// valor es null o no es un array válido.
-  static List<String> _decodeSecondaries(String? json) {
-    if (json == null || json.isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(json);
-      if (decoded is List) {
-        return [for (final value in decoded) value.toString()];
-      }
-    } on FormatException {
-      return const [];
-    }
-    return const [];
   }
 }

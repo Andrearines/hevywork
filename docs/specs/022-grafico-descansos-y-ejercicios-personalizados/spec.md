@@ -1,17 +1,20 @@
 # Spec 022 — Gráfico, descansos y ejercicios personalizados
 
-**Estado: APROBADA — DESIGN y alcance confirmados por el usuario el 2026-11-23.**
-**Tarea actual:** **T-004 IMPLEMENTADA — PENDIENTE DE REVISIÓN FINAL.** T-001,
-T-002 y T-003 están **APROBADAS**. El último revisor confirmó corregidos todos los
-defectos técnicos de T-004, sin nuevos hallazgos bloqueantes/mayores/menores; su
-único rechazo restante era Q-008, ahora cerrada por D-135. Esto no aprueba T-004:
-el cierre documental posterior a D-135 está completado y debe recibir un nuevo
-veredicto final independiente. La observación menor de T-002 sigue diferida. T-005 y
-T-006 no se han iniciado; no se reabren producto ni DESIGN.
+**Estado: CERRADA EN ALCANCE LOCAL/SEAMS — 2026-12-01.**
+**Tarea actual:** **ninguna/spec022 cerrada**. **T-001…T-006 APROBADAS** y spec
+**completada funcional y técnicamente en el alcance local/seams ejecutado**, mediante
+revisión independiente, no autoaprobación. La revisión final de T-006 iter5 no encontró
+hallazgos bloqueantes/mayores/menores y confirmó validador T004 real en sink/refresh,
+async anti-solape, D-169/D-170 y **1050=1188−138**. Tests/analyze son evidencia
+declarada no reejecutada por el revisor y `/tmp` fue inaccesible. Hosted/RLS/Storage
+siguen sin verificar (D-144); su despliegue/validación queda pendiente antes de
+producción. HEAD/origin `ccdaf263…` sin cambios. Chart textScaler diferido y MapLibre
+investigación independiente quedan fuera. **No se afirma Supabase aplicado ni production
+readiness.**
 
 La spec 021 está cerrada y aprobada; esta petición nueva no la reabre ni cambia sus
-criterios. Q-006 quedó cerrada por D-117, Q-007 por D-119 y Q-008 por D-135. El
-diseño vinculante está en `DESIGN.md` y los contratos de datos en `docs/db.md`.
+criterios. Q-006 quedó cerrada por D-117, Q-007 por D-119, Q-008 por D-135 y Q-009 por
+D-139. El diseño vinculante está en `DESIGN.md` y los contratos de datos en `docs/db.md`.
 
 ## 1. Contexto y objetivo
 
@@ -192,7 +195,7 @@ spec.
 | NFR-03 | Cada cambio drift incrementa `schemaVersion` y pasa por `build_runner`; cada cambio remoto usa una migración por tarea, RLS y `user_id`. | Tests de migración local y revisión SQL/políticas antes de aplicar. |
 | NFR-04 | Las pantallas mantienen AA, targets ≥44 dp y comportamiento usable a 320/375/640/1024 dp con `textScaler` hasta 1.3. | Tests widget/unitarios, semántica y comprobaciones de overflow sin goldens. |
 | NFR-05 | La puerta es `flutter test --exclude-tags golden` completa en verde y `flutter analyze` sin incidencias; ningún PNG se modifica. | Salida completa de ambos comandos y comprobación de hashes/diff de PNG. |
-| NFR-06 | Se preservan la 021, el trabajo ajeno y los archivos no relacionados; no se hacen commits/push nuevos sin permiso expreso. Las únicas excepciones son conservar los commits/push ya existentes/publicados delimitados por D-119 y D-135, sin reescribir historial. | Revisión de estado/diff al inicio y cierre de cada tarea; D-119 nombra exactamente `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` para T-001 y D-135 `9c2ec8a2c6f019177996658009d85a7260e098eb` para T-004; cualquier commit/push nuevo exige permiso independiente. |
+| NFR-06 | Se preservan la 021, el trabajo ajeno y los archivos no relacionados; no se hacen commits/push nuevos sin permiso expreso. Las únicas excepciones son conservar los commits/push ya existentes/publicados delimitados por D-119, D-135 y D-139, sin reescribir historial. | Revisión de estado/diff al inicio y cierre de cada tarea; D-119 nombra exactamente `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` para T-001, D-135 `9c2ec8a2c6f019177996658009d85a7260e098eb` para T-004 y D-139 `ccdaf2637c188ed0be677136c24c8f38bebd1f76` para T-005; cualquier commit/push nuevo exige permiso independiente. |
 | NFR-07 | Los contadores se calculan contra `DateTime`, no contra ticks, y la UI no se bloquea por sincronización. | Tests con reloj fijo, pausa/reanudación y latencia/fallo de red. |
 | NFR-08 | Una réplica nunca sobrescribe una mutación local pendiente; el servidor resuelve el orden final con `updated_at`. | Tests de dos réplicas, cola pendiente y conflictos de subida/descarga. |
 
@@ -202,7 +205,7 @@ spec.
 - Sustituir el catálogo maestro ni editar sus datos originales para personalizar
   músculos: se usa una personalización reversible.
 - Añadir dependencias, generar goldens, modificar PNG o hacer commits/push nuevos
-  sin permiso expreso. D-119 y D-135 solo exceptúan conservar los commits/push
+  sin permiso expreso. D-119, D-135 y D-139 solo exceptúan conservar los commits/push
   históricos expresamente indicados; no autorizan reescritura ni operaciones Git futuras.
 - Reescribir toda la sincronización sin un caso rojo que lo justifique.
 - Aplicar migraciones o cambiar `database.g.dart` durante la planificación.
@@ -290,8 +293,164 @@ autoría ni ejecutar operaciones Git. D-135 no habilita ningún otro commit/push
 permiso ni reset, revert, rebase, clean o reescritura, y no autoriza a commitear las
 correcciones o documentación posteriores.
 
-**Estado vigente:** T-004 está **IMPLEMENTADA — PENDIENTE DE REVISIÓN FINAL**. El
+**Estado histórico del handoff:** T-004 está **IMPLEMENTADA — PENDIENTE DE REVISIÓN FINAL**. El
 cierre documental del implementador posterior a D-135 está completado; debe someterse
 a una nueva revisión final independiente. D-135 no aprueba la tarea ni modifica
 CA-13…CA-16. **T-005 y T-006 permanecen bloqueadas y sin iniciar** hasta que T-004
 reciba aprobación expresa.
+
+## 14. Revisión final T-004 y activación de T-005 — 2026-11-28
+
+La revisión final devolvió **APROBADO** para T-004, sin hallazgos bloqueantes, mayores
+o menores y sin pendientes dentro de la tarea. Confirmó D-135/Q-008 correctamente
+limitados al commit/push `9c2ec8a2c6f019177996658009d85a7260e098eb`, sin escrituras
+Git posteriores ni cambios técnicos que invalidaran la revisión. Se conserva la
+limitación de evidencia: revisor en solo lectura, 862/862 no golden/analyze 0, hashes
+y ausencia de staged declarados, y `/tmp` inaccesible.
+
+Quedan **T-001…T-004 APROBADAS** y se activa **`tarea_actual: T-005`**, delimitada en
+`tasks.md` contra CA-17…CA-19, US-04, FR-08/FR-09/FR-17 y SCR-09. Las decisiones
+D-136…D-138 concretan validación compartida, persistencia/restauración y proyección
+reactiva sin alterar estos criterios. T-005 reutiliza v19/v20, sin migración,
+build_runner, sincronización, dependencias, PNG ni operaciones Git de escritura.
+**T-006 permanece bloqueada** hasta la aprobación de T-005.
+
+## 15. Q-009 — Cerrada por D-139; T-005 pendiente de revisión final
+
+El último revisor confirmó que **los cuatro defectos técnicos de T-005 están
+corregidos**, sin nuevos hallazgos bloqueantes, mayores ni menores. Su rechazo era
+exclusivamente **Q-009**, relativo al commit/push hijo no cubierto por D-135. La puerta
+declarada es **914/914 pruebas no golden** y `flutter analyze` con **0 incidencias**,
+con evidencias en `/tmp/opencode/hevywork-t005-iter1/`; el revisor no la reejecutó y
+esta actualización documental tampoco.
+
+La respuesta explícita del usuario **«sí»** cierra Q-009 mediante **D-139** y autoriza
+conservar como válidos exclusivamente el commit
+`ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`) y su push ya realizado a
+`origin/2.2.0`. Es **hijo directo** de
+`9c2ec8a2c6f019177996658009d85a7260e098eb`; **D-135 solo cubre el padre** y no este
+commit/push.
+
+HEAD y `origin/2.2.0` actuales se conservan en el hash autorizado, sin atribuir autoría
+ni reescribir historial. Esta actualización no ejecutó operaciones Git. D-139 no habilita
+ningún otro commit/push sin permiso ni reset, revert, rebase o clean, y las correcciones
+o documentación posteriores no pueden formar otro commit sin permiso.
+
+**Estado histórico del handoff:** T-005 está **IMPLEMENTADA — PENDIENTE DE REVISIÓN FINAL
+INDEPENDIENTE**. El cierre del implementador posterior a D-139 está completado y el único
+siguiente paso es una nueva revisión final independiente. D-139 no aprueba la tarea ni
+modifica CA-17…CA-19. **T-006 permanece bloqueada y se deja para mañana por petición
+expresa del usuario**, además de requerir la aprobación de T-005.
+El documento independiente `docs/research/2026-11-28-mapas-outdoor-maplibre.md` se
+conserva intacto y fuera de T-005.
+
+## 16. Revisión final T-005 y activación de T-006 — 2026-11-30
+
+La revisión final devolvió **APROBADO** para T-005, sin hallazgos bloqueantes, mayores
+o menores y sin pendientes. Confirmó D-139/Q-009 limitados al commit/push
+`ccdaf2637c188ed0be677136c24c8f38bebd1f76`, HEAD/origin sin transiciones posteriores
+y código aceptado intacto. La evidencia 914/914 no golden/analyze 0 y manifiestos fue
+declarada; revisor en solo lectura y `/tmp` inaccesible.
+
+Quedan **T-001…T-005 APROBADAS** y se activa **`tarea_actual: T-006`**, reanudada por
+el usuario el 2026-11-30 con implementador asignado **`opencode-go/hy4`**. El encargo
+normativo está en `tasks.md` §T-006 y las decisiones D-140…D-144 concretan orquestación,
+outbox/adopción, media y límites de evidencia sin cambiar CA-20…CA-23 ni el contrato de
+`docs/db.md`. No hay preguntas abiertas; cualquier cambio estructural no previsto debe
+volver como bloqueo al planner.
+
+T-006 ejecutó una única migración drift 20→21 con build_runner y redactó una única
+migración Supabase, **sin aplicar cambios hosted** (sin autorización, credenciales ni
+stack local). Las iteraciones correctoras 3, 4 y 5 no cambiaron el esquema ni
+ejecutaron `build_runner`. Incluye outbox/push/pull, media, segunda réplica, dos
+usuarios y Perfil con cinco estados, con adopción por presencia remota y sin
+relojes (D-169, que refina D-165), bytes custom obligatorios (D-170) y validación
+real completa de esos bytes (D-171/D-172). La puerta no golden completa
+(88 suites, `testStart=testDone=1188` eventos del runner, 138 ocultos, **1050
+pruebas reales/visibles**, 0 errores; recuento corregido en D-168) y `flutter
+analyze` están en verde; la revisión independiente sigue pendiente y el
+implementador no aprueba la tarea. MapLibre y el chart diferido permanecen
+fuera; sin dependencias, PNG ni Git de escritura.
+
+## 17. Corrección adicional autorizada — D-169/D-170 (2026-12-01)
+
+Tras tres iteraciones, el usuario autorizó continuar con **«si termina»**, limitado a
+los dos bloqueantes siguientes y al implementador **`opencode-go/hy4`**. Ambos están
+**IMPLEMENTADOS en la iteración correctora 4**; T-006 queda **IMPLEMENTADA —
+PENDIENTE DE REVISIÓN INDEPENDIENTE**, no aprobada ni cerrada. No existe una
+decisión de producto no cubierta: la fuente de verdad Supabase y la protección de
+mutaciones explícitas ya están aprobadas en constitution, spec y `docs/db.md`.
+
+**D-169:** en la rama `localWinsAdoption` de las nueve entidades legacy, si la identidad
+existe remoto, Supabase prevalece sin comparar timestamps y no se ejecuta upsert de
+adopción; si no existe, se adopta la copia local una vez y en orden referencial.
+Pending/dead-letter explícitos, incluidos durante prefetch, siguen protegidos por su
+outbox normal. Prefetch fallido aborta antes de push/marca con atención y datos intactos.
+D-165 queda superada únicamente en comparación de relojes; su prefetch/aborto permanece.
+Pruebas obligatorias: skew ±días, remoto existente, local-only, pending, segundo
+dispositivo y prefetch fallido.
+
+**D-170:** un fallo de descarga/validación/persistencia de imagen custom durante pull
+invalida el ciclo, activa atención y no fija/renueva `last_successful_sync_at`. Un
+`uploaded` sin bytes locales válidos cuenta como media pendiente aunque conserve
+metadata/`image_path`; no hay Actualizado hasta descargar bytes válidos en un ciclo
+completo. El reintento es idempotente, sin alta/upload/duplicados, y conserva
+`ThumbFallback`, la carrera A→B y el archivo/metadata. Pruebas: fallo→sin fecha/
+atención, siguiente éxito, path corrupto, idempotencia y race/offline.
+
+No se cambian schemaVersion, SQL, dependencias, MapLibre/chart ni hosted. El cierre exige
+regresiones rojo→verde, puerta completa no golden + analyze y revisión independiente;
+esta planificación no ejecutó producción, pruebas, Git ni hosted.
+
+**Resultado de la iteración 4 (bitácora):** `t006_iter4_test.dart` 11 regresiones,
+rojo **5 verdes / 6 rojos** → verde **11/11**; lote dirigido/adyacente 21 suites
+**240/240**; `flutter test --exclude-tags golden --reporter json` **salida 0**,
+`done.success=true`, **87 suites**, `testStart=testDone=1170`, **137 ocultos**,
+**1033 pruebas reales/visibles**, **0 errores/0 fallos/0 skips**; `flutter analyze`
+**0**; `dart format --output=none --set-exit-if-changed` **0 cambios** sobre los 9
+Dart modificados; `git diff --check` limpio; sin `build_runner` (`schemaVersion=21`
+y `tables/*.dart`/`database.g.dart` intactos). `pubspec.lock` `f3f5f644…`, 34/34
+PNG, MapLibre `3e86601b…`, una sola SQL `spec022` sin aplicar hosted y HEAD
+`ccdaf2637c188ed0be677136c24c8f38bebd1f76` intactos. Recuento histórico corregido
+(D-168): 1133/134/**999**, 1149/135/**1014**, 1158/136/**1022**,
+1170/137/**1033**. **Límite hosted (D-144):** sin Supabase CLI/`psql` ni stack
+local; RLS/Storage reales, sintaxis PostgreSQL ejecutada y despliegue siguen sin
+verificar. Revisor independiente obligatorio; sin autoaprobación.
+
+**Resultado de la iteración 5 (corrección final):** se eliminó
+`hasValidCustomImageSignature` y los dos boundaries usan
+`validateCustomImageBytes` real (D-171); `refresh` hace I/O y validación
+`await`, con `_refreshInFlight` anti-solape (D-172). `t006_iter5_test.dart`
+reutiliza JPEG6B, PNG sin IDAT, PNG CRC inválido, WebP sin payload, arbitrarios
+y válidos en refresh/sink/ciclo: rojo **7 verdes / 8 rojos** → **17/17**. Lote
+dirigido/adyacente de **27 suites, 351/351**; `flutter test --exclude-tags golden
+--reporter json` **salida 0**, `done.success=true`, **88 suites**,
+`testStart=testDone=1188`, **138 ocultos**, **1050 pruebas reales/visibles**,
+**0 errores/0 fallos/0 skips**; `flutter analyze` **0**; formato de 6 Dart **0
+cambios**; `git diff --check` limpio. `schemaVersion=21`, sin `build_runner`,
+`pubspec.lock` `f3f5f644…`, 34/34 PNG, MapLibre `3e86601b…`, una SQL `spec022`
+sin hosted y HEAD `ccdaf2637c188ed0be677136c24c8f38bebd1f76` intactos. Recuento
+(D-168): 1133/134/**999**, 1149/135/**1014**, 1158/136/**1022**,
+1170/137/**1033**, **1188/138/1050**. **Límite hosted (D-144):** sin Supabase
+CLI/`psql` ni stack local; RLS/Storage reales, sintaxis PostgreSQL ejecutada y
+despliegue siguen sin verificar. **T-006 queda IMPLEMENTADA — PENDIENTE DE
+REVISIÓN INDEPENDIENTE**, sin autoaprobación ni cierre de spec.
+
+## 18. Revisión final T-006 y cierre de la spec — 2026-12-01
+
+La revisión independiente de T-006 iter5 devolvió **APROBADO**, sin hallazgos
+bloqueantes, mayores o menores. Confirmó el validador real T004 en sink/refresh,
+async anti-solape, D-169/D-170 y el recuento **1050=1188−138**. **T-001…T-006 quedan
+APROBADAS** y `tarea_actual: ninguna/spec022 cerrada`.
+
+La spec queda **completada/cerrada funcional y técnicamente en el alcance local/seams
+ejecutado**, sin autoaprobación. Se conservan las iteraciones y D-140…D-172, sin nuevas
+decisiones ni preguntas. Tests/analyze son evidencia declarada, no reejecutada por el
+revisor, y `/tmp` fue inaccesible. HEAD/origin permanecen en
+`ccdaf2637c188ed0be677136c24c8f38bebd1f76`, sin cambios.
+
+**Pendientes explícitos fuera del alcance ejecutado:** despliegue y validación hosted
+de SQL/RLS/Storage antes de producción (D-144); observación chart textScaler diferida;
+MapLibre como investigación independiente, no implementación. **No se afirma Supabase
+aplicado ni production readiness.** Este registro no modificó código/tests/MapLibre/
+pubspec/PNG y no ejecutó suite/Git/hosted.

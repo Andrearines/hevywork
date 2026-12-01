@@ -459,6 +459,163 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets(
+    'editar y restaurar músculos conserva borradores, controladores y series',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final routine = await routineRepository.createRoutine(
+        name: 'Rutina muscular',
+        exercises: const [
+          RoutineExerciseDraft(
+            exerciseId: 'bench-press',
+            sets: [
+              RoutineSetDraft(reps: 8, rir: 2, weightKg: 60, restSeconds: 120),
+            ],
+          ),
+        ],
+      );
+      final originalItem = await localDb
+          .select(localDb.routineExercises)
+          .getSingle();
+      final originalSet = (await routineRepository.routineSets(originalItem.id))
+          .single;
+      final itemJson = originalItem.toJson();
+      final setJson = originalSet.toJson();
+      await pumpEditor(tester, routine: routine);
+
+      final nameField = find.byKey(const Key('routine-name'));
+      final kgField = find.byKey(Key('draft-set-kg-${originalSet.id}'));
+      final repsField = find.byKey(Key('draft-set-reps-${originalSet.id}'));
+      final rirField = find.byKey(Key('draft-set-rir-${originalSet.id}'));
+      final restField = find.byKey(Key('draft-set-rest-${originalSet.id}'));
+      final controllers = [
+        for (final field in [
+          nameField,
+          kgField,
+          repsField,
+          rirField,
+          restField,
+        ])
+          tester.widget<TextField>(field).controller!,
+      ];
+      await tester.enterText(nameField, 'Rutina sin guardar');
+      await tester.enterText(kgField, '77.5');
+      await tester.enterText(repsField, '9');
+      await tester.enterText(rirField, '1');
+      await tester.enterText(restField, '135');
+      await tester.pump();
+
+      Future<void> openMuscleEditor() async {
+        await tester.ensureVisible(find.byType(ExerciseThumb));
+        await tester.pump();
+        await tester.tap(find.byType(ExerciseThumb));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(ExerciseInfoView), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byKey(const Key('muscle-target')), findsOneWidget);
+      }
+
+      Future<void> backToRoutine() async {
+        await tester.ensureVisible(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(RoutineEditorView), findsOneWidget);
+      }
+
+      void expectDraftPreserved() {
+        final fields = [nameField, kgField, repsField, rirField, restField];
+        final values = ['Rutina sin guardar', '77.5', '9', '1', '135'];
+        for (var i = 0; i < fields.length; i++) {
+          final field = tester.widget<TextField>(fields[i]);
+          expect(field.controller, same(controllers[i]));
+          expect(field.controller!.text, values[i]);
+        }
+      }
+
+      Future<void> expectStoredRowsPreserved() async {
+        expect(
+          (await localDb.select(localDb.routineExercises).getSingle()).toJson(),
+          itemJson,
+        );
+        expect(
+          (await routineRepository.routineSets(originalItem.id)).single
+              .toJson(),
+          setJson,
+        );
+      }
+
+      await openMuscleEditor();
+      await tester.tap(find.byKey(const Key('muscle-target')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final targetOption = find.text('biceps').last;
+      await tester.ensureVisible(targetOption);
+      await tester.pump();
+      await tester.tap(targetOption);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.ensureVisible(
+        find.byKey(const Key('muscle-secondary-triceps')),
+      );
+      await tester.tap(find.byKey(const Key('muscle-secondary-triceps')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('muscle-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToRoutine();
+
+      expect(find.text('BICEPS'), findsOneWidget);
+      expect(find.text('TRICEPS'), findsOneWidget);
+      expectDraftPreserved();
+      await expectStoredRowsPreserved();
+      expect(
+        (await routineRepository.routineExercises(routine.id))
+            .single
+            .exercise!
+            .target,
+        'biceps',
+      );
+
+      await openMuscleEditor();
+      await tester.ensureVisible(find.byKey(const Key('muscle-restore')));
+      await tester.tap(find.byKey(const Key('muscle-restore')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byKey(const Key('muscle-restore-confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToRoutine();
+
+      expect(find.text('PECTORALS'), findsOneWidget);
+      expect(find.text('CHEST'), findsOneWidget);
+      expect(find.text('BICEPS'), findsNothing);
+      expectDraftPreserved();
+      await expectStoredRowsPreserved();
+      expect(
+        (await routineRepository.routineExercises(routine.id))
+            .single
+            .exercise!
+            .target,
+        'pectorals',
+      );
+      await unmount(tester);
+    },
+  );
+
   testWidgets('arrastrar el primer ejercicio abajo lo deja el último (RF-2)', (
     tester,
   ) async {

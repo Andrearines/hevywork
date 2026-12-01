@@ -3,19 +3,24 @@
 ## Estado general
 
 - **Local vigente:** drift SQLite en `lib/data/local/database.dart`,
-  `schemaVersion = 20`. La v19 está implementada y aprobada por revisión en T-003;
-  la v20 está implementada en T-004 y pendiente de revisión final independiente. Antes de
-  022 era v18; la versión aprobada v21 (T-006) sigue sin aplicar.
+  `schemaVersion = 21`. La v19 está aprobada en T-003, v20 en T-004 y v21 en T-006.
+  T-001…T-006 y la spec 022 están **APROBADAS/CERRADAS en alcance local/seams**:
+  D-169/D-170 y D-171/D-172 quedaron aceptadas por revisión independiente en iter5.
+  Se conserva `beforeOpen` → `_repairIntermediateV20Schema`, sin nuevas versiones.
 - **Remoto:** Supabase Postgres/Storage; cambios solo mediante migraciones en
-  `supabase/migrations/`, una por tarea cuando aplique.
+  `supabase/migrations/`, una por tarea cuando aplique. La migración única de
+  T-006 está **redactada y revisada estáticamente en local**, **no aplicada a un
+  proyecto hosted**. Despliegue y validación real de SQL/RLS/Storage quedan pendientes
+  antes de producción (D-144); no se afirma production readiness.
 - **Réplica/cola:** SQLite es réplica de trabajo offline; Supabase es fuente de
   verdad compartida. Toda escritura local es inmediata y toda tabla remota de
   usuario tiene `user_id` + RLS.
 - **Unidades:** pesos en kg en base; conversión a lb solo al mostrar.
-- **Ejecución:** T-003 aplicó 18→19 y T-004 aplicó 19→20, ambas con su código drift
-  generado. No hay migración Supabase, v21 ni propagación remota de las columnas
-  nuevas; la réplica de personalizados, preferencias, timers e imágenes corresponde
-  a T-006.
+- **Ejecución:** T-003 aplicó 18→19, T-004 aplicó 19→20 y T-006 aplicó 20→21,
+  todas con su código drift generado. T-006 añadió la única migración Supabase
+  `20261123000000_spec022_custom_exercises_rest_sync.sql` (sin aplicar hosted) y
+  la réplica local de personalizados, preferencias, timers e imágenes mediante
+  seams inyectables. La validación real de RLS/Storage/hosted sigue pendiente.
 
 ## Relación con specs previas
 
@@ -149,8 +154,9 @@ local `image_has_remote`. Las pruebas de migración pasan 25/25 y, tras la itera
 correctora 2, la puerta completa no golden pasa 862/862 con `flutter analyze` sin
 incidencias. La visibilidad limita customs al propietario; el descanso custom vive en
 `exercises.rest_seconds` y las rutas locales no se añaden a payloads. Esta ejecución
-está **pendiente de una nueva revisión independiente**, no aprobada, y no activa
-sincronización ni Storage.
+fue **aprobada en revisión final**; T-005 también quedó aprobada el 2026-11-30. La
+sincronización y Storage se activan únicamente en el encargo T-006, todavía no
+implementado durante esta planificación.
 
 La apertura también repara una **v20 intermedia real** creada por la primera
 implementación, aunque `onUpgrade` no se ejecute porque `user_version` ya sea 20. La
@@ -304,6 +310,319 @@ terminar cada tarea: `flutter test --exclude-tags golden` completa en verde y
 `flutter analyze` sin incidencias, sin modificar PNG, añadir dependencias ni hacer
 commits/push nuevos sin permiso. Las únicas excepciones son D-119, para conservar en
 T-001 el commit ya existente/publicado
-`9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd`, y D-135, para conservar en T-004 el
-commit/push ya existente `9c2ec8a2c6f019177996658009d85a7260e098eb`. Ninguna se
-extiende a otro hash ni autoriza nuevas operaciones Git o reescritura de historial.
+`9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd`; D-135, para conservar en T-004 el
+commit/push ya existente `9c2ec8a2c6f019177996658009d85a7260e098eb`; y D-139, para
+conservar en T-005 el commit/push ya existente
+`ccdaf2637c188ed0be677136c24c8f38bebd1f76`. Ninguna se extiende a otro hash ni
+autoriza nuevas operaciones Git o reescritura de historial. La migración Supabase de
+T-006 se redacta/revisa localmente, pero no se aplica a un proyecto hosted sin
+autorización, credenciales y evidencia explícitas.
+
+## 10. Estado de implementación T-006 — iteración correctora 1 (pendiente de revisión)
+
+- **Drift 20→21 (una sola migración, sin v22):** `local_profiles` añade
+  `last_successful_sync_at` nullable, `sync_needs_attention` no nulo/default
+  false y `adoption_auth_user_id` nullable (marca durable de adopción por
+  identidad/réplica). `schemaVersion = 21`; `from < 21` usa guardas
+  idempotentes; se conserva `_repairIntermediateV20Schema` en `beforeOpen`.
+  Dos generaciones de `dart run build_runner build --delete-conflicting-outputs`
+  (entrega inicial 209 outputs; iteración correctora 1 213 outputs, 58 s),
+  ambas con salida 0; el generado nunca se editó a mano. Las migraciones
+  19→20→21, 20→21 y v20 intermedia→21 están cubiertas.
+- **SQL única redactada y corregida:** `custom_exercises`,
+  `exercise_preferences`, los dos timers de `workout_exercises`,
+  checks/índices/triggers/`set_updated_at`, RLS `TO authenticated` con
+  `USING`/`WITH CHECK`, GRANT mínimos explícitos y revocación a `anon`,
+  bucket privado `custom-exercise-images` con cuatro policies por carpeta Auth
+  y `claim_local_data` completo con colisión de preferencia determinista por
+  `updated_at`. PostgreSQL **no admite subconsultas en CHECK**: la validación
+  de `secondary_muscles` (array de strings, sin duplicados canónicos ni
+  equivalencia con el objetivo) se mueve a
+  `public.spec022_muscle_array_valid(jsonb, text)` `IMMUTABLE STRICT`, y los
+  CHECK solo la invocan. **No aplicada a Supabase hosted**; sin CLI, `psql`
+  ni stack local desechable en el entorno.
+- **Sincronización local con seams inyectables:** ciclo serializado D-141
+  (claim/adopción → push FIFO por entidad → media custom + fotos → pull
+  atómico paginado → derivados/estado). El motor persiste `auth_user_id` tras
+  el RPC, resetea fecha/atención/adopción al cambiar de cuenta, prioriza
+  «Sincronizando» durante un ciclo sano y solo fija `last_successful_sync_at`
+  tras cola+media+fotos+pull completos. `last_successful_sync_at` no es cursor.
+- **Adopción única:** `adoptPreSyncData` fija `adoption_auth_user_id` en la
+  misma transacción que los items de outbox; no se repite tras el ack ni cada
+  30 s, se re-deriva al cambiar de cuenta y no revierte un remoto más nuevo.
+- **Hidratación completa:** `DefaultHydrationSink` reconstruye perfiles,
+  customs, preferencias, rutinas+hijos, workouts+items+sets, metas, medidas y
+  fotos en orden referencial, convirtiendo `user_id` remoto al
+  `local_user_id` local, respetando FK/timestamps/`upload_status` y con recheck
+  transaccional de pending/dead-letter. Las ausencias solo se reconcilian con
+  TODOS los snapshots completos, en orden hijo→padre. La descarga de imagen
+  está conectada tras el pull (`imageHydrator`): bytes reales o ThumbFallback;
+  replace/remove remoto desvincula la referencia local sin borrar archivos aún
+  necesarios ni perder pending local.
+- **Paginación:** el gateway real ordena por PK (`id`, o `date` en
+  `body_metrics`) antes de `range`; el motor descarga todos los snapshots
+  antes de hidratar/borrar y rechaza claves duplicadas entre páginas.
+- **Fotos de progreso:** `PhotoRepository.uploadPending()` devuelve
+  `PhotoCycleResult` y propaga el fallo reintentable; el ciclo lo ejecuta
+  antes de fijar la fecha y `sync_state` cuenta `upload_status != 'uploaded'`.
+- **Media y concurrencia:** `_upload` verifica fila + contenido del archivo
+  contra los bytes efectivamente subidos; si B editó durante el vuelo conserva
+  `pending_upload` para B sin marcar `uploaded` ni encolar metadata confirmada.
+- **Límite de evidencia:** SQL estático, fakes, dos `AppDatabase` y archivos
+  temporales no equivalen a RLS/Storage/sintaxis PostgreSQL ejecutada ni a
+  despliegue hosted (D-144). No se ejecutó `supabase`/`psql` (no instalados)
+  ni ningún comando linked/hosted. La semántica del validador SQL se simula en
+  Dart y se revisa estáticamente; no se afirma ejecución en Postgres.
+
+## 11. Iteración correctora 2 — 2026-12-01 (pendiente de revisión)
+
+- **Sin cambio de esquema:** `schemaVersion` sigue en **21**; `tables/*.dart` y
+  `database.g.dart` están byte a byte idénticos al manifiesto de la iteración 1,
+  por lo que **no se ejecutó `build_runner`**. Se conserva la única migración
+  `20261123000000_spec022_custom_exercises_rest_sync.sql` sin aplicar a hosted.
+- **Apertura de v21 intermedia:** `beforeOpen` ejecuta, además de la reparación
+  v20, `_repairIntermediateV21Schema()`: añade `local_profiles.adoption_auth_user_id`
+  si falta con `PRAGMA user_version=21`, sin bajar versión, sin v22, con no-op en
+  reaperturas y con guarda cuando la tabla aún no existe (esquemas legacy que se
+  reconstruyen completos).
+- **Perfil:** `_hydrateProfile` aplica `unconfirmedKeys('profiles')` y recheck
+  transaccional; un snapshot viejo no pisa `display_name`, `unit_system`, `sex`,
+  `height_cm` ni `avatar_url` mientras exista pending/backoff/dead_letter.
+- **Adopción y reconciliación:** `adoptPreSyncData` adopta también rutinas+hijos,
+  workouts+items+sets, metas, medidas y fotos pre-T-006 sin outbox, en orden
+  referencial, con payload ISO/JSON/bool y marca atómica; excluye entidades con
+  mutación sin confirmar. `reconcileAbsences(keys, userId)` solo borra si la
+  identidad coincide (`adoption_auth_user_id`/`auth_user_id`) y la fila pertenece
+  al propietario local (filtro `local_user_id` o JOIN con el padre): un snapshot
+  de B nunca borra datos de A.
+- **Media:** el replace remoto con la MISMA clave Storage se detecta por
+  `updated_at` más nuevo que la revisión hidratada; se invalida `image_path` y se
+  descargan los bytes nuevos. Las fotos hidratadas resuelven y persisten una ruta
+  local real (`hydrateRemotePhoto`, `ensureLocal`, `ensureLocalPhoto`,
+  `photoHydrator`); un fallo de descarga deja fallback explícito y bloquea
+  «Actualizado».
+- **Identidad A→B:** el motor usa `adoption_auth_user_id` como identidad
+  persistente del último ciclo, porque `AuthService` escribe `auth_user_id = B`
+  antes de `runCycle`; resetea fecha, atención y adopción sin destruir datos de A.
+- **Fechas:** `civilDateSeconds` interpreta `DATE` (`body_metrics.date`,
+  `progress_photos.date`) como medianoche **local** sin conversión UTC;
+  `instantSeconds` conserva el offset de `created_at`/`updated_at`. La clave de
+  `body_metrics` y el reconcile usan la misma conversión, sin duplicados.
+- **Verificación (iteración 2, recuento corregido en iteración 3):** 335/335
+  dirigidas; puerta `flutter test --exclude-tags golden` **salida 0**, 85 suites,
+  `testStart=testDone=1149` **eventos del runner**, **135 ocultos**, **1014
+  pruebas reales/visibles**, 0 errores; `flutter analyze` 0; formato y
+  `git diff --check` limpios; lock/PNG/MapLibre/HEAD intactos.
+- **Entorno:** el rollover de fecha Nov 30 → Dic 1 y la desaparición de la capa RW
+  del unionfs del SDK se repararon con un hardening de harness determinista en
+  `train_view_test.dart` (sin cambiar aserciones) y `flutter pub get` (lock
+  intacto). No son cambios de producción ni de dependencias.
+- **Límite hosted (D-144):** RLS/Storage reales, sintaxis PostgreSQL ejecutada y
+  despliegue continúan sin verificar; sin CLI/`psql` ni stack local. T-006 sigue
+  **IMPLEMENTADA — PENDIENTE DE REVISIÓN INDEPENDIENTE**.
+
+## 12. Iteración correctora 3 — 2026-12-01 (última del ciclo, pendiente de revisión)
+
+- **Sin cambio de esquema:** `schemaVersion = 21`; `tables/*.dart` y
+  `database.g.dart` intactos, **sin `build_runner`**. Única SQL remota sin
+  aplicar a hosted. Sin cursores, tombstones ni versiones nuevas.
+- **Adopción remote-aware (D-165, histórica; comparación superada por D-169 en §13):** `AdoptionPrefetch` lee, ANTES de encolar/
+  empujar, los snapshots remotos de las 9 tablas de adopción legacy y los indexa
+  por `syncEntityKey`. `localWinsAdoption` compara `updated_at` local (segundos
+  drift) con `updated_at`/`client_updated_at` remoto (ISO → `instantSeconds`):
+  remoto ausente → adopta; remoto con revisión igual/nueva → conserva el
+  servidor (lo hidratará el pull); local efectivamente más nuevo → adopta y
+  sube. El prefetch SÓLO LEE: no hidrata, no reconcilia, no toca pendientes ni
+  autoriza fases posteriores. Un fallo de prefetch aborta el ciclo antes del
+  push y de la marca durable (`adoption_auth_user_id`), con atención y sin
+  pérdida. `claim → adopción → push → media → pull` se mantiene conceptualmente.
+- **Foto descubierta en pull:** `PhotoHydrationException` (desde
+  `DefaultHydrationSink` cuando `photoHydrator` no resuelve bytes) invalida el
+  pull: sin fecha, sin «Actualizado», con atención. `sync_state.refresh` cuenta
+  también las fotos `uploaded` con `path` vacío como media pendiente;
+  `hydrateRemotePhoto` es idempotente (reutiliza un archivo válido ya resuelto)
+  y `uploadPending` reintenta en el ciclo siguiente sin subir la foto remota
+  como si fuera nueva.
+- **Race download→edición local:** `hydrateImage` captura identidad de fila y
+  huella del archivo local antes del `await` de descarga y las rechequea en
+  transacción (incluido `unconfirmedKeys` de `custom_exercises`). Si B editó
+  durante el vuelo, no se marca `uploaded` con A ni se desvincula B: se
+  conserva `pending_upload`/outbox y se limpia el temporal. `_writeImage`
+  usa `.tmp` + `rename` con destino único por contenido, sin sobrescribir
+  bytes de B ni borrar originales.
+- **Recuento verificado:** `testStart`/`testDone` son EVENTOS del runner, no
+  pruebas reales. Iteración 1: 1133 eventos, 134 ocultos, **999 reales**.
+  Iteración 2: 1149 eventos, 135 ocultos, **1014 reales** (no 1149).
+  Iteración 3: 1158 eventos, 86 suites, 136 ocultos, **1022 pruebas
+  reales/visibles** (1014 + 8 regresiones nuevas), 0 errores, salida 0.
+- **Verificación:** 355/355 dirigidas (24 suites), puerta completa salida 0,
+  `flutter analyze` 0, formato/diff-check limpios, lock/PNG/MapLibre/HEAD
+  intactos, sin operaciones Git de escritura. **Límite hosted (D-144):** sin
+  CLI/`psql` ni stack local; RLS/Storage/sintaxis PostgreSQL ejecutada y
+  despliegue continúan sin verificar.
+
+## 13. Corrección adicional autorizada — D-169/D-170 (IMPLEMENTADA en §14)
+
+La autorización «si termina» limita el trabajo a dos bloqueantes, con
+**`opencode-go/hy4`**. T-006 está **IMPLEMENTADA — CORRECCIÓN FINAL
+(ITERACIÓN 5) — PENDIENTE DE REVISIÓN INDEPENDIENTE**, no aprobada. No hay
+preguntas de producto ni cambios de schemaVersion, SQL, dependencias,
+cursores/tombstones o hosted. La corrección adicional está en §14 y la revisión
+final en §15.
+
+### D-169 — Regla de adopción legacy sin relojes
+
+D-165 queda superada **solo** en `localWinsAdoption`/comparación de timestamps. En las
+nueve tablas de `legacyAdoptionColumns` que usan esa rama, para filas legacy sin
+pending/dead-letter explícito:
+
+| Prefetch por identidad | Acción aprobada |
+|---|---|
+| Remoto existente | Supabase prevalece sin comparar `updated_at`/`client_updated_at`: no upsert de adopción; el pull hidrata remoto. Solo un `adopt_*` previo no confirmado puede retirarse como intención de adopción. |
+| Remoto ausente | Conservar/crear un único `adopt_*` local, idempotente y en orden referencial. |
+| Pending/dead-letter explícito | No es adopción legacy: no descartar ni reemplazar; mantener outbox/recheck y proteger en pull, incluso si nace durante prefetch. |
+| Prefetch fallido/incompleto | Abortar antes de encolar/push y antes de `adoption_auth_user_id`; atención, datos intactos y sin nueva fecha. |
+
+Esto no cambia profiles/customs/preferencias ni otras áreas. Pruebas mínimas: local
+adelantado días/remoto atrasado días y viceversa con remoto existente; remoto ausente;
+pending/dead-letter; segundo dispositivo; prefetch fallido. El histórico caso «local
+más nuevo gana» deja de ser contrato.
+
+### D-170 — Bytes de imagen custom exigidos por el ciclo
+
+- Si una imagen remota esperada no tiene hydrator o la descarga, validación o escritura
+  no produce un archivo local válido, la hidratación lanza un fallo explícito equivalente
+  a `PhotoHydrationException`. El pull falla y activa atención; no se fija/renueva
+  `last_successful_sync_at`. Una fecha previa es solo histórica, no Actualizado.
+- `sync_state.refresh` cuenta como pendiente un custom `uploaded` con imagen remota y
+  ruta nula, archivo ausente/ilegible o bytes que no pasan el validador real, aunque
+  `image_path` exista. No se crea un estado SQL nuevo ni alta/upload/outbox. Metadata y
+  clave remota se conservan; offline sin bytes válidos muestra `ThumbFallback`.
+- El siguiente pull repite la misma descarga con escritura atómica e idempotencia: una
+  fila, un archivo válido, sin alta/upload/duplicados. Solo un ciclo completo posterior
+  fija fecha y limpia atención. La cancelación A→B no confirma A: se conservan
+  B/pending/outbox/bytes y se evalúa el estado actual.
+- Pruebas mínimas equivalentes a fotos: fallo descubierto en pull→sin fecha/atención/
+  media pendiente/metadata+fallback; siguiente ciclo con bytes válidos→fecha y atención
+  limpia; idempotencia; path corrupto; race A→B y fallback offline.
+
+Estas reglas refinan la protección ya aprobada de fuente de verdad, pending y ciclo
+completo. No autorizan producción, tests completos, Git ni cambios remotos desde la
+planificación.
+
+## 14. Iteración correctora 4 — D-169/D-170 aplicados (2026-12-01)
+
+- **Sin cambio de esquema ni de contrato remoto:** `schemaVersion = 21`,
+  `tables/*.dart` y `database.g.dart` byte a byte idénticos al manifiesto de la
+  iteración 1, **sin `build_runner`**. Única SQL `spec022` sin aplicar a hosted.
+  Sin cursores, tombstones, versiones nuevas, altas/uploads/outbox nuevos ni
+  estados SQL nuevos.
+- **D-169 — adopción por presencia, sin relojes:** se elimina `localWinsAdoption`
+  y toda comparación `updated_at`/`client_updated_at` de las 9 tablas
+  `legacyAdoptionColumns`. `adoptPreSyncData` valida que el prefetch devolvió las
+  9 tablas (si falta alguna → `StateError` antes de abrir la transacción) y decide
+  con `remoteRows[key] != null`: identidad remota existente → 0 upsert de adopción,
+  el pull hidrata; ausente → único `adopt_*` idempotente en orden referencial.
+  `_pendingItemsByKey` + `_retireAdoptionIntent` separan la mutación del usuario
+  (pending/dead-letter, incluso nacida durante el prefetch) de la intención de
+  adopción: aquélla no se adopta, no se borra/reemplaza su outbox y el sink no
+  hidrata encima (recheck transaccional con `unconfirmedKeys`); el `adopt_*` no
+  confirmado se retira solo si el remoto ya existe y sigue pendiente/upsert.
+  Prefetch fallido o incompleto → aborta antes de encolar/push, antes de fijar
+  `adoption_auth_user_id` y antes de cualquier fecha, con datos intactos y
+  atención. Permanecen el prefetch y el aborto seguro de D-165.
+- **D-170 — bytes custom obligatorios:** en la iteración 4 se expuso una primera
+  etapa de delimitadores que D-171 deja sin uso por insuficiente; el criterio
+  vigente es `validateCustomImageBytes` completo, incluido el codec.
+  `hydrateImage` devuelve
+  `ImageHydrationResult {resolved, cancelled, failed}`: fallo de descarga,
+  validación o persistencia → `failed`; edición local durante el vuelo →
+  `cancelled` (no acredita A, conserva B/`pending_upload`/outbox/bytes). El sink
+  añade `CustomImageHydrationException` (equivalente a `PhotoHydrationException`)
+  y, tras `resolved`, verifica que la fila siga apuntando a la misma clave remota,
+  esté `uploaded` y tenga un archivo existente cuyos bytes superen el validador;
+  `cancelled` y una intención local `pending_upload`/`pending_delete`/outbox se
+  omiten sin contarse como fallo. `sync_state.refresh` cuenta como media pendiente
+  el custom `uploaded` con clave remota y ruta nula, archivo ausente/ilegible o
+  bytes corruptos. Sin fecha ni «Actualizado»; metadata/clave y `ThumbFallback`
+  conservados (offline). El siguiente pull reintenta el mismo objeto con escritura
+  `.tmp`+`rename` de destino único por contenido: una fila, un archivo, sin
+  upload/duplicados. Solo el ciclo completo fija fecha y limpia atención.
+- **Contrato sustituido sin relajar:** el antiguo caso «local más nuevo gana» de
+  `t006_iter3_test.dart` pasa a exigir 0 upsert y remoto hidratado con cualquier
+  skew; `t006_consumers_test.dart` inyecta bytes válidos y afirma ruta real.
+- **Recuento verificado (D-168):** iteración 1 = 1133 eventos/134 ocultos/**999
+  reales**; iteración 2 = 1149/135/**1014**; iteración 3 = 1158/136/**1022**;
+  iteración 4 = **1170 eventos, 87 suites, 137 ocultos, 1033 pruebas
+  reales/visibles** (1022 + 11 regresiones + 1 `loading` oculto), 0 errores,
+  salida 0. Rojo→verde de `t006_iter4_test.dart`: **5 verdes / 6 rojos → 11/11**.
+- **Verificación:** lote dirigido/adyacente 21 suites **240/240**; puerta
+  `flutter test --exclude-tags golden --reporter json` **salida 0**,
+  `done.success=true`, 0 errores/0 fallos/0 skips; `flutter analyze` **0**;
+  `dart format --output=none --set-exit-if-changed` **0 cambios** sobre los 9
+  Dart modificados; `git diff --check` limpio. `pubspec.lock` `f3f5f644…`, 34/34
+  PNG (3 artefactos de fallo golden restaurados byte a byte), MapLibre
+  `3e86601b…`, HEAD `ccdaf2637c188ed0be677136c24c8f38bebd1f76` intactos; sin
+  staged ni operaciones Git de escritura.
+- **Límite hosted (D-144):** sin Supabase CLI, `psql` ni stack local; RLS/Storage
+  reales, sintaxis PostgreSQL ejecutada y despliegue continúan sin verificar.
+  T-006 queda **IMPLEMENTADA — ITERACIÓN CORRECTORA 4 — PENDIENTE DE REVISIÓN
+  INDEPENDIENTE**, sin autoaprobación ni cierre de spec.
+
+## 15. Corrección final — validador real y refresh asíncrono (2026-12-01)
+
+- **D-171 — validación completa en ambos boundaries:** se elimina
+  `hasValidCustomImageSignature`, que sólo comprobaba delimitadores y aceptaba
+  JPEG6B SOI/EOI, PNG sin IDAT y PNG con CRC inválido. `DefaultHydrationSink` y
+  `SyncStatusNotifier` reciben `ImageBytesValidator` con defecto
+  `validateCustomImageBytes`, es decir, la misma validación de T004/D131 con
+  `ui.instantiateImageCodec`. La primera etapa de formato permanece dentro del
+  validador real, pero nunca es suficiente por sí sola. Un archivo ausente,
+  ilegible, arbitrario o no decodificable produce media pendiente en refresh y
+  `CustomImageHydrationException` en el pull; no hay fecha ni «Actualizado».
+- **D-172 — I/O sin bloqueo y anti-solape:** `SyncStatusNotifier.refresh` usa
+  `readImageBytes` y `await imageBytesValidator`; cualquier error se trata como
+  pendiente. `_refreshInFlight` hace que los refrescos concurrentes esperen el
+  mismo cálculo, sin repetir lectura, validación ni notificación. Al completarse,
+  una llamada posterior vuelve a evaluar la base de datos. Las funciones reales
+  son el comportamiento por defecto; sólo el test widget con fake-async inyecta
+  dobles de lectura/validación, mientras las regresiones usan el validador real.
+- **Cobertura:** `t006_iter5_test.dart` reutiliza los casos exactos de
+  `custom_exercise_draft_test.dart:210-257` (JPEG6B, PNG sin IDAT, PNG CRC
+  inválido, WebP sin payload), bytes arbitrarios y válidos reales. Comprueba
+  refresh, sink y ciclo completo con reintento convergente, además de espera del
+  validador, error asíncrono y anti-solape. Rojo inicial **7 verdes / 8 rojos**;
+  verde final **17/17**.
+- **Verificación:** lote dirigido/adyacente de **27 suites, 351/351**; puerta
+  `flutter test --exclude-tags golden --reporter json` **salida 0**,
+  `done.success=true`, **88 suites**, `testStart=testDone=1188`, **138 ocultos**,
+  **1050 pruebas reales/visibles**, 0 errores/0 fallos/0 skips; `flutter analyze`
+  **0**; formato de 6 Dart **0 cambios**; `git diff --check` limpio. Sin cambios
+  de `schemaVersion=21`, tablas, `database.g.dart` ni `build_runner`; una SQL
+  `spec022` sin hosted, lock `f3f5f644…`, 34/34 PNG y MapLibre intactos.
+- **Recuento (D-168):** iteración 1 = 1133/134/**999**; iteración 2 =
+  1149/135/**1014**; iteración 3 = 1158/136/**1022**; iteración 4 =
+  1170/137/**1033**; iteración 5 = **1188/138/1050**.
+- **Límite hosted (D-144):** sin Supabase CLI/`psql` ni stack local; RLS/Storage
+  reales, sintaxis PostgreSQL ejecutada y despliegue siguen sin verificar.
+  T-006 queda **IMPLEMENTADA — ITERACIÓN FINAL 5 — PENDIENTE DE REVISIÓN
+  INDEPENDIENTE**, sin autoaprobación ni cierre de spec.
+
+## 16. Aprobación final T-006 y cierre de la spec 022 (2026-12-01)
+
+- **Revisión independiente:** **APROBADO** para T-006 iter5, sin hallazgos
+  bloqueantes/mayores/menores. Confirmó validador real T004 en sink/refresh, async
+  anti-solape, D-169/D-170 y **1050=1188−138**. **T-001…T-006 APROBADAS**;
+  `tarea_actual: ninguna/spec022 cerrada`.
+- **Alcance cerrado:** spec **completada funcional y técnicamente en alcance local/
+  seams**, por revisión independiente y no autoaprobación. Se conservan iteraciones y
+  D-140…D-172, sin decisiones/preguntas nuevas.
+- **Evidencia:** tests/analyze declarados, no reejecutados por el revisor y `/tmp`
+  inaccesible. HEAD/origin `ccdaf2637c188ed0be677136c24c8f38bebd1f76` sin cambios.
+- **Pendiente antes de producción:** despliegue y validación hosted de
+  `20261123000000_spec022_custom_exercises_rest_sync.sql`, RLS y Storage, por falta de
+  entorno/autorización (D-144). La migración sigue **sin aplicar** y no se afirma
+  production readiness.
+- **Fuera del cierre:** observación chart textScaler diferida; MapLibre investigación
+  independiente, no implementación. Registro documental sin código/tests/MapLibre/
+  pubspec/PNG, suite, Git ni hosted.

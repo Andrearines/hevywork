@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/catalog_repository.dart';
 import '../../data/repositories/custom_exercise_repository.dart';
+import '../../data/repositories/fatigue_repository.dart';
+import '../../data/repositories/goal_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/exercise_stats.dart';
 import '../../domain/media.dart';
@@ -20,6 +22,7 @@ import '../widgets/exercise_thumb.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/exercise_progress_chart.dart' as chart_widget;
 import 'custom_exercise_editor_view.dart';
+import 'exercise_muscle_editor_view.dart';
 
 class ExerciseInfoView extends StatefulWidget {
   final Exercise exercise;
@@ -59,7 +62,10 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
   Workout? _activeWorkout;
   StreamSubscription<Workout?>? _activeWorkoutSubscription;
   StreamSubscription<int>? _restSubscription;
+  StreamSubscription<Exercise?>? _exerciseSubscription;
+  StreamSubscription<bool>? _overrideSubscription;
   CatalogRepository? _catalogRepository;
+  bool _hasMuscleOverride = false;
 
   @override
   void initState() {
@@ -70,6 +76,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
         ? null
         : CatalogRepository(widget.database!);
     _listenRest();
+    _listenExercise();
     _loadSteps();
     _loadInitialHistory();
     _gifFile = null;
@@ -115,6 +122,48 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
         });
   }
 
+  void _listenExercise() {
+    final repository = _catalogRepository;
+    if (repository == null) return;
+    _exerciseSubscription = repository
+        .watchExerciseById(widget.exercise.id)
+        .listen((exercise) {
+          if (!mounted || exercise == null) return;
+          setState(() => _exercise = exercise);
+        });
+    _overrideSubscription = repository
+        .watchHasMuscleOverride(widget.exercise.id)
+        .listen((hasOverride) {
+          if (!mounted) return;
+          setState(() => _hasMuscleOverride = hasOverride);
+        });
+  }
+
+  Future<void> _recalculateDerived() async {
+    final database = widget.database;
+    if (database == null) return;
+    await FatigueRepository(database).recalculate();
+    await GoalRepository(database).recalculate();
+  }
+
+  Future<void> _editMuscles() async {
+    final repository = _catalogRepository;
+    if (repository == null) return;
+    final updated = await Navigator.push<Exercise>(
+      context,
+      MaterialPageRoute(
+        settings: RouteSettings(name: '/catalog/${_exercise.id}/muscles/edit'),
+        builder: (_) => ExerciseMuscleEditorView(
+          exercise: _exercise,
+          repository: repository,
+          recalculateDerived: _recalculateDerived,
+        ),
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _exercise = updated);
+  }
+
   void _listenActiveWorkout() {
     if (widget.workoutRepository == null) return;
     _activeWorkoutSubscription = widget.workoutRepository!
@@ -131,6 +180,8 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
   void dispose() {
     _activeWorkoutSubscription?.cancel();
     _restSubscription?.cancel();
+    _exerciseSubscription?.cancel();
+    _overrideSubscription?.cancel();
     super.dispose();
   }
 
@@ -402,7 +453,19 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
             if (exercise.secondaryMuscles != null &&
                 exercise.secondaryMuscles!.isNotEmpty)
               ..._secondaryMuscleBadges(exercise.secondaryMuscles!),
+            if (_hasMuscleOverride && exercise.origin == 'catalog')
+              _badge('Personalizado'),
           ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            key: const Key('edit-muscles'),
+            onPressed: _catalogRepository == null ? null : _editMuscles,
+            icon: const Icon(Icons.tune, size: 18),
+            label: const Text('Editar músculos'),
+          ),
         ),
       ],
     );

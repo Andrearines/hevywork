@@ -50,7 +50,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -251,8 +251,28 @@ class AppDatabase extends _$AppDatabase {
         await _addColumnIfMissing(m, exercises, exercises.imageHasRemote);
         await _addColumnIfMissing(m, exercises, exercises.updatedAt);
       }
+      if (from < 21) {
+        await _addColumnIfMissing(
+          m,
+          localProfiles,
+          localProfiles.lastSuccessfulSyncAt,
+        );
+        await _addColumnIfMissing(
+          m,
+          localProfiles,
+          localProfiles.syncNeedsAttention,
+        );
+        await _addColumnIfMissing(
+          m,
+          localProfiles,
+          localProfiles.adoptionAuthUserId,
+        );
+      }
     },
-    beforeOpen: (details) => _repairIntermediateV20Schema(),
+    beforeOpen: (details) async {
+      await _repairIntermediateV20Schema();
+      await _repairIntermediateV21Schema();
+    },
   );
 
   /// Crea [table] solo si no existe ya (ver comentario en `onUpgrade`).
@@ -312,6 +332,30 @@ class AppDatabase extends _$AppDatabase {
           ),
         },
       ),
+    );
+  }
+
+  /// Repara una v21 intermedia real: la primera implementación de la v21
+  /// sólo añadía `last_successful_sync_at`/`sync_needs_attention`; la marca
+  /// `adoption_auth_user_id` se incorporó después SIN subir de versión.
+  /// `onUpgrade` no se ejecuta cuando `user_version` ya es 21, así que la
+  /// columna debe añadirse aquí, de forma idempotente y sin tocar la versión.
+  Future<void> _repairIntermediateV21Schema() async {
+    final columns = await customSelect("PRAGMA table_info('local_profiles')")
+        .get();
+    // Esquema legacy/reconstrucción pendiente: la tabla aún no existe y
+    // `onCreate`/`_recreateSchema` la crea ya con la columna completa.
+    if (columns.isEmpty) return;
+    if (columns.any(
+      (row) => row.read<String>('name') == 'adoption_auth_user_id',
+    )) {
+      return;
+    }
+    final m = createMigrator();
+    await _addColumnIfMissing(
+      m,
+      localProfiles,
+      localProfiles.adoptionAuthUserId,
     );
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,7 +18,12 @@ import 'data/repositories/profile_repository.dart';
 import 'data/repositories/routine_repository.dart';
 import 'data/repositories/template_repository.dart';
 import 'data/repositories/workout_repository.dart';
+import 'data/sync/media_service.dart'
+    show MediaGateway, MediaNotFoundException, CustomExerciseMediaService;
 import 'data/sync/sync_engine.dart';
+import 'data/sync/sync_hydration.dart';
+import 'data/sync/sync_records.dart';
+import 'data/sync/supabase_gateways.dart';
 import 'domain/media.dart';
 import 'domain/services/auth_service.dart';
 import 'ui/layout/screen_breakpoints.dart';
@@ -69,22 +75,68 @@ Future<void> main() async {
 
   localDb = AppDatabase();
   fatigueRepository = FatigueRepository(localDb);
+  final supabase = hasSupabase ? Supabase.instance.client : null;
+
+  // El servicio de media se comparte entre la fase de subida del ciclo y la
+  // descarga bajo demanda tras hidratar metadata. Sin Supabase, el gateway
+  // nunca se usa (no hay mediaRunner ni pull).
+  final mediaService = CustomExerciseMediaService(
+    db: localDb,
+    gateway: supabase == null
+        ? _UnavailableMediaGateway()
+        : SupabaseMediaGateway(supabase),
+    authUserIdProvider: () => supabase?.auth.currentSession?.user.id ?? '',
+    enqueueMetadata: (table, payload) =>
+        syncEngine.enqueueLocalMutation('upsert', table, payload),
+  );
+  final hydration = DefaultHydrationSink(
+    db: localDb,
+    imageHydrator: (exerciseId, remotePath, mimeType) =>
+        mediaService.hydrateImage(
+          exerciseId: exerciseId,
+          remotePath: remotePath,
+          mimeType: mimeType,
+        ),
+    photoHydrator: (photoId, remotePath) =>
+        photoRepository.hydrateRemotePhoto(id: photoId, remotePath: remotePath),
+    onChanged: () async {
+      catalogRepository.invalidateFilterOptions();
+      await fatigueRepository.recalculate();
+      await goalRepository.recalculate();
+    },
+  );
   syncEngine = SyncEngine(
     localDb,
-    hasSupabase ? Supabase.instance.client : null,
+    supabase,
     // Spec 007 (RF-6/H2): tras cada sync completado se recalcula la fatiga.2
     onSyncCompleted: fatigueRepository.recalculate,
-    // Spec 009 (RF-7): cada ciclo con sesión sube las fotos pendientes.
+    // Reservado a `processQueue` (spec 009). En el ciclo completo las fotos
+    // se procesan en la fase de media, antes de fijar la fecha de éxito.
     onCycleCompleted: () => photoRepository.uploadPending(),
+    pageFetcher: supabase == null ? null : supabasePageFetcher(supabase),
+    hydrationSink: hydration.call,
+    absenceReconciler: hydration.reconcileAbsences,
+    claimInvoker: supabase == null ? null : supabaseClaimInvoker(supabase),
+    pullTables: syncEntityOrder,
+    mediaRunner: supabase == null ? null : () => mediaService.processPending(),
+    photoRunner: () => photoRepository.uploadPending(),
   );
-  catalogRepository = CatalogRepository(localDb);
+  catalogRepository = CatalogRepository(
+    localDb,
+    outbox: syncEngine.enqueueLocalMutation,
+    onCommitted: syncEngine.kickAfterCommit,
+  );
   customExerciseRepository = CustomExerciseRepository(
     localDb,
     onChanged: catalogRepository.invalidateFilterOptions,
+    outbox: syncEngine.enqueueLocalMutation,
+    onCommitted: syncEngine.kickAfterCommit,
   );
   workoutRepository = WorkoutRepository(
     localDb,
     enqueue: syncEngine.enqueueMutation,
+    timerOutbox: syncEngine.enqueueLocalMutation,
+    onCommitted: syncEngine.kickAfterCommit,
   );
   routineRepository = RoutineRepository(
     localDb,
@@ -109,6 +161,11 @@ Future<void> main() async {
     localDb,
     supabase: hasSupabase ? Supabase.instance.client : null,
     enqueue: syncEngine.enqueueMutation,
+    downloader: hasSupabase
+        ? (remotePath) => Supabase.instance.client.storage
+              .from('progress-photos')
+              .download(remotePath)
+        : null,
     // RF-7: subida en segundo plano al bucket privado `progress-photos`.
     uploader: (storagePath, bytes) async {
       await Supabase.instance.client.storage
@@ -154,6 +211,22 @@ Future<void> main() async {
   });
 }
 
+class _UnavailableMediaGateway implements MediaGateway {
+  const _UnavailableMediaGateway();
+
+  @override
+  Future<void> upload(String path, Uint8List bytes, String mimeType) async =>
+      throw StateError('Supabase no está configurado');
+
+  @override
+  Future<Uint8List?> download(String path) async =>
+      throw const MediaNotFoundException();
+
+  @override
+  Future<void> remove(String path) async =>
+      throw StateError('Supabase no está configurado');
+}
+
 class HevyWorkApp extends StatefulWidget {
   const HevyWorkApp({super.key});
 
@@ -161,13 +234,14 @@ class HevyWorkApp extends StatefulWidget {
   State<HevyWorkApp> createState() => _HevyWorkAppState();
 }
 
-class _HevyWorkAppState extends State<HevyWorkApp> {
+class _HevyWorkAppState extends State<HevyWorkApp> with WidgetsBindingObserver {
   String _unitSystem = 'metric';
   StreamSubscription<LocalProfile>? _profileSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _profileSub = profileRepository.watchProfile().listen((profile) {
       if (_unitSystem == profile.unitSystem) return;
       setState(() => _unitSystem = profile.unitSystem);
@@ -177,8 +251,18 @@ class _HevyWorkAppState extends State<HevyWorkApp> {
   @override
   void dispose() {
     syncEngine.stop();
+    WidgetsBinding.instance.removeObserver(this);
     _profileSub?.cancel();
     super.dispose();
+  }
+
+  /// Al reanudar la app se relanza el ciclo sin depender de Live ni de un
+  /// timer; el guard `_isSyncing` evita ciclos solapados.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      syncEngine.kickAfterCommit();
+    }
   }
 
   @override
@@ -237,6 +321,7 @@ class _MainNavigatorState extends State<MainNavigator> {
   /// así que se restaura con ella.
   Future<void> _maybeRestoreSession() async {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await syncEngine.runCycle();
       final workout = await workoutRepository.restoreLastActiveWorkout();
       if (workout == null || !mounted) return;
 

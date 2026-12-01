@@ -1,78 +1,50 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/domain/fatigue_trend.dart'
     show fatigueTrend, kFatigueTrendDays;
-import 'package:hevywork/domain/exercise_stats.dart';
+import 'package:hevywork/domain/muscle_fatigue.dart';
 
 void main() {
   final now = DateTime(2026, 10, 27, 18);
 
-  // Helper para crear ExerciseSetRow de prueba.
-  ExerciseSetRow set({
-    required int orderIndex,
-    required String setType,
-    required double weightKg,
-    required int reps,
-    bool completed = true,
-  }) =>
-      ExerciseSetRow(
-        orderIndex: orderIndex,
-        setType: setType,
-        weightKg: weightKg,
-        reps: reps,
-        completed: completed,
-      );
+  FatigueSet set({
+    DateTime? endedAt,
+    String setType = 'normal',
+    double weightKg = 50,
+    int reps = 10,
+    String target = 'quads',
+    List<String> secondaryMuscles = const [],
+  }) => (
+    endedAt: endedAt ?? now,
+    volume: weightKg * reps,
+    setType: setType,
+    target: target,
+    secondaryMuscles: secondaryMuscles,
+  );
 
   test('sin datos devuelve lista vacía', () {
-    expect(fatigueTrend(sets: const [], days: kFatigueTrendDays, now: now), isEmpty);
+    expect(
+      fatigueTrend(sets: const [], days: kFatigueTrendDays, now: now),
+      isEmpty,
+    );
   });
 
   test('un punto por día en la ventana de 14 días, hoy el último', () {
     final points = fatigueTrend(
-      sets: [
-        set(
-          orderIndex: 0,
-          setType: 'normal',
-          weightKg: 50,
-          reps: 10,
-        ),
-      ],
+      sets: [set()],
       days: kFatigueTrendDays,
       now: now,
     );
 
     expect(points, hasLength(kFatigueTrendDays));
-    // El último punto es hoy.
     expect(points.last.day, DateTime(2026, 10, 27));
     expect(points.first.day, DateTime(2026, 10, 14));
-    // Sin endedAt en ExerciseSetRow, el decaimiento no se aplica (factor 1.0).
-    // Todos los días con series tienen fatiga Alta (1.0).
-    expect(points.last.value, 1.0);
-    expect(points.first.value, 1.0);
-    expect(points.last.value, 1.0);
+    expect(points.last.value, kHighValue);
+    expect(points.first.value, kRecoveredValue);
   });
 
-  test('los valores viven en el rango 0–1 y hoy refleja la serie de hoy', () {
+  test('los valores viven en el rango 0–1 y hoy refleja las series de hoy', () {
     final points = fatigueTrend(
-      sets: [
-        set(
-          orderIndex: 0,
-          setType: 'normal',
-          weightKg: 50,
-          reps: 10,
-        ),
-        set(
-          orderIndex: 1,
-          setType: 'normal',
-          weightKg: 30,
-          reps: 8,
-        ),
-        set(
-          orderIndex: 2,
-          setType: 'normal',
-          weightKg: 20,
-          reps: 5,
-        ),
-      ],
+      sets: [set(), set(weightKg: 30, reps: 8), set(weightKg: 20, reps: 5)],
       days: kFatigueTrendDays,
       now: now,
     );
@@ -81,115 +53,135 @@ void main() {
     for (final point in points) {
       expect(point.value, inInclusiveRange(0, 1));
     }
-    // Hoy con serie cuenta como Alto (1.0).
-    expect(points.last.value, 1.0, reason: 'primario el día de hoy');
+    expect(points.last.value, kHighValue);
   });
 
   test('con músculo concreto solo puntúa ese músculo', () {
-    final sets = [
-      set(
-        orderIndex: 0,
-        setType: 'normal',
-        weightKg: 50,
-        reps: 10,
-      ),
-      set(
-        orderIndex: 1,
-        setType: 'normal',
-        weightKg: 30,
-        reps: 8,
-      ),
-      set(
-        orderIndex: 2,
-        setType: 'normal',
-        weightKg: 20,
-        reps: 5,
-      ),
-    ];
+    final sets = [set(), set(target: 'pectorals')];
 
-    // Con músculo especificado, los sets contribuyen a ese músculo.
-    final quads = fatigueTrend(sets: sets, days: kFatigueTrendDays, now: now, muscle: 'quadriceps');
-    // Sin músculo especificado, pico global.
-    final global = fatigueTrend(sets: sets, days: kFatigueTrendDays, now: now);
-
-    // Ambos deben devolver lista de 14 puntos.
-    expect(quads, hasLength(kFatigueTrendDays));
-    expect(global, hasLength(kFatigueTrendDays));
-    // El valor del último día debe ser 1.0 (Alto) para ambos al tener series hoy.
-    expect(quads.last.value, 1.0);
-    expect(global.last.value, 1.0);
-  });
-
-  test('un músculo sin series en la ventana devuelve lista vacía (RF: sin datos)', () {
-    // Cuando no hay sets con volumen positivo, devuelve vacío.
-    final points = fatigueTrend(
-      sets: const [],
+    final quads = fatigueTrend(
+      sets: sets,
       days: kFatigueTrendDays,
       now: now,
       muscle: 'quadriceps',
     );
-
-    expect(points, isEmpty);
-  });
-
-  test('las series futuras no rompen la ventana', () {
-    // Sin endedAt, asumimos que el caller no pasa sets futuros.
-    // La ventana de 14 días se respeta igual.
-    final points = fatigueTrend(
-      sets: [
-        set(
-          orderIndex: 0,
-          setType: 'normal',
-          weightKg: 50,
-          reps: 10,
-        ),
-      ],
+    final unrelated = fatigueTrend(
+      sets: sets,
       days: kFatigueTrendDays,
       now: now,
+      muscle: 'biceps',
     );
+    final global = fatigueTrend(sets: sets, days: kFatigueTrendDays, now: now);
 
-    expect(points, hasLength(kFatigueTrendDays));
-    expect(points.last.day, DateTime(2026, 10, 27));
+    expect(quads, hasLength(kFatigueTrendDays));
+    expect(quads.last.value, kHighValue);
+    expect(unrelated, isEmpty);
+    expect(global, hasLength(kFatigueTrendDays));
+    expect(global.last.value, kHighValue);
   });
 
-  test('la ventana personalizada respeta los días pedidos', () {
+  test('un músculo sin series en la ventana devuelve lista vacía', () {
     final points = fatigueTrend(
-      sets: [
-        set(
-          orderIndex: 0,
-          setType: 'normal',
-          weightKg: 50,
-          reps: 10,
-        ),
-      ],
-      days: 3,
-      now: now,
-    );
-
-    expect(points, hasLength(3));
-    expect(points.last.day, DateTime(2026, 10, 27));
-  });
-
-  test('una serie secundaria alimenta la tendencia global', () {
-    final sets = [
-      set(
-        orderIndex: 0,
-        setType: 'normal',
-        weightKg: 50,
-        reps: 10,
-      ),
-    ];
-
-    // Con músculo forearms, la serie debe contribuir.
-    final points = fatigueTrend(
-      sets: sets,
+      sets: [set()],
       days: kFatigueTrendDays,
       now: now,
       muscle: 'forearms',
     );
 
-    expect(points, hasLength(kFatigueTrendDays));
-    // El último día (hoy) debe tener algún valor > 0 ya que la serie contribuye.
-    expect(points.last.value, greaterThan(0.0));
+    expect(points, isEmpty);
+  });
+
+  test('las series futuras no alimentan la tendencia', () {
+    final futureOnly = fatigueTrend(
+      sets: [set(endedAt: now.add(const Duration(days: 1)))],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+    final withPresent = fatigueTrend(
+      sets: [
+        set(endedAt: now.add(const Duration(days: 1))),
+        set(),
+      ],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+
+    expect(futureOnly, isEmpty);
+    expect(withPresent, hasLength(kFatigueTrendDays));
+    expect(withPresent.last.day, DateTime(2026, 10, 27));
+    expect(withPresent.last.value, kHighValue);
+  });
+
+  test('la ventana personalizada respeta los días pedidos', () {
+    final points = fatigueTrend(sets: [set()], days: 3, now: now);
+
+    expect(points, hasLength(3));
+    expect(points.first.day, DateTime(2026, 10, 25));
+    expect(points.last.day, DateTime(2026, 10, 27));
+  });
+
+  test('una serie secundaria alimenta su músculo y el pico global', () {
+    final sets = [
+      set(target: 'pectorals', secondaryMuscles: ['forearms']),
+    ];
+
+    final secondary = fatigueTrend(
+      sets: sets,
+      days: kFatigueTrendDays,
+      now: now,
+      muscle: 'forearms',
+    );
+    final global = fatigueTrend(sets: sets, days: kFatigueTrendDays, now: now);
+
+    expect(secondary, hasLength(kFatigueTrendDays));
+    expect(secondary.last.value, kOptimalValue);
+    expect(global.last.value, kHighValue);
+  });
+
+  test('la tendencia reproduce la recuperación del dominio por día', () {
+    final points = fatigueTrend(
+      sets: [set(endedAt: now.subtract(const Duration(days: 2)))],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+
+    expect(points[11].value, kHighValue);
+    expect(points[12].value, kHighValue);
+    expect(points[13].value, kOptimalValue);
+    expect(points.first.value, kRecoveredValue);
+  });
+
+  test('cardio no inventa tendencia pero sus secundarios sí aportan', () {
+    final withoutZone = fatigueTrend(
+      sets: [set(target: 'cardiovascular system')],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+    final withSecondary = fatigueTrend(
+      sets: [
+        set(target: 'cardiovascular system', secondaryMuscles: ['biceps']),
+      ],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+
+    expect(withoutZone, isEmpty);
+    expect(withSecondary.last.value, kOptimalValue);
+  });
+
+  test('warmup no aporta y peso corporal conserva el rol muscular', () {
+    final warmup = fatigueTrend(
+      sets: [set(setType: 'warmup')],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+    final bodyweight = fatigueTrend(
+      sets: [set(weightKg: 0)],
+      days: kFatigueTrendDays,
+      now: now,
+    );
+
+    expect(warmup, isEmpty);
+    expect(bodyweight.last.value, kHighValue);
   });
 }

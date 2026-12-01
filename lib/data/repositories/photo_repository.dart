@@ -17,6 +17,33 @@ typedef PhotoUploader = Future<void> Function(
   Uint8List bytes,
 );
 
+/// Descarga los bytes de una foto remota desde Storage. Se inyecta en los
+/// tests/réplica para resolver rutas locales sin cliente Supabase real.
+typedef PhotoDownloader = Future<Uint8List> Function(String remotePath);
+
+/// Resultado de la fase de fotos del ciclo. Un fallo de Storage o un archivo
+/// ausente deja `pendingRemaining > 0` y se propaga al motor, que no puede
+/// marcar «Actualizado» ni limpiar la atención.
+class PhotoCycleResult {
+  const PhotoCycleResult({
+    required this.uploaded,
+    required this.failed,
+    required this.pendingRemaining,
+  });
+
+  final int uploaded;
+  final int failed;
+  final int pendingRemaining;
+
+  bool get fullyComplete => failed == 0 && pendingRemaining == 0;
+
+  static const PhotoCycleResult clean = PhotoCycleResult(
+    uploaded: 0,
+    failed: 0,
+    pendingRemaining: 0,
+  );
+}
+
 /// Fotos de progreso (spec 009, RF-5 a RF-10): guarda el JPEG comprimido
 /// en el directorio de documentos, mantiene la fila local con su estado de
 /// subida y encola la metadata para Supabase. La UI nunca espera a la red.
@@ -25,6 +52,7 @@ class PhotoRepository {
   final SupabaseClient? _supabase;
   final MutationEnqueuer? enqueue;
   final PhotoUploader? uploader;
+  final PhotoDownloader? downloader;
   final Future<Directory> Function() documentsDir;
 
   PhotoRepository(
@@ -32,6 +60,7 @@ class PhotoRepository {
     this._supabase,
     this.enqueue,
     this.uploader,
+    this.downloader,
     this.documentsDir = getApplicationDocumentsDirectory,
   });
 
@@ -50,10 +79,10 @@ class PhotoRepository {
   }
 
   /// Días (civil) que tienen al menos una foto, para el comparador (RF-8).
-  Stream<List<DateTime>> watchDates() => (_db.select(_db.progressPhotos)
-        ..orderBy([(t) => OrderingTerm.desc(t.date)]))
-      .watch()
-      .map((rows) {
+  Stream<List<DateTime>> watchDates() =>
+      (_db.select(
+        _db.progressPhotos,
+      )..orderBy([(t) => OrderingTerm.desc(t.date)])).watch().map((rows) {
         final seen = <DateTime>{};
         return [
           for (final row in rows)
@@ -85,7 +114,9 @@ class PhotoRepository {
     final file = await _writeFile(id, bytes);
     final day = DateTime(date.year, date.month, date.day);
 
-    await _db.into(_db.progressPhotos).insert(
+    await _db
+        .into(_db.progressPhotos)
+        .insert(
           ProgressPhotosCompanion.insert(
             id: id,
             localUserId: profile.localUserId,
@@ -117,61 +148,142 @@ class PhotoRepository {
   }
 
   /// Sube a Storage las fotos aún pendientes (RF-7). Se llama en cada ciclo
-  /// de sync con sesión; un fallo deja la foto pendiente para el siguiente.
-  Future<void> uploadPending() async {
-    final pending = await (_db.select(_db.progressPhotos)
-          ..where((t) => t.uploadStatus.equals('pending')))
-        .get();
+  /// de sync con sesión; un fallo deja la foto pendiente y se informa en el
+  /// resultado para que el ciclo no se declare completo.
+  Future<PhotoCycleResult> uploadPending() async {
     final uploader = this.uploader;
-    if (pending.isEmpty || uploader == null) return;
-    for (final photo in pending) {
-      final file = File(photo.path);
-      if (!file.existsSync()) continue;
-      try {
-        await uploader(await _remotePath(photo), await file.readAsBytes());
-        await (_db.update(_db.progressPhotos)
-              ..where((t) => t.id.equals(photo.id)))
-            .write(
-          ProgressPhotosCompanion(
-            uploadStatus: const Value('uploaded'),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-      } catch (_) {
-        // Sin red o fallo transitorio: queda pendiente para el próximo ciclo.
+    var uploaded = 0;
+    var failed = 0;
+    final pending = await (_db.select(
+      _db.progressPhotos,
+    )..where((t) => t.uploadStatus.isNotValue('uploaded'))).get();
+    if (uploader == null) {
+      failed += pending.length;
+    } else {
+      for (final photo in pending) {
+        final file = File(photo.path);
+        if (!file.existsSync()) {
+          failed++;
+          continue;
+        }
+        try {
+          await uploader(await _remotePath(photo), await file.readAsBytes());
+          await (_db.update(
+            _db.progressPhotos,
+          )..where((t) => t.id.equals(photo.id))).write(
+            ProgressPhotosCompanion(
+              uploadStatus: const Value('uploaded'),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+          uploaded++;
+        } catch (_) {
+          // Sin red o fallo transitorio: queda pendiente y se propaga.
+          failed++;
+        }
       }
     }
+    // Fotos ya `uploaded` pero sin archivo local utilizable (réplica recién
+    // hidratada): se resuelven aquí. Un fallo de descarga se propaga para que
+    // el ciclo NO marque «Actualizado» con media pendiente.
+    final hydrated = await (_db.select(
+      _db.progressPhotos,
+    )..where((t) => t.uploadStatus.equals('uploaded'))).get();
+    var downloadFailures = 0;
+    for (final photo in hydrated) {
+      if (photo.path.isNotEmpty && File(photo.path).existsSync()) continue;
+      final resolved = await hydrateRemotePhoto(
+        id: photo.id,
+        remotePath: await _remotePath(photo),
+      );
+      if (resolved == null) downloadFailures++;
+    }
+    final remaining = await (_db.select(
+      _db.progressPhotos,
+    )..where((t) => t.uploadStatus.isNotValue('uploaded'))).get();
+    return PhotoCycleResult(
+      uploaded: uploaded,
+      failed: failed + downloadFailures,
+      pendingRemaining: remaining.length + downloadFailures,
+    );
+  }
+
+  Future<Uint8List?> _download(String remotePath) async {
+    final downloader = this.downloader;
+    if (downloader != null) {
+      try {
+        return await downloader(remotePath);
+      } catch (_) {
+        return null;
+      }
+    }
+    final supabase = _supabase;
+    if (supabase == null) return null;
+    try {
+      return await supabase.storage.from(bucket).download(remotePath);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Resuelve la ruta local de una foto remota hidratada: descarga los bytes,
+  /// los persiste en documentos y ACTUALIZA la fila con la ruta real. Devuelve
+  /// `null` (fallback explícito en la UI) si no hay bytes o falla la descarga.
+  Future<String?> hydrateRemotePhoto({
+    required String id,
+    required String remotePath,
+  }) async {
+    // Idempotente: si el ciclo anterior ya resolvió un archivo válido, no
+    // se vuelve a descargar ni se reescribe la fila.
+    final stored = await (_db.select(
+      _db.progressPhotos,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (stored != null &&
+        stored.path.isNotEmpty &&
+        File(stored.path).existsSync()) {
+      return stored.path;
+    }
+    final bytes = await _download(remotePath);
+    if (bytes == null || bytes.isEmpty) return null;
+    final file = await _writeFile(id, bytes);
+    await (_db.update(_db.progressPhotos)..where((t) => t.id.equals(id))).write(
+      ProgressPhotosCompanion(path: Value(file.path)),
+    );
+    return file.path;
   }
 
   /// Devuelve la ruta local de la foto, descargándola desde Storage si no
   /// está en el dispositivo (RF-9: caché en disco para uso sin conexión).
+  /// Una fila hidratada con `path` vacío NUNCA devuelve esa cadena vacía:
+  /// se resuelve y se persiste la ruta real antes de devolverla.
   Future<String?> ensureLocal(ProgressPhoto photo) async {
-    final file = File(photo.path);
-    if (file.existsSync()) return photo.path;
-    final supabase = _supabase;
-    if (supabase == null) return null;
-    try {
-      final bytes = await supabase.storage.from(bucket).download(
-            await _remotePath(photo),
-          );
-      await _writeFile(photo.id, bytes);
+    if (photo.path.isNotEmpty && File(photo.path).existsSync()) {
       return photo.path;
-    } catch (_) {
-      return null;
     }
+    return hydrateRemotePhoto(
+      id: photo.id,
+      remotePath: await _remotePath(photo),
+    );
+  }
+
+  /// Igual que [ensureLocal] pero devuelve la foto con su `path` ya resuelto,
+  /// para que la UI no reconstruya un `Image.file` con una ruta obsoleta.
+  Future<ProgressPhoto?> ensureLocalPhoto(ProgressPhoto photo) async {
+    final resolved = await ensureLocal(photo);
+    if (resolved == null) return null;
+    return photo.copyWith(path: resolved);
   }
 
   /// Borra la foto local, de Storage y en la tabla remota (RF-10). El
   /// objeto remoto se elimina al consumir la cola de sync; si no hay red,
   /// la cola lo reintenta sin perder la intención de borrado.
   Future<void> deletePhoto(String id) async {
-    final photo = await (_db.select(_db.progressPhotos)
-          ..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
+    final photo = await (_db.select(
+      _db.progressPhotos,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (photo == null) return;
     await _deleteFile(photo.path);
-    await (_db.delete(_db.progressPhotos)..where((t) => t.id.equals(id)))
-        .go();
+    await (_db.delete(_db.progressPhotos)..where((t) => t.id.equals(id))).go();
     await _enqueueRow('delete', 'progress_photos', {
       'id': id,
       'path': photo.storagePath,

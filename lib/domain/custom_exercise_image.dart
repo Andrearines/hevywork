@@ -18,6 +18,10 @@ typedef ValidatedCustomImage = ({
   String mimeType,
 });
 
+typedef ImageBytesValidator = Future<ValidatedCustomImage> Function(
+  Uint8List bytes,
+);
+
 Future<ValidatedCustomImage> validateCustomImageBytes(Uint8List bytes) async {
   if (bytes.length > customExerciseImageMaxBytes) {
     throw const CustomImageValidationException(

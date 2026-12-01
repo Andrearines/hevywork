@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+
 class LocalProfiles extends Table {
   IntColumn get id => integer().withDefault(const Constant(1))();
   TextColumn get localUserId => text()(); // UUID
@@ -14,6 +15,13 @@ class LocalProfiles extends Table {
   TextColumn get sex => text().nullable()(); // male/female
   RealColumn get heightCm => real().nullable()();
   TextColumn get avatarUrl => text().nullable()();
+  DateTimeColumn get lastSuccessfulSyncAt => dateTime().nullable()();
+  BoolColumn get syncNeedsAttention =>
+      boolean().withDefault(const Constant(false))();
+  // Identidad Auth para la que ya se adoptaron las filas pre-T-006.
+  // Marca durable: la adopción ocurre una sola vez por cuenta/réplica,
+  // sin depender de que el item siga en la cola tras el ack.
+  TextColumn get adoptionAuthUserId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

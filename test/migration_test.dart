@@ -177,7 +177,7 @@ void main() {
 
       final db = AppDatabase(NativeDatabase(file));
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 20);
+      expect(version.read<int>('user_version'), 21);
 
       final columns = await db
           .customSelect("SELECT name FROM pragma_table_info('exercises')")
@@ -237,7 +237,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final profiles = await reopened.select(reopened.localProfiles).get();
     expect(profiles, hasLength(1));
@@ -285,7 +285,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final exercise = await reopened.select(reopened.exercises).getSingle();
     expect(exercise.id, '0001');
@@ -364,7 +364,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 20);
+      expect(version.read<int>('user_version'), 21);
 
       final profiles = await reopened.select(reopened.localProfiles).get();
       expect(profiles, hasLength(1));
@@ -399,7 +399,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final routineColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routines')")
@@ -461,7 +461,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final goalColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('goals')")
@@ -547,7 +547,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final rows = await reopened.select(reopened.bodyMetrics).get();
     expect(rows, hasLength(1));
@@ -581,7 +581,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('muscle_fatigue')")
@@ -625,7 +625,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final setColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routine_sets')")
@@ -672,7 +672,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 20);
+      expect(version.read<int>('user_version'), 21);
 
       final columns = await reopened
           .customSelect("SELECT name FROM pragma_table_info('workout_sets')")
@@ -698,7 +698,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('local_profiles')")
@@ -730,7 +730,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routines')")
@@ -771,7 +771,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     await reopened
         .into(reopened.progressPhotos)
@@ -810,7 +810,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final metricColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('body_metrics')")
@@ -861,7 +861,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 20);
+      expect(version.read<int>('user_version'), 21);
 
       final tables = await reopened
           .customSelect(
@@ -898,7 +898,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 20);
+    expect(version.read<int>('user_version'), 21);
 
     final profiles = await reopened.select(reopened.localProfiles).get();
     expect(profiles, hasLength(1));
@@ -1056,7 +1056,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 20);
+      expect(version.read<int>('user_version'), 21);
       final preferences = await reopened
           .select(reopened.exercisePreferences)
           .get();
@@ -1202,7 +1202,7 @@ void main() {
           ),
         );
 
-    expect(db.schemaVersion, 20);
+    expect(db.schemaVersion, 21);
     expect(await db.select(db.exercisePreferences).get(), isEmpty);
     await db.close();
   });
@@ -1406,7 +1406,7 @@ void main() {
     expect(
       (await reopened.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      20,
+      21,
     );
     await reopened.close();
   });
@@ -1664,7 +1664,7 @@ void main() {
       expect(
         (await reopened.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        20,
+        21,
       );
       await expectLater(
         reopened.customStatement(
@@ -1756,7 +1756,7 @@ void main() {
     expect(
       (await reopened.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      20,
+      21,
     );
     await reopened.close();
   });

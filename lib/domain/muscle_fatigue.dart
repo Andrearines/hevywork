@@ -176,6 +176,16 @@ double fatigueDecayFactor(DateTime now, DateTime endedAt) {
   return math.exp(-days / 7);
 }
 
+Set<String> _canonicalSecondaryMuscles(FatigueSet set, String? target) {
+  final muscles = <String>{};
+  for (final muscle in set.secondaryMuscles) {
+    final canonical = canonicalSecondaryMuscle(muscle);
+    if (canonical == null || canonical == target) continue;
+    muscles.add(canonical);
+  }
+  return muscles;
+}
+
 /// Fatiga cruda por músculo canónico (RF-1), sin normalizar. El músculo
 /// primario (`target`) aporta su volumen íntegro y cada secundario la mitad
 /// (`kSecondaryFatigueFactor`); los objetivos sin zona se descartan.
@@ -194,9 +204,7 @@ Map<String, double> rawMuscleFatigue({
       fatigue[canonical] =
           (fatigue[canonical] ?? 0) + set.volume * factor * decay;
     }
-    for (final muscle in set.secondaryMuscles) {
-      final secondary = canonicalSecondaryMuscle(muscle);
-      if (secondary == null || secondary == canonical) continue;
+    for (final secondary in _canonicalSecondaryMuscles(set, canonical)) {
       fatigue[secondary] =
           (fatigue[secondary] ?? 0) +
           set.volume * factor * decay * kSecondaryFatigueFactor;
@@ -225,11 +233,10 @@ MuscleRoles muscleRoles({required Iterable<FatigueSet> sets, DateTime? now}) {
     final age = days < 0 ? 0.0 : days;
     final canonical = canonicalTargetMuscle(set.target);
     if (canonical != null) _record(primary, canonical, age);
-    for (final muscle in set.secondaryMuscles) {
-      final canonicalSecondary = canonicalSecondaryMuscle(muscle);
-      if (canonicalSecondary == null || canonicalSecondary == canonical) {
-        continue;
-      }
+    for (final canonicalSecondary in _canonicalSecondaryMuscles(
+      set,
+      canonical,
+    )) {
       _record(secondary, canonicalSecondary, age);
     }
   }
@@ -327,11 +334,17 @@ List<MuscleZoneStats> muscleZoneStats({
   final count = <String, int>{};
   for (final set in sets) {
     if (set.endedAt.isBefore(since)) continue;
-    final canonical = canonicalTargetMuscle(set.target);
-    if (canonical == null) continue;
     if (setFatigueFactor(set.setType) == 0) continue;
-    volume[canonical] = (volume[canonical] ?? 0) + set.volume;
-    count[canonical] = (count[canonical] ?? 0) + 1;
+    final canonical = canonicalTargetMuscle(set.target);
+    if (canonical != null) {
+      volume[canonical] = (volume[canonical] ?? 0) + set.volume;
+      count[canonical] = (count[canonical] ?? 0) + 1;
+    }
+    for (final secondary in _canonicalSecondaryMuscles(set, canonical)) {
+      volume[secondary] =
+          (volume[secondary] ?? 0) + set.volume * kSecondaryFatigueFactor;
+      count[secondary] = (count[secondary] ?? 0) + 1;
+    }
   }
   final stats = <MuscleZoneStats>[
     for (final entry in volume.entries)

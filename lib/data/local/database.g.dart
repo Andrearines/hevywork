@@ -8335,6 +8335,42 @@ class $LocalProfilesTable extends LocalProfiles
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lastSuccessfulSyncAtMeta =
+      const VerificationMeta('lastSuccessfulSyncAt');
+  @override
+  late final GeneratedColumn<DateTime> lastSuccessfulSyncAt =
+      GeneratedColumn<DateTime>(
+        'last_successful_sync_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _syncNeedsAttentionMeta =
+      const VerificationMeta('syncNeedsAttention');
+  @override
+  late final GeneratedColumn<bool> syncNeedsAttention = GeneratedColumn<bool>(
+    'sync_needs_attention',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("sync_needs_attention" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _adoptionAuthUserIdMeta =
+      const VerificationMeta('adoptionAuthUserId');
+  @override
+  late final GeneratedColumn<String> adoptionAuthUserId =
+      GeneratedColumn<String>(
+        'adoption_auth_user_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8347,6 +8383,9 @@ class $LocalProfilesTable extends LocalProfiles
     sex,
     heightCm,
     avatarUrl,
+    lastSuccessfulSyncAt,
+    syncNeedsAttention,
+    adoptionAuthUserId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8431,6 +8470,33 @@ class $LocalProfilesTable extends LocalProfiles
         avatarUrl.isAcceptableOrUnknown(data['avatar_url']!, _avatarUrlMeta),
       );
     }
+    if (data.containsKey('last_successful_sync_at')) {
+      context.handle(
+        _lastSuccessfulSyncAtMeta,
+        lastSuccessfulSyncAt.isAcceptableOrUnknown(
+          data['last_successful_sync_at']!,
+          _lastSuccessfulSyncAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sync_needs_attention')) {
+      context.handle(
+        _syncNeedsAttentionMeta,
+        syncNeedsAttention.isAcceptableOrUnknown(
+          data['sync_needs_attention']!,
+          _syncNeedsAttentionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('adoption_auth_user_id')) {
+      context.handle(
+        _adoptionAuthUserIdMeta,
+        adoptionAuthUserId.isAcceptableOrUnknown(
+          data['adoption_auth_user_id']!,
+          _adoptionAuthUserIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8480,6 +8546,18 @@ class $LocalProfilesTable extends LocalProfiles
         DriftSqlType.string,
         data['${effectivePrefix}avatar_url'],
       ),
+      lastSuccessfulSyncAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_successful_sync_at'],
+      ),
+      syncNeedsAttention: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}sync_needs_attention'],
+      )!,
+      adoptionAuthUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adoption_auth_user_id'],
+      ),
     );
   }
 
@@ -8500,6 +8578,9 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
   final String? sex;
   final double? heightCm;
   final String? avatarUrl;
+  final DateTime? lastSuccessfulSyncAt;
+  final bool syncNeedsAttention;
+  final String? adoptionAuthUserId;
   const LocalProfile({
     required this.id,
     required this.localUserId,
@@ -8511,6 +8592,9 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
     this.sex,
     this.heightCm,
     this.avatarUrl,
+    this.lastSuccessfulSyncAt,
+    required this.syncNeedsAttention,
+    this.adoptionAuthUserId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8537,6 +8621,13 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
     if (!nullToAbsent || avatarUrl != null) {
       map['avatar_url'] = Variable<String>(avatarUrl);
     }
+    if (!nullToAbsent || lastSuccessfulSyncAt != null) {
+      map['last_successful_sync_at'] = Variable<DateTime>(lastSuccessfulSyncAt);
+    }
+    map['sync_needs_attention'] = Variable<bool>(syncNeedsAttention);
+    if (!nullToAbsent || adoptionAuthUserId != null) {
+      map['adoption_auth_user_id'] = Variable<String>(adoptionAuthUserId);
+    }
     return map;
   }
 
@@ -8562,6 +8653,13 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
       avatarUrl: avatarUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(avatarUrl),
+      lastSuccessfulSyncAt: lastSuccessfulSyncAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSuccessfulSyncAt),
+      syncNeedsAttention: Value(syncNeedsAttention),
+      adoptionAuthUserId: adoptionAuthUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(adoptionAuthUserId),
     );
   }
 
@@ -8583,6 +8681,13 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
       sex: serializer.fromJson<String?>(json['sex']),
       heightCm: serializer.fromJson<double?>(json['heightCm']),
       avatarUrl: serializer.fromJson<String?>(json['avatarUrl']),
+      lastSuccessfulSyncAt: serializer.fromJson<DateTime?>(
+        json['lastSuccessfulSyncAt'],
+      ),
+      syncNeedsAttention: serializer.fromJson<bool>(json['syncNeedsAttention']),
+      adoptionAuthUserId: serializer.fromJson<String?>(
+        json['adoptionAuthUserId'],
+      ),
     );
   }
   @override
@@ -8599,6 +8704,11 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
       'sex': serializer.toJson<String?>(sex),
       'heightCm': serializer.toJson<double?>(heightCm),
       'avatarUrl': serializer.toJson<String?>(avatarUrl),
+      'lastSuccessfulSyncAt': serializer.toJson<DateTime?>(
+        lastSuccessfulSyncAt,
+      ),
+      'syncNeedsAttention': serializer.toJson<bool>(syncNeedsAttention),
+      'adoptionAuthUserId': serializer.toJson<String?>(adoptionAuthUserId),
     };
   }
 
@@ -8613,6 +8723,9 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
     Value<String?> sex = const Value.absent(),
     Value<double?> heightCm = const Value.absent(),
     Value<String?> avatarUrl = const Value.absent(),
+    Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+    bool? syncNeedsAttention,
+    Value<String?> adoptionAuthUserId = const Value.absent(),
   }) => LocalProfile(
     id: id ?? this.id,
     localUserId: localUserId ?? this.localUserId,
@@ -8626,6 +8739,13 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
     sex: sex.present ? sex.value : this.sex,
     heightCm: heightCm.present ? heightCm.value : this.heightCm,
     avatarUrl: avatarUrl.present ? avatarUrl.value : this.avatarUrl,
+    lastSuccessfulSyncAt: lastSuccessfulSyncAt.present
+        ? lastSuccessfulSyncAt.value
+        : this.lastSuccessfulSyncAt,
+    syncNeedsAttention: syncNeedsAttention ?? this.syncNeedsAttention,
+    adoptionAuthUserId: adoptionAuthUserId.present
+        ? adoptionAuthUserId.value
+        : this.adoptionAuthUserId,
   );
   LocalProfile copyWithCompanion(LocalProfilesCompanion data) {
     return LocalProfile(
@@ -8649,6 +8769,15 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
       sex: data.sex.present ? data.sex.value : this.sex,
       heightCm: data.heightCm.present ? data.heightCm.value : this.heightCm,
       avatarUrl: data.avatarUrl.present ? data.avatarUrl.value : this.avatarUrl,
+      lastSuccessfulSyncAt: data.lastSuccessfulSyncAt.present
+          ? data.lastSuccessfulSyncAt.value
+          : this.lastSuccessfulSyncAt,
+      syncNeedsAttention: data.syncNeedsAttention.present
+          ? data.syncNeedsAttention.value
+          : this.syncNeedsAttention,
+      adoptionAuthUserId: data.adoptionAuthUserId.present
+          ? data.adoptionAuthUserId.value
+          : this.adoptionAuthUserId,
     );
   }
 
@@ -8664,7 +8793,10 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
           ..write('preferRpe: $preferRpe, ')
           ..write('sex: $sex, ')
           ..write('heightCm: $heightCm, ')
-          ..write('avatarUrl: $avatarUrl')
+          ..write('avatarUrl: $avatarUrl, ')
+          ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
+          ..write('syncNeedsAttention: $syncNeedsAttention, ')
+          ..write('adoptionAuthUserId: $adoptionAuthUserId')
           ..write(')'))
         .toString();
   }
@@ -8681,6 +8813,9 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
     sex,
     heightCm,
     avatarUrl,
+    lastSuccessfulSyncAt,
+    syncNeedsAttention,
+    adoptionAuthUserId,
   );
   @override
   bool operator ==(Object other) =>
@@ -8695,7 +8830,10 @@ class LocalProfile extends DataClass implements Insertable<LocalProfile> {
           other.preferRpe == this.preferRpe &&
           other.sex == this.sex &&
           other.heightCm == this.heightCm &&
-          other.avatarUrl == this.avatarUrl);
+          other.avatarUrl == this.avatarUrl &&
+          other.lastSuccessfulSyncAt == this.lastSuccessfulSyncAt &&
+          other.syncNeedsAttention == this.syncNeedsAttention &&
+          other.adoptionAuthUserId == this.adoptionAuthUserId);
 }
 
 class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
@@ -8709,6 +8847,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
   final Value<String?> sex;
   final Value<double?> heightCm;
   final Value<String?> avatarUrl;
+  final Value<DateTime?> lastSuccessfulSyncAt;
+  final Value<bool> syncNeedsAttention;
+  final Value<String?> adoptionAuthUserId;
   const LocalProfilesCompanion({
     this.id = const Value.absent(),
     this.localUserId = const Value.absent(),
@@ -8720,6 +8861,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
     this.sex = const Value.absent(),
     this.heightCm = const Value.absent(),
     this.avatarUrl = const Value.absent(),
+    this.lastSuccessfulSyncAt = const Value.absent(),
+    this.syncNeedsAttention = const Value.absent(),
+    this.adoptionAuthUserId = const Value.absent(),
   });
   LocalProfilesCompanion.insert({
     this.id = const Value.absent(),
@@ -8732,6 +8876,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
     this.sex = const Value.absent(),
     this.heightCm = const Value.absent(),
     this.avatarUrl = const Value.absent(),
+    this.lastSuccessfulSyncAt = const Value.absent(),
+    this.syncNeedsAttention = const Value.absent(),
+    this.adoptionAuthUserId = const Value.absent(),
   }) : localUserId = Value(localUserId);
   static Insertable<LocalProfile> custom({
     Expression<int>? id,
@@ -8744,6 +8891,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
     Expression<String>? sex,
     Expression<double>? heightCm,
     Expression<String>? avatarUrl,
+    Expression<DateTime>? lastSuccessfulSyncAt,
+    Expression<bool>? syncNeedsAttention,
+    Expression<String>? adoptionAuthUserId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -8757,6 +8907,12 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
       if (sex != null) 'sex': sex,
       if (heightCm != null) 'height_cm': heightCm,
       if (avatarUrl != null) 'avatar_url': avatarUrl,
+      if (lastSuccessfulSyncAt != null)
+        'last_successful_sync_at': lastSuccessfulSyncAt,
+      if (syncNeedsAttention != null)
+        'sync_needs_attention': syncNeedsAttention,
+      if (adoptionAuthUserId != null)
+        'adoption_auth_user_id': adoptionAuthUserId,
     });
   }
 
@@ -8771,6 +8927,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
     Value<String?>? sex,
     Value<double?>? heightCm,
     Value<String?>? avatarUrl,
+    Value<DateTime?>? lastSuccessfulSyncAt,
+    Value<bool>? syncNeedsAttention,
+    Value<String?>? adoptionAuthUserId,
   }) {
     return LocalProfilesCompanion(
       id: id ?? this.id,
@@ -8783,6 +8942,9 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
       sex: sex ?? this.sex,
       heightCm: heightCm ?? this.heightCm,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      lastSuccessfulSyncAt: lastSuccessfulSyncAt ?? this.lastSuccessfulSyncAt,
+      syncNeedsAttention: syncNeedsAttention ?? this.syncNeedsAttention,
+      adoptionAuthUserId: adoptionAuthUserId ?? this.adoptionAuthUserId,
     );
   }
 
@@ -8821,6 +8983,17 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
     if (avatarUrl.present) {
       map['avatar_url'] = Variable<String>(avatarUrl.value);
     }
+    if (lastSuccessfulSyncAt.present) {
+      map['last_successful_sync_at'] = Variable<DateTime>(
+        lastSuccessfulSyncAt.value,
+      );
+    }
+    if (syncNeedsAttention.present) {
+      map['sync_needs_attention'] = Variable<bool>(syncNeedsAttention.value);
+    }
+    if (adoptionAuthUserId.present) {
+      map['adoption_auth_user_id'] = Variable<String>(adoptionAuthUserId.value);
+    }
     return map;
   }
 
@@ -8836,7 +9009,10 @@ class LocalProfilesCompanion extends UpdateCompanion<LocalProfile> {
           ..write('preferRpe: $preferRpe, ')
           ..write('sex: $sex, ')
           ..write('heightCm: $heightCm, ')
-          ..write('avatarUrl: $avatarUrl')
+          ..write('avatarUrl: $avatarUrl, ')
+          ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
+          ..write('syncNeedsAttention: $syncNeedsAttention, ')
+          ..write('adoptionAuthUserId: $adoptionAuthUserId')
           ..write(')'))
         .toString();
   }
@@ -17415,6 +17591,9 @@ typedef $$LocalProfilesTableCreateCompanionBuilder =
       Value<String?> sex,
       Value<double?> heightCm,
       Value<String?> avatarUrl,
+      Value<DateTime?> lastSuccessfulSyncAt,
+      Value<bool> syncNeedsAttention,
+      Value<String?> adoptionAuthUserId,
     });
 typedef $$LocalProfilesTableUpdateCompanionBuilder =
     LocalProfilesCompanion Function({
@@ -17428,6 +17607,9 @@ typedef $$LocalProfilesTableUpdateCompanionBuilder =
       Value<String?> sex,
       Value<double?> heightCm,
       Value<String?> avatarUrl,
+      Value<DateTime?> lastSuccessfulSyncAt,
+      Value<bool> syncNeedsAttention,
+      Value<String?> adoptionAuthUserId,
     });
 
 class $$LocalProfilesTableFilterComposer
@@ -17486,6 +17668,21 @@ class $$LocalProfilesTableFilterComposer
 
   ColumnFilters<String> get avatarUrl => $composableBuilder(
     column: $table.avatarUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get syncNeedsAttention => $composableBuilder(
+    column: $table.syncNeedsAttention,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adoptionAuthUserId => $composableBuilder(
+    column: $table.adoptionAuthUserId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17548,6 +17745,21 @@ class $$LocalProfilesTableOrderingComposer
     column: $table.avatarUrl,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get syncNeedsAttention => $composableBuilder(
+    column: $table.syncNeedsAttention,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adoptionAuthUserId => $composableBuilder(
+    column: $table.adoptionAuthUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalProfilesTableAnnotationComposer
@@ -17598,6 +17810,21 @@ class $$LocalProfilesTableAnnotationComposer
 
   GeneratedColumn<String> get avatarUrl =>
       $composableBuilder(column: $table.avatarUrl, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get syncNeedsAttention => $composableBuilder(
+    column: $table.syncNeedsAttention,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adoptionAuthUserId => $composableBuilder(
+    column: $table.adoptionAuthUserId,
+    builder: (column) => column,
+  );
 }
 
 class $$LocalProfilesTableTableManager
@@ -17641,6 +17868,9 @@ class $$LocalProfilesTableTableManager
                 Value<String?> sex = const Value.absent(),
                 Value<double?> heightCm = const Value.absent(),
                 Value<String?> avatarUrl = const Value.absent(),
+                Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+                Value<bool> syncNeedsAttention = const Value.absent(),
+                Value<String?> adoptionAuthUserId = const Value.absent(),
               }) => LocalProfilesCompanion(
                 id: id,
                 localUserId: localUserId,
@@ -17652,6 +17882,9 @@ class $$LocalProfilesTableTableManager
                 sex: sex,
                 heightCm: heightCm,
                 avatarUrl: avatarUrl,
+                lastSuccessfulSyncAt: lastSuccessfulSyncAt,
+                syncNeedsAttention: syncNeedsAttention,
+                adoptionAuthUserId: adoptionAuthUserId,
               ),
           createCompanionCallback:
               ({
@@ -17665,6 +17898,9 @@ class $$LocalProfilesTableTableManager
                 Value<String?> sex = const Value.absent(),
                 Value<double?> heightCm = const Value.absent(),
                 Value<String?> avatarUrl = const Value.absent(),
+                Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+                Value<bool> syncNeedsAttention = const Value.absent(),
+                Value<String?> adoptionAuthUserId = const Value.absent(),
               }) => LocalProfilesCompanion.insert(
                 id: id,
                 localUserId: localUserId,
@@ -17676,6 +17912,9 @@ class $$LocalProfilesTableTableManager
                 sex: sex,
                 heightCm: heightCm,
                 avatarUrl: avatarUrl,
+                lastSuccessfulSyncAt: lastSuccessfulSyncAt,
+                syncNeedsAttention: syncNeedsAttention,
+                adoptionAuthUserId: adoptionAuthUserId,
               ),
           withReferenceMapper: (p0) => p0
               .map(

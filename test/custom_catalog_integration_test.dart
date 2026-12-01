@@ -62,6 +62,31 @@ void main() {
     await enter(tester, const Key('custom-equipment'), 'barbell');
   }
 
+  Future<Exercise> insertCatalog(String id, String name) {
+    return db
+        .into(db.exercises)
+        .insertReturning(
+          ExercisesCompanion.insert(
+            id: id,
+            name: name,
+            bodyPart: 'chest',
+            equipment: 'barbell',
+            target: 'pectorals',
+            muscleGroup: 'pectorals',
+            secondaryMuscles: const Value('[]'),
+          ),
+        );
+  }
+
+  Future<void> selectPectoralsFilter(WidgetTester tester) async {
+    await tester.tap(find.text('Objetivo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pecho'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Listo'));
+    await tester.pumpAndSettle();
+  }
+
   Future<Exercise> insertExternal(String id, String name) async {
     final localUserId =
         (await db.select(db.localProfiles).getSingle()).localUserId;
@@ -236,6 +261,82 @@ void main() {
     expect(find.text('Press inicial'), findsNothing);
     expect(find.text('Press'), findsOneWidget);
     expect(find.text('1 resultados'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('catálogo conserva búsqueda y filtro al cambiar solo músculos', (
+    tester,
+  ) async {
+    await insertCatalog('catalog_muscle_catalog', 'Press de pecho');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(body: CatalogView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Press');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await selectPectoralsFilter(tester);
+    expect(find.text('Press de pecho'), findsOneWidget);
+    expect(find.text('1 resultados'), findsOneWidget);
+
+    await catalogRepository.updateMuscles(
+      'catalog_muscle_catalog',
+      target: 'biceps',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 resultados'), findsOneWidget);
+    expect(find.text('Press'), findsOneWidget);
+    expect(find.text('Objetivo (1)'), findsOneWidget);
+
+    await catalogRepository.restoreMuscles('catalog_muscle_catalog');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Press de pecho'), findsOneWidget);
+    expect(find.text('1 resultados'), findsOneWidget);
+    expect(find.text('Press'), findsOneWidget);
+    expect(find.text('Objetivo (1)'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('selector conserva búsqueda y filtro al cambiar solo músculos', (
+    tester,
+  ) async {
+    await insertCatalog('catalog_muscle_picker', 'Press de pecho');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(body: ExercisePicker()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Press');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await selectPectoralsFilter(tester);
+    expect(find.text('Press de pecho'), findsOneWidget);
+    expect(find.text('1 resultados'), findsOneWidget);
+
+    await catalogRepository.updateMuscles(
+      'catalog_muscle_picker',
+      target: 'biceps',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 resultados'), findsOneWidget);
+    expect(find.text('Press'), findsOneWidget);
+    expect(find.text('Objetivo (1)'), findsOneWidget);
+
+    await catalogRepository.restoreMuscles('catalog_muscle_picker');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Press de pecho'), findsOneWidget);
+    expect(find.text('1 resultados'), findsOneWidget);
+    expect(find.text('Press'), findsOneWidget);
+    expect(find.text('Objetivo (1)'), findsOneWidget);
     await unmount(tester);
   });
 

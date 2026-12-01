@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/goals.dart';
 import '../local/database.dart';
+import 'effective_exercise.dart';
 import 'workout_repository.dart' show MutationEnqueuer;
 
 /// Metas (spec 005): CRUD, registro de peso corporal y recálculo de progreso
@@ -15,9 +16,9 @@ class GoalRepository {
 
   GoalRepository(this._db, {this.enqueue});
 
-  Stream<List<Goal>> watchGoals() => (_db.select(_db.goals)
-        ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-      .watch();
+  Stream<List<Goal>> watchGoals() => (_db.select(
+    _db.goals,
+  )..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch();
 
   /// Crea una meta activa (RF-2). Para `bodyweight` fija el punto de partida
   /// en el último peso registrado, si lo hay.
@@ -74,9 +75,9 @@ class GoalRepository {
       period: period,
       metricRef: metricRef,
     );
-    final existing = await (_db.select(_db.goals)
-          ..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
+    final existing = await (_db.select(
+      _db.goals,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (existing == null) throw ArgumentError('Meta no encontrada: $id');
 
     final now = DateTime.now();
@@ -113,10 +114,13 @@ class GoalRepository {
     final since30 = clock.subtract(const Duration(days: kVolumeMonthDays));
     final since7 = clock.subtract(const Duration(days: kConsistencyWindowDays));
 
-    final workouts = await (_db.select(_db.workouts)
-          ..where((t) =>
-              t.status.equals('finished') & t.endedAt.isBiggerOrEqualValue(since30)))
-        .get();
+    final workouts =
+        await (_db.select(_db.workouts)..where(
+              (t) =>
+                  t.status.equals('finished') &
+                  t.endedAt.isBiggerOrEqualValue(since30),
+            ))
+            .get();
     final workoutIds = [for (final w in workouts) w.id];
     final endedByWorkout = {for (final w in workouts) w.id: w.endedAt};
     final finishedEndedAts = [
@@ -130,6 +134,7 @@ class GoalRepository {
     final items = <WorkoutExercise>[];
     final muscleByItem = <String, String>{};
     if (workoutIds.isNotEmpty) {
+      final profile = await _profile();
       final joined = await (_db.select(_db.workoutExercises).join([
         innerJoin(
           _db.workouts,
@@ -139,22 +144,30 @@ class GoalRepository {
           _db.exercises,
           _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
         ),
-      ])
-            ..where(_db.workouts.id.isIn(workoutIds)))
-          .get();
+        leftOuterJoin(
+          _db.exercisePreferences,
+          _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+              _db.exercisePreferences.localUserId.equals(profile.localUserId) &
+              _db.exercises.origin.equals('catalog'),
+        ),
+      ])..where(_db.workouts.id.isIn(workoutIds))).get();
       for (final row in joined) {
         final item = row.readTable(_db.workoutExercises);
         items.add(item);
-        muscleByItem[item.id] = row.readTable(_db.exercises).muscleGroup;
+        final exercise = projectEffectiveExercise(
+          row.readTable(_db.exercises),
+          row.readTableOrNull(_db.exercisePreferences),
+        );
+        muscleByItem[item.id] = exercise.muscleGroup;
       }
     }
 
     final itemIds = [for (final item in items) item.id];
     final setsByItem = <String, List<WorkoutSet>>{};
     if (itemIds.isNotEmpty) {
-      final rows = await (_db.select(_db.workoutSets)
-            ..where((t) => t.workoutExerciseId.isIn(itemIds)))
-          .get();
+      final rows = await (_db.select(
+        _db.workoutSets,
+      )..where((t) => t.workoutExerciseId.isIn(itemIds))).get();
       for (final set in rows) {
         setsByItem.putIfAbsent(set.workoutExerciseId, () => []).add(set);
       }
@@ -165,8 +178,9 @@ class GoalRepository {
     final strengthByExercise = <String, double?>{};
     for (final goal in goals) {
       if (goal.type == 'strength' && goal.metricRef != null) {
-        strengthByExercise[goal.metricRef!] =
-            await _strengthBest(goal.metricRef!);
+        strengthByExercise[goal.metricRef!] = await _strengthBest(
+          goal.metricRef!,
+        );
       }
     }
 
@@ -175,20 +189,21 @@ class GoalRepository {
       for (final goal in goals) {
         final double? current = switch (goal.type) {
           'bodyweight' => latestBodyWeight([
-              for (final w in weights)
-                (weightKg: w.weightKg, measuredAt: w.date),
-            ]),
+            for (final w in weights) (weightKg: w.weightKg, measuredAt: w.date),
+          ]),
           'strength' => strengthByExercise[goal.metricRef],
-          'consistency' =>
-            consistencySessions(finishedEndedAts, clock).toDouble(),
+          'consistency' => consistencySessions(
+            finishedEndedAts,
+            clock,
+          ).toDouble(),
           'volume' => _volumeCurrent(
-              goal,
-              items,
-              muscleByItem,
-              setsByItem,
-              endedByWorkout,
-              clock,
-            ),
+            goal,
+            items,
+            muscleByItem,
+            setsByItem,
+            endedByWorkout,
+            clock,
+          ),
           _ => null,
         };
         final status = evaluateGoalStatus(
@@ -228,8 +243,7 @@ class GoalRepository {
   ) {
     final ref = goal.metricRef;
     if (ref == null) return 0;
-    final days =
-        goal.period == 'weekly' ? kVolumeWeekDays : kVolumeMonthDays;
+    final days = goal.period == 'weekly' ? kVolumeWeekDays : kVolumeMonthDays;
     final since = clock.subtract(Duration(days: days));
     var total = 0.0;
     for (final item in items) {
@@ -249,15 +263,19 @@ class GoalRepository {
   }
 
   Future<double?> _strengthBest(String exerciseId) async {
-    final rows = await (_db.select(_db.workoutSets).join([
-      innerJoin(
-        _db.workoutExercises,
-        _db.workoutExercises.id.equalsExp(_db.workoutSets.workoutExerciseId),
-      ),
-    ])
-          ..where(_db.workoutExercises.exerciseId.equals(exerciseId) &
-              _db.workoutSets.completed.equals(true)))
-        .get();
+    final rows =
+        await (_db.select(_db.workoutSets).join([
+              innerJoin(
+                _db.workoutExercises,
+                _db.workoutExercises.id.equalsExp(
+                  _db.workoutSets.workoutExerciseId,
+                ),
+              ),
+            ])..where(
+              _db.workoutExercises.exerciseId.equals(exerciseId) &
+                  _db.workoutSets.completed.equals(true),
+            ))
+            .get();
     double? best;
     for (final row in rows) {
       final set = row.readTable(_db.workoutSets);
@@ -299,23 +317,24 @@ class GoalRepository {
   }
 
   Map<String, dynamic> _goalPayload(Goal goal) => {
-        'id': goal.id,
-        'type': goal.type,
-        'target_value': goal.targetValue,
-        if (goal.deadline != null) 'deadline': goal.deadline!.toIso8601String(),
-        if (goal.period != null) 'period': goal.period,
-        if (goal.metricRef != null) 'metric_ref': goal.metricRef,
-        'status': goal.status,
-        if (goal.currentValue != null) 'current_value': goal.currentValue,
-      };
+    'id': goal.id,
+    'type': goal.type,
+    'target_value': goal.targetValue,
+    if (goal.deadline != null) 'deadline': goal.deadline!.toIso8601String(),
+    if (goal.period != null) 'period': goal.period,
+    if (goal.metricRef != null) 'metric_ref': goal.metricRef,
+    'status': goal.status,
+    if (goal.currentValue != null) 'current_value': goal.currentValue,
+  };
 
   /// Último peso registrado (baseline de las metas de peso); solo lectura.
   Future<double?> _latestWeightKg() async {
-    final row = await (_db.select(_db.bodyMetrics)
-          ..where((t) => t.weightKg.isNotNull())
-          ..orderBy([(t) => OrderingTerm.desc(t.date)])
-          ..limit(1))
-        .getSingleOrNull();
+    final row =
+        await (_db.select(_db.bodyMetrics)
+              ..where((t) => t.weightKg.isNotNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.date)])
+              ..limit(1))
+            .getSingleOrNull();
     return row?.weightKg;
   }
 

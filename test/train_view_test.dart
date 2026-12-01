@@ -32,7 +32,9 @@ void main() {
     fatigueRepository = FatigueRepository(localDb);
     profileRepository = ProfileRepository(localDb);
 
-    await localDb.into(localDb.exercises).insert(
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -51,6 +53,15 @@ void main() {
     await localDb.delete(localDb.workoutExercises).go();
     await localDb.delete(localDb.workouts).go();
   });
+
+  /// Fecha determinista dentro del mes en curso para los seeds del feed:
+  /// `_MetricsCluster` solo contabiliza en «Volumen mes» las sesiones del
+  /// mes actual, así que `DateTime.now() - 1 día` queda fuera el día 1 del
+  /// mes. Corrección de harness, no cambio de producción ni de aserciones.
+  DateTime feedSeedDate() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, 1);
+  }
 
   Future<void> pumpView(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1000, 1800);
@@ -99,7 +110,9 @@ void main() {
     String? name,
     double weightKg = 60,
   }) async {
-    await localDb.into(localDb.workouts).insert(
+    await localDb
+        .into(localDb.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: id,
             localUserId: 'perfil-pruebas',
@@ -110,7 +123,9 @@ void main() {
             name: Value(name),
           ),
         );
-    await localDb.into(localDb.workoutExercises).insert(
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: '$id-we',
             workoutId: id,
@@ -118,7 +133,9 @@ void main() {
             orderIndex: 0,
           ),
         );
-    await localDb.into(localDb.workoutSets).insert(
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: '$id-set',
             workoutExerciseId: '$id-we',
@@ -131,7 +148,9 @@ void main() {
   }
 
   group('Panel Entrenar — historial', () {
-    testWidgets('banner de racha, adherencia y descanso activo', (tester) async {
+    testWidgets('banner de racha, adherencia y descanso activo', (
+      tester,
+    ) async {
       await seedFinishedSession(
         'sesion-1',
         endedAt: DateTime.now().subtract(const Duration(hours: 2)),
@@ -158,8 +177,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('el descanso cuenta los días desde la última sesión',
-        (tester) async {
+    testWidgets('el descanso cuenta los días desde la última sesión', (
+      tester,
+    ) async {
       await seedFinishedSession(
         'sesion-reciente',
         endedAt: DateTime.now().subtract(const Duration(days: 1)),
@@ -178,8 +198,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('sin sesiones el banner y la rejilla se quedan en cero',
-        (tester) async {
+    testWidgets('sin sesiones el banner y la rejilla se quedan en cero', (
+      tester,
+    ) async {
       await pumpView(tester);
 
       expect(find.text('semanas'), findsOneWidget);
@@ -190,8 +211,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('el CTA de registrar entrenamiento pasado abre su editor',
-        (tester) async {
+    testWidgets('el CTA de registrar entrenamiento pasado abre su editor', (
+      tester,
+    ) async {
       await pumpView(tester);
 
       await tester.tap(find.text('Registrar entrenamiento pasado'));
@@ -210,8 +232,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('el botón Exportar CSV copia el historial al portapapeles',
-        (tester) async {
+    testWidgets('el botón Exportar CSV copia el historial al portapapeles', (
+      tester,
+    ) async {
       final calls = <MethodCall>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -221,8 +244,10 @@ void main() {
         },
       );
       addTearDown(
-        () => tester.binding.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, null),
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
       );
 
       await pumpView(tester);
@@ -236,8 +261,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('las sesiones del feed muestran sus métricas y Repetir',
-        (tester) async {
+    testWidgets('las sesiones del feed muestran sus métricas y Repetir', (
+      tester,
+    ) async {
       await seedFinishedSession(
         'sesion-push',
         endedAt: DateTime.now().subtract(const Duration(days: 1, hours: 3)),
@@ -261,7 +287,9 @@ void main() {
 
     testWidgets('el selector de mes muestra la fase del ciclo y filtra el '
         'feed por rutina (E-02.1, E-02.2)', (tester) async {
-      await localDb.into(localDb.routines).insert(
+      await localDb
+          .into(localDb.routines)
+          .insert(
             RoutinesCompanion.insert(
               id: 'rutina-hipertrofia',
               localUserId: 'perfil-pruebas',
@@ -269,7 +297,9 @@ void main() {
               goal: const Value('Hipertrofia'),
             ),
           );
-      await localDb.into(localDb.routines).insert(
+      await localDb
+          .into(localDb.routines)
+          .insert(
             RoutinesCompanion.insert(
               id: 'rutina-fuerza',
               localUserId: 'perfil-pruebas',
@@ -308,7 +338,9 @@ void main() {
 
       await tester.tap(find.text('Filtro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Todas las sesiones'));
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<String>, 'Todas las sesiones'),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Empuje A'), findsOneWidget);
@@ -344,8 +376,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('la tarjeta anuncia los PRs logrados en la sesión (E-02.4)',
-        (tester) async {
+    testWidgets('la tarjeta anuncia los PRs logrados en la sesión (E-02.4)', (
+      tester,
+    ) async {
       await seedFinishedSession(
         'sesion-pr',
         endedAt: DateTime.now().subtract(const Duration(days: 1)),
@@ -360,8 +393,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('el modo Registro conserva la tarjeta Nueva sesión (E-02.5)',
-        (tester) async {
+    testWidgets('el modo Registro conserva la tarjeta Nueva sesión (E-02.5)', (
+      tester,
+    ) async {
       await pumpView(tester);
 
       expect(find.text('Nueva sesión'), findsNothing);
@@ -379,11 +413,12 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('en imperial el feed presenta tonelaje y series en lb (RF-4)',
-        (tester) async {
+    testWidgets('en imperial el feed presenta tonelaje y series en lb (RF-4)', (
+      tester,
+    ) async {
       await seedFinishedSession(
         'sesion-lb',
-        endedAt: DateTime.now().subtract(const Duration(days: 1)),
+        endedAt: feedSeedDate(),
         name: 'Push A',
       );
 
@@ -399,10 +434,7 @@ void main() {
 
     testWidgets('borrar en el feed pide confirmación, cancelar lo conserva '
         'y confirmar elimina la sesión (RF-12)', (tester) async {
-      await seedFinishedSession(
-        'sesion-borrar',
-        endedAt: DateTime.now().subtract(const Duration(days: 1)),
-      );
+      await seedFinishedSession('sesion-borrar', endedAt: feedSeedDate());
       await pumpView(tester);
 
       expect(find.text('Entrenamiento libre'), findsOneWidget);
@@ -443,7 +475,9 @@ void main() {
     });
 
     testWidgets('golden: TrainView con datos (T-007 / SCR-02)', (tester) async {
-      await localDb.into(localDb.routines).insert(
+      await localDb
+          .into(localDb.routines)
+          .insert(
             RoutinesCompanion.insert(
               id: 'rutina-para-pruebas',
               localUserId: 'perfil-pruebas',

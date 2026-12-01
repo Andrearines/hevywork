@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/progression.dart';
 import '../local/database.dart';
+import 'effective_exercise.dart';
 import 'workout_repository.dart';
 
 /// Borrador de una serie planificada desde el editor (RF-1).
@@ -105,9 +106,9 @@ class RoutineRepository {
 
   RoutineRepository(this._db, this._workouts, {this.enqueue});
 
-  Stream<List<Routine>> watchRoutines() =>
-      (_db.select(_db.routines)..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-          .watch();
+  Stream<List<Routine>> watchRoutines() => (_db.select(
+    _db.routines,
+  )..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch();
 
   /// Número de ejercicios por rutina, para la lista (RF-1).
   Stream<Map<String, int>> watchExerciseCounts() {
@@ -116,12 +117,11 @@ class RoutineRepository {
       ..addColumns([_db.routineExercises.routineId, countColumn])
       ..groupBy([_db.routineExercises.routineId]);
     return grouped.watch().map(
-          (rows) => {
-            for (final row in rows)
-              row.read(_db.routineExercises.routineId)!:
-                  row.read(countColumn) ?? 0,
-          },
-        );
+      (rows) => {
+        for (final row in rows)
+          row.read(_db.routineExercises.routineId)!: row.read(countColumn) ?? 0,
+      },
+    );
   }
 
   /// Series planificadas agregadas por rutina (volumen y rango de RIR),
@@ -175,47 +175,90 @@ class RoutineRepository {
   /// Ejercicios de todas las rutinas con su fila de catálogo, para el
   /// desglose por músculos (RF-20).
   Stream<List<({RoutineExercise item, Exercise exercise})>>
-      watchRoutineCatalog() {
-    final query = _db.select(_db.routineExercises).join([
-      innerJoin(
-        _db.exercises,
-        _db.exercises.id.equalsExp(_db.routineExercises.exerciseId),
-      ),
-    ])
-      ..orderBy([OrderingTerm.asc(_db.routineExercises.orderIndex)]);
-    return query.watch().map(
-          (rows) => [
-            for (final row in rows)
-              (
-                item: row.readTable(_db.routineExercises),
-                exercise: row.readTable(_db.exercises),
-              ),
-          ],
-        );
+  watchRoutineCatalog() async* {
+    final profile = await (_db.select(
+      _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
+    final query =
+        _db.select(_db.routineExercises).join([
+            innerJoin(
+              _db.exercises,
+              _db.exercises.id.equalsExp(_db.routineExercises.exerciseId),
+            ),
+            leftOuterJoin(
+              _db.exercisePreferences,
+              _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+                  _db.exercisePreferences.localUserId.equals(
+                    profile.localUserId,
+                  ) &
+                  _db.exercises.origin.equals('catalog'),
+            ),
+          ])
+          ..where(
+            _db.exercises.origin.equals('catalog') |
+                _db.exercises.localUserId.equals(profile.localUserId),
+          )
+          ..orderBy([OrderingTerm.asc(_db.routineExercises.orderIndex)]);
+    yield* query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          (
+            item: row.readTable(_db.routineExercises),
+            exercise: projectEffectiveExercise(
+              row.readTable(_db.exercises),
+              row.readTableOrNull(_db.exercisePreferences),
+            ),
+          ),
+      ],
+    );
   }
 
-  Future<Routine?> getRoutine(String routineId) =>
-      (_db.select(_db.routines)..where((t) => t.id.equals(routineId)))
-          .getSingleOrNull();
+  Future<Routine?> getRoutine(String routineId) => (_db.select(
+    _db.routines,
+  )..where((t) => t.id.equals(routineId))).getSingleOrNull();
 
   /// Ejercicios de la rutina en orden. `exercise` es null si el ejercicio
   /// ya no está en el catálogo local (caso límite de la 004).
-  Future<List<({RoutineExercise item, Exercise? exercise})>>
-      routineExercises(String routineId) async {
-    final query = _db.select(_db.routineExercises).join([
-      leftOuterJoin(
-        _db.exercises,
-        _db.exercises.id.equalsExp(_db.routineExercises.exerciseId),
-      ),
-    ])
-      ..where(_db.routineExercises.routineId.equals(routineId))
-      ..orderBy([OrderingTerm.asc(_db.routineExercises.orderIndex)]);
+  Future<List<({RoutineExercise item, Exercise? exercise})>> routineExercises(
+    String routineId,
+  ) async {
+    final profile = await (_db.select(
+      _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
+    final query =
+        _db.select(_db.routineExercises).join([
+            leftOuterJoin(
+              _db.exercises,
+              _db.exercises.id.equalsExp(_db.routineExercises.exerciseId),
+            ),
+            leftOuterJoin(
+              _db.exercisePreferences,
+              _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+                  _db.exercisePreferences.localUserId.equals(
+                    profile.localUserId,
+                  ) &
+                  _db.exercises.origin.equals('catalog'),
+            ),
+          ])
+          ..where(
+            _db.routineExercises.routineId.equals(routineId) &
+                (_db.exercises.id.isNull() |
+                    _db.exercises.origin.equals('catalog') |
+                    _db.exercises.localUserId.equals(profile.localUserId)),
+          )
+          ..orderBy([OrderingTerm.asc(_db.routineExercises.orderIndex)]);
     final rows = await query.get();
     return [
       for (final row in rows)
         (
           item: row.readTable(_db.routineExercises),
-          exercise: row.readTableOrNull(_db.exercises),
+          exercise: switch (row.readTableOrNull(_db.exercises)) {
+            null => null,
+            final exercise => projectEffectiveExercise(
+              exercise,
+              row.readTableOrNull(_db.exercisePreferences),
+            ),
+          },
         ),
     ];
   }
@@ -229,9 +272,13 @@ class RoutineRepository {
 
   /// Consulta todas las series de varios ejercicios de rutina en una sola
   /// llamada a la base (RF-1): reduce las N llamadas individuales a 1 sola.
-  Future<List<RoutineSet>> routineSetsBatch(Iterable<String> routineExerciseIds) =>
+  Future<List<RoutineSet>> routineSetsBatch(
+    Iterable<String> routineExerciseIds,
+  ) =>
       (_db.select(_db.routineSets)
-            ..where((t) => t.routineExerciseId.isIn(routineExerciseIds.toList()))
+            ..where(
+              (t) => t.routineExerciseId.isIn(routineExerciseIds.toList()),
+            )
             ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
           .get();
 
@@ -247,9 +294,9 @@ class RoutineRepository {
     required List<RoutineExerciseDraft> exercises,
   }) async {
     final now = DateTime.now();
-    final profile = await (_db.select(_db.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+    final profile = await (_db.select(
+      _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
 
     final routine = Routine(
       id: const Uuid().v4(),
@@ -425,8 +472,9 @@ class RoutineRepository {
 
     for (final set in existing) {
       if (!wantedIds.contains(set.id)) {
-        await (_db.delete(_db.routineSets)..where((t) => t.id.equals(set.id)))
-            .go();
+        await (_db.delete(
+          _db.routineSets,
+        )..where((t) => t.id.equals(set.id))).go();
         await _enqueueRow('delete', 'routine_sets', {'id': set.id});
       }
     }
@@ -474,9 +522,9 @@ class RoutineRepository {
 
   /// Borra la rutina, sus ejercicios y sus series (cascada manual, RF-11).
   Future<void> deleteRoutine(String routineId) async {
-    final items = await (_db.select(_db.routineExercises)
-          ..where((t) => t.routineId.equals(routineId)))
-        .get();
+    final items = await (_db.select(
+      _db.routineExercises,
+    )..where((t) => t.routineId.equals(routineId))).get();
     for (final item in items) {
       await _deleteExerciseCascade(item.id);
     }
@@ -488,16 +536,15 @@ class RoutineRepository {
   Future<void> _deleteExerciseCascade(String routineExerciseId) async {
     final sets = await routineSets(routineExerciseId);
     for (final set in sets) {
-      await (_db.delete(_db.routineSets)..where((t) => t.id.equals(set.id)))
-          .go();
+      await (_db.delete(
+        _db.routineSets,
+      )..where((t) => t.id.equals(set.id))).go();
       await _enqueueRow('delete', 'routine_sets', {'id': set.id});
     }
-    await (_db.delete(_db.routineExercises)
-          ..where((t) => t.id.equals(routineExerciseId)))
-        .go();
-    await _enqueueRow('delete', 'routine_exercises', {
-      'id': routineExerciseId,
-    });
+    await (_db.delete(
+      _db.routineExercises,
+    )..where((t) => t.id.equals(routineExerciseId))).go();
+    await _enqueueRow('delete', 'routine_exercises', {'id': routineExerciseId});
   }
 
   /// Inicia una sesión desde la rutina (RF-2): crea el workout con
@@ -513,8 +560,7 @@ class RoutineRepository {
     }
 
     final entries = await routineExercises(routineId);
-    final availableCount =
-        entries.where((row) => row.exercise != null).length;
+    final availableCount = entries.where((row) => row.exercise != null).length;
     if (availableCount == 0) {
       throw const EmptyRoutineException(
         'La rutina no tiene ejercicios disponibles',
@@ -586,20 +632,21 @@ class RoutineRepository {
   Future<List<ProgressionSuggestion>> progressionSuggestions(
     String workoutId,
   ) async {
-    final workout = await (_db.select(_db.workouts)
-          ..where((t) => t.id.equals(workoutId)))
-        .getSingleOrNull();
+    final workout = await (_db.select(
+      _db.workouts,
+    )..where((t) => t.id.equals(workoutId))).getSingleOrNull();
     if (workout == null || workout.routineId == null) return const [];
 
-    final itemRows = await (_db.select(_db.workoutExercises).join([
-      innerJoin(
-        _db.exercises,
-        _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
-      ),
-    ])
-          ..where(_db.workoutExercises.workoutId.equals(workoutId))
-          ..orderBy([OrderingTerm.asc(_db.workoutExercises.orderIndex)]))
-        .get();
+    final itemRows =
+        await (_db.select(_db.workoutExercises).join([
+                innerJoin(
+                  _db.exercises,
+                  _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
+                ),
+              ])
+              ..where(_db.workoutExercises.workoutId.equals(workoutId))
+              ..orderBy([OrderingTerm.asc(_db.workoutExercises.orderIndex)]))
+            .get();
 
     final itemIds = [
       for (final row in itemRows) row.readTable(_db.workoutExercises).id,
@@ -607,17 +654,17 @@ class RoutineRepository {
     final sets = itemIds.isEmpty
         ? const <WorkoutSet>[]
         : await (_db.select(_db.workoutSets)
-              ..where((t) => t.workoutExerciseId.isIn(itemIds))
-              ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
-            .get();
+                ..where((t) => t.workoutExerciseId.isIn(itemIds))
+                ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+              .get();
     final setsByItem = <String, List<WorkoutSet>>{};
     for (final set in sets) {
       setsByItem.putIfAbsent(set.workoutExerciseId, () => []).add(set);
     }
 
-    final plannedExercises = await (_db.select(_db.routineExercises)
-          ..where((t) => t.routineId.equals(workout.routineId!)))
-        .get();
+    final plannedExercises = await (_db.select(
+      _db.routineExercises,
+    )..where((t) => t.routineId.equals(workout.routineId!))).get();
     final plannedByExercise = <String, RoutineExercise>{
       for (final item in plannedExercises) item.exerciseId: item,
     };
@@ -696,9 +743,9 @@ class RoutineRepository {
     String routineSetId,
     double weightKg,
   ) async {
-    final set = await (_db.select(_db.routineSets)
-          ..where((t) => t.id.equals(routineSetId)))
-        .getSingleOrNull();
+    final set = await (_db.select(
+      _db.routineSets,
+    )..where((t) => t.id.equals(routineSetId))).getSingleOrNull();
     if (set == null) return;
 
     final now = DateTime.now();
@@ -715,28 +762,28 @@ class RoutineRepository {
   /// peso, las repeticiones y el RIR registrados en la serie que la originó.
   /// Así la próxima sesión precarga lo que de verdad se hizo.
   Future<void> persistSessionValues(String workoutId) async {
-    final workout = await (_db.select(_db.workouts)
-          ..where((t) => t.id.equals(workoutId)))
-        .getSingleOrNull();
+    final workout = await (_db.select(
+      _db.workouts,
+    )..where((t) => t.id.equals(workoutId))).getSingleOrNull();
     if (workout == null || workout.routineId == null) return;
 
-    final items = await (_db.select(_db.workoutExercises)
-          ..where((t) => t.workoutId.equals(workoutId)))
-        .get();
+    final items = await (_db.select(
+      _db.workoutExercises,
+    )..where((t) => t.workoutId.equals(workoutId))).get();
     final itemIds = [for (final item in items) item.id];
     if (itemIds.isEmpty) return;
 
-    final sets = await (_db.select(_db.workoutSets)
-          ..where((t) => t.workoutExerciseId.isIn(itemIds)))
-        .get();
+    final sets = await (_db.select(
+      _db.workoutSets,
+    )..where((t) => t.workoutExerciseId.isIn(itemIds))).get();
 
     final now = DateTime.now();
     for (final set in sets) {
       final routineSetId = set.routineSetId;
       if (!set.completed || routineSetId == null) continue;
-      final current = await (_db.select(_db.routineSets)
-            ..where((t) => t.id.equals(routineSetId)))
-          .getSingleOrNull();
+      final current = await (_db.select(
+        _db.routineSets,
+      )..where((t) => t.id.equals(routineSetId))).getSingleOrNull();
       if (current == null) continue;
       if (current.weightKg == set.weightKg &&
           current.reps == set.reps &&
@@ -759,39 +806,37 @@ class RoutineRepository {
     RoutineExerciseDraft draft,
     int orderIndex,
     DateTime now,
-  ) =>
-      RoutineExercise(
-        id: const Uuid().v4(),
-        routineId: routineId,
-        exerciseId: draft.exerciseId,
-        orderIndex: orderIndex,
-        targetSets: draft.sets.length,
-        targetReps: null,
-        targetRir: null,
-        suggestedWeightKg: null,
-        autoProgress: draft.autoProgress,
-        createdAt: now,
-        updatedAt: now,
-      );
+  ) => RoutineExercise(
+    id: const Uuid().v4(),
+    routineId: routineId,
+    exerciseId: draft.exerciseId,
+    orderIndex: orderIndex,
+    targetSets: draft.sets.length,
+    targetReps: null,
+    targetRir: null,
+    suggestedWeightKg: null,
+    autoProgress: draft.autoProgress,
+    createdAt: now,
+    updatedAt: now,
+  );
 
   RoutineSet _buildSet(
     String routineExerciseId,
     RoutineSetDraft draft,
     int orderIndex,
     DateTime now,
-  ) =>
-      RoutineSet(
-        id: const Uuid().v4(),
-        routineExerciseId: routineExerciseId,
-        orderIndex: orderIndex,
-        setType: draft.setType,
-        weightKg: draft.weightKg,
-        reps: draft.reps,
-        rir: draft.rir,
-        restSeconds: draft.restSeconds,
-        createdAt: now,
-        updatedAt: now,
-      );
+  ) => RoutineSet(
+    id: const Uuid().v4(),
+    routineExerciseId: routineExerciseId,
+    orderIndex: orderIndex,
+    setType: draft.setType,
+    weightKg: draft.weightKg,
+    reps: draft.reps,
+    rir: draft.rir,
+    restSeconds: draft.restSeconds,
+    createdAt: now,
+    updatedAt: now,
+  );
 
   bool _hasChanges(
     RoutineExercise current,
@@ -815,38 +860,38 @@ class RoutineRepository {
       current.restSeconds != draft.restSeconds;
 
   Map<String, dynamic> _routinePayload(Routine routine) => {
-        'id': routine.id,
-        'name': routine.name,
-        'description': routine.description,
-        if (routine.category != null) 'category': routine.category,
-        if (routine.level != null) 'level': routine.level,
-        if (routine.goal != null) 'goal': routine.goal,
-        if (routine.targetDays != null) 'target_days': routine.targetDays,
-      };
+    'id': routine.id,
+    'name': routine.name,
+    'description': routine.description,
+    if (routine.category != null) 'category': routine.category,
+    if (routine.level != null) 'level': routine.level,
+    if (routine.goal != null) 'goal': routine.goal,
+    if (routine.targetDays != null) 'target_days': routine.targetDays,
+  };
 
   Map<String, dynamic> _routineExercisePayload(RoutineExercise item) => {
-        'id': item.id,
-        'routine_id': item.routineId,
-        'exercise_id': item.exerciseId,
-        'order_index': item.orderIndex,
-        if (item.targetSets != null) 'target_sets': item.targetSets,
-        if (item.targetReps != null) 'target_reps': item.targetReps,
-        if (item.targetRir != null) 'target_rir': item.targetRir,
-        if (item.suggestedWeightKg != null)
-          'suggested_weight_kg': item.suggestedWeightKg,
-        'auto_progress': item.autoProgress,
-      };
+    'id': item.id,
+    'routine_id': item.routineId,
+    'exercise_id': item.exerciseId,
+    'order_index': item.orderIndex,
+    if (item.targetSets != null) 'target_sets': item.targetSets,
+    if (item.targetReps != null) 'target_reps': item.targetReps,
+    if (item.targetRir != null) 'target_rir': item.targetRir,
+    if (item.suggestedWeightKg != null)
+      'suggested_weight_kg': item.suggestedWeightKg,
+    'auto_progress': item.autoProgress,
+  };
 
   Map<String, dynamic> _routineSetPayload(RoutineSet set) => {
-        'id': set.id,
-        'routine_exercise_id': set.routineExerciseId,
-        'order_index': set.orderIndex,
-        'set_type': set.setType,
-        'weight_kg': set.weightKg,
-        'reps': set.reps,
-        'rir': set.rir,
-        if (set.restSeconds != null) 'rest_seconds': set.restSeconds,
-      };
+    'id': set.id,
+    'routine_exercise_id': set.routineExerciseId,
+    'order_index': set.orderIndex,
+    'set_type': set.setType,
+    'weight_kg': set.weightKg,
+    'reps': set.reps,
+    'rir': set.rir,
+    if (set.restSeconds != null) 'rest_seconds': set.restSeconds,
+  };
 
   Future<void> _enqueueRow(
     String operation,

@@ -12,6 +12,7 @@ class FakeGoTrue extends GoTrueClient {
   bool signUpWithoutSession = false;
   String? lastEmail;
   String? lastPassword;
+  String? overrideUserId;
 
   @override
   Session? get currentSession => session;
@@ -59,10 +60,10 @@ class FakeGoTrue extends GoTrueClient {
     session = null;
   }
 
-  User _user() => const User(
-    id: 'user-test',
-    appMetadata: {},
-    userMetadata: {},
+  User _user() => User(
+    id: overrideUserId ?? 'user-test',
+    appMetadata: const {},
+    userMetadata: const {},
     aud: 'authenticated',
     createdAt: '2026-01-01T00:00:00Z',
   );

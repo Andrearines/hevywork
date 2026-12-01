@@ -11,6 +11,7 @@ import 'package:hevywork/data/repositories/routine_repository.dart';
 import 'package:hevywork/data/repositories/workout_repository.dart';
 import 'package:hevywork/data/sync/sync_engine.dart';
 import 'package:hevywork/main.dart';
+import 'package:hevywork/ui/views/exercise_info_view.dart';
 import 'package:hevywork/ui/views/past_workout_editor_view.dart';
 import 'package:hevywork/ui/widgets/exercise_picker.dart';
 
@@ -34,7 +35,10 @@ void main() {
     await localDb.delete(localDb.routineSets).go();
     await localDb.delete(localDb.routineExercises).go();
     await localDb.delete(localDb.routines).go();
-    await localDb.into(localDb.exercises).insert(
+    await localDb.delete(localDb.exercisePreferences).go();
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -58,9 +62,7 @@ void main() {
     );
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => const PastWorkoutEditorView(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const PastWorkoutEditorView()),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -97,12 +99,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('guardar sin ejercicios avisa y no crea nada (RF-5)',
-      (tester) async {
+  testWidgets('guardar sin ejercicios avisa y no crea nada (RF-5)', (
+    tester,
+  ) async {
     await pumpEditor(tester);
 
-    expect(find.text('Añade los ejercicios que hiciste ese día: elige una '
-        'rutina o búscalos en el catálogo.'), findsOneWidget);
+    expect(
+      find.text(
+        'Añade los ejercicios que hiciste ese día: elige una '
+        'rutina o búscalos en el catálogo.',
+      ),
+      findsOneWidget,
+    );
 
     await saveAndSettle(tester);
 
@@ -113,8 +121,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('la duración fuera de rango avisa antes de guardar (RF-5)',
-      (tester) async {
+  testWidgets('la duración fuera de rango avisa antes de guardar (RF-5)', (
+    tester,
+  ) async {
     await pumpEditor(tester);
     await pickBenchPress(tester);
 
@@ -131,8 +140,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('guarda un ejercicio manual como sesión terminada (RF-4)',
-      (tester) async {
+  testWidgets('guarda un ejercicio manual como sesión terminada (RF-4)', (
+    tester,
+  ) async {
     await pumpEditor(tester);
     await pickBenchPress(tester);
 
@@ -158,11 +168,7 @@ void main() {
         workout.startedAt.month,
         workout.startedAt.day,
       ),
-      DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
-      ),
+      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day),
     );
     expect(workout.routineId, isNull);
 
@@ -176,15 +182,13 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('una serie con repeticiones vacías bloquea el guardado (RF-5)',
-      (tester) async {
+  testWidgets('una serie con repeticiones vacías bloquea el guardado (RF-5)', (
+    tester,
+  ) async {
     await pumpEditor(tester);
     await pickBenchPress(tester);
 
-    await tester.enterText(
-      find.byKey(const Key('past-set-reps-ex-0-0')),
-      '',
-    );
+    await tester.enterText(find.byKey(const Key('past-set-reps-ex-0-0')), '');
     await saveAndSettle(tester);
 
     expect(
@@ -197,8 +201,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('clona los ejercicios y series de una rutina (RF-2)',
-      (tester) async {
+  testWidgets('clona los ejercicios y series de una rutina (RF-2)', (
+    tester,
+  ) async {
     final routine = await routineRepository.createRoutine(
       name: 'Tren superior',
       exercises: const [
@@ -229,7 +234,9 @@ void main() {
           widget.key is ValueKey<String> &&
           (widget.key! as ValueKey<String>).value.startsWith('past-set-kg-'),
     );
-    final weightControllers = tester.widgetList<TextField>(weightFields).toList();
+    final weightControllers = tester
+        .widgetList<TextField>(weightFields)
+        .toList();
     expect(weightControllers, hasLength(2));
     expect(weightControllers[0].controller!.text, '60');
     expect(weightControllers[1].controller!.text, '65');
@@ -252,8 +259,125 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('cambiar de rutina con borrador pide confirmación',
-      (tester) async {
+  testWidgets(
+    'editar y restaurar músculos conserva todos los borradores del historial',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpEditor(tester);
+      await pickBenchPress(tester);
+
+      expect(find.text('PECTORALS'), findsOneWidget);
+      expect(find.text('CHEST'), findsOneWidget);
+      final fields = [
+        find.byKey(const Key('past-duration')),
+        for (var index = 0; index < 3; index++) ...[
+          find.byKey(Key('past-set-kg-ex-0-$index')),
+          find.byKey(Key('past-set-reps-ex-0-$index')),
+          find.byKey(Key('past-set-rir-ex-0-$index')),
+        ],
+      ];
+      final controllers = [
+        for (final field in fields) tester.widget<TextField>(field).controller!,
+      ];
+      final values = ['75', '72.5', '8', '2', '75', '6', '1', '77.5', '5', '0'];
+      for (var index = 0; index < fields.length; index++) {
+        await tester.enterText(fields[index], values[index]);
+      }
+      await tester.pump();
+
+      Future<void> openMuscleEditor() async {
+        await tester.ensureVisible(find.text('Press de banca'));
+        await tester.pump();
+        await tester.tap(find.text('Press de banca'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(ExerciseInfoView), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('edit-muscles')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byKey(const Key('muscle-target')), findsOneWidget);
+      }
+
+      Future<void> backToHistory() async {
+        expect(find.byType(ExerciseInfoView), findsOneWidget);
+        await tester.ensureVisible(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Volver'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(PastWorkoutEditorView), findsOneWidget);
+      }
+
+      void expectDraftsPreserved() {
+        for (var index = 0; index < fields.length; index++) {
+          final field = tester.widget<TextField>(fields[index]);
+          expect(field.controller, same(controllers[index]));
+          expect(field.controller!.text, values[index]);
+        }
+      }
+
+      Future<void> expectNoWorkoutCreated() async {
+        expect(await localDb.select(localDb.workouts).get(), isEmpty);
+        expect(await localDb.select(localDb.workoutExercises).get(), isEmpty);
+        expect(await localDb.select(localDb.workoutSets).get(), isEmpty);
+      }
+
+      await openMuscleEditor();
+      await tester.tap(find.byKey(const Key('muscle-target')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final targetOption = find.text('biceps').last;
+      await tester.ensureVisible(targetOption);
+      await tester.pump();
+      await tester.tap(targetOption);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.ensureVisible(
+        find.byKey(const Key('muscle-secondary-triceps')),
+      );
+      await tester.tap(find.byKey(const Key('muscle-secondary-triceps')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('muscle-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToHistory();
+
+      expect(find.text('BICEPS'), findsOneWidget);
+      expect(find.text('TRICEPS'), findsOneWidget);
+      expectDraftsPreserved();
+      await expectNoWorkoutCreated();
+
+      await openMuscleEditor();
+      await tester.ensureVisible(find.byKey(const Key('muscle-restore')));
+      await tester.tap(find.byKey(const Key('muscle-restore')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byKey(const Key('muscle-restore-confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+      await backToHistory();
+
+      expect(find.text('PECTORALS'), findsOneWidget);
+      expect(find.text('CHEST'), findsOneWidget);
+      expect(find.text('BICEPS'), findsNothing);
+      expectDraftsPreserved();
+      await expectNoWorkoutCreated();
+      await unmount(tester);
+    },
+  );
+
+  testWidgets('cambiar de rutina con borrador pide confirmación', (
+    tester,
+  ) async {
     await routineRepository.createRoutine(
       name: 'Tren superior',
       exercises: const [

@@ -6,7 +6,9 @@ import '../../domain/units.dart';
 import '../../main.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
+import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_picker.dart';
+import 'exercise_info_view.dart';
 
 /// Serie de una sesión pasada en edición.
 class _DraftSet {
@@ -25,11 +27,11 @@ class _DraftSet {
     double weightKg = 0,
     int reps = 10,
     int rir = 2,
-  })  : kgCtrl = TextEditingController(
-          text: weightKg == 0 ? '' : formatWeightKg(weightKg, unitSystem),
-        ),
-        repsCtrl = TextEditingController(text: '$reps'),
-        rirCtrl = TextEditingController(text: '$rir');
+  }) : kgCtrl = TextEditingController(
+         text: weightKg == 0 ? '' : formatWeightKg(weightKg, unitSystem),
+       ),
+       repsCtrl = TextEditingController(text: '$reps'),
+       rirCtrl = TextEditingController(text: '$rir');
 
   void dispose() {
     kgCtrl.dispose();
@@ -41,13 +43,15 @@ class _DraftSet {
 class _DraftExercise {
   final String key;
   final String exerciseId;
-  final String name;
+  String name;
+  Exercise exercise;
   final List<_DraftSet> sets;
 
   _DraftExercise({
     required this.key,
     required this.exerciseId,
     required this.name,
+    required this.exercise,
     required this.sets,
   });
 
@@ -123,16 +127,15 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
     double weightKg = 0,
     int reps = 10,
     int rir = 2,
-  }) =>
-      _DraftSet(
-        key: 'set-${_setSeq++}',
-        setType: setType,
-        routineSetId: routineSetId,
-        unitSystem: _unitSystem,
-        weightKg: weightKg,
-        reps: reps,
-        rir: rir,
-      );
+  }) => _DraftSet(
+    key: 'set-${_setSeq++}',
+    setType: setType,
+    routineSetId: routineSetId,
+    unitSystem: _unitSystem,
+    weightKg: weightKg,
+    reps: reps,
+    rir: rir,
+  );
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -226,9 +229,9 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
     }
 
     final planned = <String, List<RoutineSet>>{};
-    final batch = await routineRepository.routineSetsBatch(
-      [for (final entry in available) entry.item.id],
-    );
+    final batch = await routineRepository.routineSetsBatch([
+      for (final entry in available) entry.item.id,
+    ]);
     for (final set in batch) {
       planned.putIfAbsent(set.routineExerciseId, () => []).add(set);
     }
@@ -240,7 +243,8 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
       }
       _drafts.clear();
       for (final entry in available) {
-        final rows = planned[entry.item.id]?..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+        final rows = planned[entry.item.id]
+          ?..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
         final sets = rows == null || rows.isEmpty
             ? [_newSet(), _newSet(), _newSet()]
             : [
@@ -258,6 +262,7 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
             key: 'ex-${_draftSeq++}',
             exerciseId: entry.item.exerciseId,
             name: entry.exercise!.name,
+            exercise: entry.exercise!,
             sets: sets,
           ),
         );
@@ -285,9 +290,31 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
           key: 'ex-${_draftSeq++}',
           exerciseId: selected.id,
           name: selected.name,
+          exercise: selected,
           sets: [_newSet(), _newSet(), _newSet()],
         ),
       );
+    });
+  }
+
+  Future<void> _openExercise(_DraftExercise draft) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ExerciseInfoView(
+          exercise: draft.exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
+        ),
+      ),
+    );
+    if (!mounted || !_drafts.contains(draft)) return;
+    final refreshed = (await catalogRepository.exercisesByIds([
+      draft.exerciseId,
+    ]))[draft.exerciseId];
+    if (refreshed == null || !mounted || !_drafts.contains(draft)) return;
+    setState(() {
+      draft.name = refreshed.name;
+      draft.exercise = refreshed;
     });
   }
 
@@ -371,7 +398,9 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
         final rir = int.tryParse(set.rirCtrl.text.trim());
         if (rir == null || rir < 0 || rir > 10) {
           messenger.showSnackBar(
-            SnackBar(content: Text('${draft.name}: el RIR debe estar entre 0 y 10')),
+            SnackBar(
+              content: Text('${draft.name}: el RIR debe estar entre 0 y 10'),
+            ),
           );
           return;
         }
@@ -534,9 +563,9 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
   }
 
   Widget _label(ThemeData theme, String text) => Text(
-        text,
-        style: theme.textTheme.labelLarge?.copyWith(color: kOnSurfaceVariant),
-      );
+    text,
+    style: theme.textTheme.labelLarge?.copyWith(color: kOnSurfaceVariant),
+  );
 
   Widget _draftTile(_DraftExercise draft) {
     final theme = Theme.of(context);
@@ -555,13 +584,27 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  draft.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: kOnSurface,
-                    fontWeight: FontWeight.w600,
+                child: InkWell(
+                  onTap: () => _openExercise(draft),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          draft.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: kOnSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ExerciseChips(exercise: draft.exercise),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -670,11 +713,7 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
               tooltip: 'Quitar serie',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              icon: const Icon(
-                Icons.close,
-                size: 16,
-                color: kOnSurfaceVariant,
-              ),
+              icon: const Icon(Icons.close, size: 16, color: kOnSurfaceVariant),
             ),
           ),
         ],
@@ -781,10 +820,7 @@ class _RoutinePickerSheet extends StatelessWidget {
                   return const Center(
                     child: Text(
                       'Aún no tienes rutinas',
-                      style: TextStyle(
-                        color: kOnSurfaceVariant,
-                        fontSize: 14,
-                      ),
+                      style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
                     ),
                   );
                 }

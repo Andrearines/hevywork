@@ -8,6 +8,9 @@ import '../../domain/goals.dart' show setVolumeKg;
 import '../../domain/previous_sets.dart';
 import '../../domain/rest_timer.dart';
 import '../local/database.dart';
+import '../sync/sync_outbox.dart';
+import '../sync/sync_records.dart';
+import 'effective_exercise.dart';
 
 /// Encola un cambio local para subirlo a Supabase (RF-11).
 typedef MutationEnqueuer = Future<void> Function(
@@ -125,7 +128,55 @@ class WorkoutRepository {
   /// Encola cada escritura local para subirla a Supabase (RF-11).
   final MutationEnqueuer? enqueue;
 
-  WorkoutRepository(this._db, {this.enqueue});
+  /// Outbox atómico de las transiciones de countdown y del predeterminado.
+  final LocalOutbox? timerOutbox;
+
+  /// Se invoca DESPUÉS del commit de la transacción, nunca dentro de ella.
+  final void Function()? onCommitted;
+
+  WorkoutRepository(
+    this._db, {
+    this.enqueue,
+    this.timerOutbox,
+    this.onCommitted,
+  });
+
+  Future<void> _enqueueTimer(String workoutExerciseId) async {
+    final sink = timerOutbox;
+    if (sink == null) return;
+    final item = await (_db.select(
+      _db.workoutExercises,
+    )..where((t) => t.id.equals(workoutExerciseId))).getSingleOrNull();
+    if (item != null) {
+      await sink('upsert', 'workout_exercises', timerPayload(item));
+    }
+  }
+
+  Future<void> _enqueueDefault(String exerciseId, String localUserId) async {
+    final sink = timerOutbox;
+    if (sink == null) return;
+    final exercise = await (_db.select(
+      _db.exercises,
+    )..where((t) => t.id.equals(exerciseId))).getSingle();
+    if (exercise.origin == 'custom') {
+      await sink('upsert', 'custom_exercises', customExercisePayload(exercise));
+      return;
+    }
+    final preference =
+        await (_db.select(_db.exercisePreferences)..where(
+              (t) =>
+                  t.localUserId.equals(localUserId) &
+                  t.exerciseId.equals(exerciseId),
+            ))
+            .getSingleOrNull();
+    if (preference != null) {
+      await sink(
+        'upsert',
+        'exercise_preferences',
+        exercisePreferencePayload(preference),
+      );
+    }
+  }
 
   Stream<Workout?> watchActiveWorkout() => (_db.select(
     _db.workouts,
@@ -167,16 +218,10 @@ class WorkoutRepository {
         for (final row in rows)
           (
             item: row.readTable(_db.workoutExercises),
-            exercise: row
-                .readTable(_db.exercises)
-                .copyWith(
-                  restSeconds: row.readTable(_db.exercises).origin == 'custom'
-                      ? row.readTable(_db.exercises).restSeconds
-                      : row
-                                .readTableOrNull(_db.exercisePreferences)
-                                ?.restSeconds ??
-                            90,
-                ),
+            exercise: projectEffectiveExercise(
+              row.readTable(_db.exercises),
+              row.readTableOrNull(_db.exercisePreferences),
+            ),
           ),
       ],
     );
@@ -1048,7 +1093,9 @@ class WorkoutRepository {
           restPausedSeconds: Value(null),
         ),
       );
+      await _enqueueTimer(workoutExerciseId);
     });
+    onCommitted?.call();
     return timer;
   }
 
@@ -1057,14 +1104,17 @@ class WorkoutRepository {
     DateTime? endsAt,
     Duration? pausedRemaining,
   }) async {
-    await (_db.update(
-      _db.workoutExercises,
-    )..where((t) => t.id.equals(workoutExerciseId))).write(
-      WorkoutExercisesCompanion(
-        restEndsAt: Value(endsAt),
-        restPausedSeconds: Value(pausedRemaining?.inSeconds),
-      ),
-    );
+    await _db.transaction(() async {
+      await (_db.update(
+        _db.workoutExercises,
+      )..where((t) => t.id.equals(workoutExerciseId))).write(
+        WorkoutExercisesCompanion(
+          restEndsAt: Value(endsAt),
+          restPausedSeconds: Value(pausedRemaining?.inSeconds),
+        ),
+      );
+      await _enqueueTimer(workoutExerciseId);
+    });
   }
 
   Future<RestTimer> pauseRestTimer(
@@ -1081,6 +1131,7 @@ class WorkoutRepository {
         pausedRemaining: timer.pausedRemaining,
       );
     });
+    onCommitted?.call();
     return timer;
   }
 
@@ -1098,11 +1149,13 @@ class WorkoutRepository {
         pausedRemaining: timer.pausedRemaining,
       );
     });
+    onCommitted?.call();
     return timer;
   }
 
-  Future<void> skipRestTimer(String workoutExerciseId) {
-    return saveExerciseRestTimer(workoutExerciseId);
+  Future<void> skipRestTimer(String workoutExerciseId) async {
+    await saveExerciseRestTimer(workoutExerciseId);
+    onCommitted?.call();
   }
 
   Future<RestTimerAdjustment> adjustRestTimer({
@@ -1172,12 +1225,14 @@ class WorkoutRepository {
           ),
         );
       }
+      await _enqueueDefault(item.exerciseId, localUserId);
       await saveExerciseRestTimer(
         workoutExerciseId,
         endsAt: adjustment.timer.endsAt,
         pausedRemaining: adjustment.timer.pausedRemaining,
       );
     });
+    onCommitted?.call();
     return adjustment;
   }
 

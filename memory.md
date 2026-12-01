@@ -1,31 +1,119 @@
 # Memory Log — Spec 022
 
-## Estado actual — 022/T-004 implementada, pendiente de revisión final (2026-11-27)
+## Estado actual — Spec 022 CERRADA en alcance local/seams (2026-12-01)
+
+- **`tarea_actual: ninguna/spec022 cerrada`. T-001…T-006 APROBADAS.** La spec queda
+  **completada/cerrada funcional y técnicamente en el alcance local/seams ejecutado**,
+  por revisión independiente, no autoaprobación. Esto **no declara production readiness**
+  ni Supabase aplicado.
+- **Revisión final de T-006 iter5: APROBADO**, sin hallazgos bloqueantes, mayores o
+  menores. Confirmó el validador real T004 en sink/refresh, async anti-solape, D-169/D-170
+  y el recuento **1050 = 1188 − 138**. Se conservan íntegramente las iteraciones y
+  D-140…D-172; no se añaden decisiones ni preguntas nuevas.
+- **Límites de evidencia:** tests/analyze declarados, no reejecutados por el revisor y
+  `/tmp` inaccesible. Postgres hosted/RLS/Storage reales siguen sin verificar por falta
+  de entorno/autorización (D-144). HEAD/origin permanecen en
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, sin cambios según el revisor.
+- **Pendientes explícitos fuera del alcance ejecutado:** despliegue/validación hosted de
+  SQL/RLS/Storage **antes de producción**; observación chart textScaler diferida;
+  `docs/research/2026-11-28-mapas-outdoor-maplibre.md` es investigación independiente,
+  no implementación. Ninguno reabre la 022 ni se afirma completado.
+- **D-169 (adopción sin relojes):** eliminados `localWinsAdoption` y toda
+  comparación `updated_at`/`client_updated_at` para las 9 tablas de
+  `legacyAdoptionColumns`. Para una fila legacy sin pending/dead-letter explícito:
+  identidad remota existente → Supabase prevalece SIEMPRE (0 upsert de adopción,
+  el pull hidrata); identidad ausente → único `adopt_*` idempotente en orden;
+  pending/dead-letter o mutación nacida durante el prefetch → no adoptar, no
+  borrar/reemplazar outbox y no hidratar encima (recheck transaccional). Un
+  `adopt_*` anterior no confirmado se retira solo si el remoto ya existe y sigue
+  siendo intención de adopción. Prefetch incompleto/fallido aborta antes de
+  encolar/push/marca/fecha con datos intactos y atención. Se conservan el
+  prefetch y el aborto seguro de D-165; sin cursor/tombstone/versión nueva.
+- **D-170 (bytes custom obligatorios):** `CustomImageHydrationException` (equivalente
+  a `PhotoHydrationException`) invalida el pull cuando una imagen remota esperada
+  carece de hydrator, falla descarga/validación/persistencia o sus bytes locales
+  no superan `validateCustomImageBytes` (incluido `ui.instantiateImageCodec`).
+  `hydrateImage` devuelve
+  `ImageHydrationResult {resolved, cancelled, failed}`: la cancelación por edición
+  local A→B NO se acredita como fallo ni como éxito de A (mandan B/pending/outbox/
+  bytes). `sync_state.refresh` cuenta como media pendiente un custom `uploaded` con
+  clave remota y ruta nula, archivo ausente/ilegible o bytes corruptos. Sin fecha
+  ni «Actualizado» hasta el ciclo completo; metadata/clave y `ThumbFallback`
+  conservados; siguiente pull reintenta el mismo objeto de forma atómica e
+  idempotente, sin alta/upload/outbox nuevos ni duplicados. Sin estados SQL nuevos.
+- **D-171/D-172 (revisión final):** se eliminó `hasValidCustomImageSignature`,
+  que sólo comprobaba delimitadores, y se sustituyó por el validador real
+  `validateCustomImageBytes` en `DefaultHydrationSink` y `SyncStatusNotifier`;
+  JPEG 6B SOI/EOI, PNG sin IDAT, PNG con CRC inválido, WebP sin payload y bytes
+  arbitrarios quedan pendientes/fallan el pull aunque su firma parezca válida.
+  `refresh` usa lectura y validación `await`, trata ausencia/ilegible/error como
+  pendiente y comparte `_refreshInFlight` para no duplicar trabajo ni notificaciones.
+- **Sin cambio de esquema:** `schemaVersion = 21` intacto; `lib/data/local/tables/`
+  y `database.g.dart` byte a byte idénticos al manifiesto SHA-256 de la iteración 1,
+  por lo que **NO se ejecutó `build_runner`**. Se conserva la **única** SQL
+  `20261123000000_spec022_custom_exercises_rest_sync.sql` (sin aplicar hosted) y
+  las reparaciones idempotentes v20/v21 en `beforeOpen`.
+- **Entorno (no código, heredado y conservado):** rollover de fecha Nov 30 → Dic 1
+  resuelto con `feedSeedDate()` (D-134, sin relajar aserciones) y pub cache del SDK
+  restaurado con `flutter pub get`, con `pubspec.lock` byte a byte idéntico.
+- **Iteración 5 — puerta y recuento verificable:** `flutter test --exclude-tags
+  golden --reporter json` **salida 0**, `done.success=true`, **88 suites**,
+  `testStart=testDone=1188` eventos del runner, **138 eventos ocultos** (`hidden`
+  en `testDone`), **1050 pruebas reales/visibles** (1188 − 138), **0 errores,
+  0 fallos, 0 skips**. Histórico corregido (D-168): iteración 1 = 1133/134/**999**;
+  iteración 2 = 1149/135/**1014**; iteración 3 = 1158/136/**1022**; iteración 4 =
+  1170/137/**1033**; iteración 5 = **1188/138/1050** (1033 + 17 regresiones nuevas
+  + 1 `loading` oculto). Lote dirigido/adyacente 27 suites **351/351**;
+  `t006_iter5_test.dart` **17/17** (rojo 7 verdes / 8 rojos → verde 17/17).
+  `flutter analyze` **0 incidencias**; `dart format --output=none
+  --set-exit-if-changed` **0 cambios** sobre los 6 Dart modificados;
+  `git diff --check` limpio. `pubspec.lock`
+  `f3f5f644ad10c729c8d4bb812582cb85d19d8c349121853be0f3ecc4bb9ac487`; 34/34 PNG y
+  MapLibre `3e86601bc5a10a496f5994aff0389add1c87089dcec758fa9390592dc1eb6ef9`
+  intactos. HEAD `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, sin staged ni
+  operaciones Git de escritura.
+- **Límite declarado al revisor (D-144):** sin Supabase CLI, `psql` ni stack local;
+  SQL estática, fakes, dos `AppDatabase` y archivos temporales **no equivalen** a
+  RLS/Storage/sintaxis PostgreSQL ejecutada ni a despliegue hosted. La semántica
+  del validador se simula en Dart y se revisa estáticamente.
+- **Sin preguntas abiertas de producto.** Sin cursores/tombstones/claim fuera de
+  contrato, dependencias, PNG/goldens, skips/timeouts ni commits/push/reset/rebase/
+  revert/clean/reescritura. D-139 solo conserva el hash
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`.
+
+## Estado de planificación (histórico) — 022/T-006 lista para el implementador (2026-11-30)
 
 - **Slug:** `022-grafico-descansos-y-ejercicios-personalizados`.
-- **Estado de diseño: APROBADO (D-117); Q-006, Q-007 y Q-008 cerradas por D-117,
-  D-119 y D-135, respectivamente.** `tarea_actual: T-004`, **IMPLEMENTADA —
-  PENDIENTE DE REVISIÓN FINAL INDEPENDIENTE**. **Agente activo:** revisor final
-  independiente; el cierre documental del implementador posterior a D-135 está
-  completado. **Última implementación completada y aprobada:** T-003. T-005 y T-006
-  no se han iniciado y T-005 sigue bloqueada hasta la aprobación expresa de T-004.
-  **T-001 APROBADA**, sin hallazgos bloqueantes/mayores/menores; sus límites de
-  evidencia y Supabase real/RLS/Storage/segunda réplica diferidos se conservan.
-  **T-002 APROBADA**, sin bloqueantes ni mayores; su observación menor de chart
-  sigue diferida, fuera de T-004. **T-003 APROBADA**, sin hallazgos bloqueantes,
-  mayores ni menores; CA-09…CA-12 quedan aceptados. El revisor confirmó v19,
-  backfill/checks, opción C transaccional, timers/avisos independientes, fallback,
-  responsive y ausencia de sync anticipado. Sus límites fueron solo lectura,
-  resultados 758/758/analyze declarados por el implementador y diff Git completo no
-  reconstruible; en esa revisión HEAD seguía en `d227ebc…`.
-- **T-004:** implementa v20, personalizados locales con imagen e integración
-  reactiva. Las iteraciones correctoras 1 y 2 conservan CA-13…CA-16 y corrigen todos
-  los defectos técnicos revisados. El último revisor confirmó que no quedan hallazgos
-  técnicos nuevos bloqueantes, mayores ni menores; su único rechazo restante era
-  Q-008. D-135 cierra esa cuestión de proceso, **no aprueba T-004 ni sustituye la
-  revisión final**. La puerta declarada es **862/862 no golden** y `flutter analyze`
-  con **0 incidencias**, con evidencias en `/tmp/opencode/hevywork-t004-iter2/`;
-  este planner no la reejecutó.
+- **Estado de diseño: APROBADO (D-117); Q-006…Q-009 cerradas.** `tarea_actual:
+  T-006`, **LISTA PARA EL IMPLEMENTADOR** según CA-20…CA-23, US-02…US-05,
+  FR-07/FR-12/FR-16, propagación FR-03/FR-04/FR-08/FR-09 y
+  SCR-03/SCR-05/SCR-06/SCR-07/SCR-08/SCR-09. **Implementador asignado explícitamente
+  por el usuario:** `opencode-go/hy4`; el planner no lo invoca y entrega el encargo al
+  coordinador. T-006 no está implementada ni aprobada. No se reabren producto ni DESIGN.
+- **T-001…T-005 APROBADAS; última tarea completada y aprobada:** T-005. La revisión
+  final de T-005 del 2026-11-30 no encontró hallazgos bloqueantes/mayores/menores ni
+  pendientes. Confirmó D-139/Q-009 limitados al commit/push
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, HEAD/origin sin transiciones posteriores
+  y código aceptado intacto. **Limitación de evidencia:** 914/914 no golden, analyze 0
+  y manifiestos son evidencia declarada; revisor en solo lectura y `/tmp` inaccesible.
+  No se afirma una nueva ejecución independiente de esa puerta.
+- `docs/research/2026-11-28-mapas-outdoor-maplibre.md` permanece **independiente e
+  intacto**, fuera de T-006. La observación menor diferida del chart también queda
+  fuera. No se ejecutaron operaciones Git en esta activación/planificación.
+- **T-001 APROBADA**, sin hallazgos bloqueantes/mayores/menores; se conservan sus
+  límites de evidencia y las pruebas reales de Supabase/RLS/Storage/segunda réplica
+  diferidas. **T-002 APROBADA**, sin bloqueantes ni mayores; su observación menor de
+  legibilidad del chart sigue diferida y fuera de T-005. **T-003 APROBADA**, sin
+  hallazgos bloqueantes/mayores/menores; CA-09…CA-12 aceptados, con resultados
+  758/758/analyze declarados y las limitaciones de su revisión conservadas.
+- **T-004 APROBADA en revisión final el 2026-11-28**, sin hallazgos bloqueantes,
+  mayores o menores y sin pendientes dentro de la tarea. El revisor confirmó que
+  D-135/Q-008 están correctamente limitados al commit/push
+  `9c2ec8a2c6f019177996658009d85a7260e098eb`, sin escrituras Git posteriores ni
+  cambios técnicos que invalidaran la revisión. **Limitación de evidencia:** revisión
+  en solo lectura; 862/862 no golden, analyze 0, hashes y ausencia de staged son
+  evidencia declarada y `/tmp` no fue accesible para el revisor. Esta aprobación no
+  convierte esos resultados en una nueva ejecución independiente.
 - **Estado Git al inicio de esta planificación de T-004:** HEAD es
   `1e22b4af5967fb585c004ea5aa2eee15766d580d` (`T4`), la rama está una posición por
   delante de `origin/2.2.0` (`d227ebc…`) y la worktree estaba limpia. Este HEAD
@@ -55,6 +143,14 @@
   no ejecutó operaciones Git ni cambió HEAD/origin. Los 105 PNG y `pubspec.lock`
   conservan los hashes declarados por la iteración correctora 2; las correcciones y la
   documentación posterior no quedan autorizadas a convertirse en otro commit.
+- **Estado Git vigente informado al cerrar Q-009 (2026-11-28):** HEAD y
+  `origin/2.2.0` se conservan en `ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`),
+  hijo directo de `9c2ec8a2c6f019177996658009d85a7260e098eb`. D-139 autoriza
+  exclusivamente conservar como válidos ese commit y su push ya existentes; D-135 solo
+  cubre el padre. No se atribuye autoría ni se autoriza otro commit/push, reset, revert,
+  rebase, clean o reescritura. Esta actualización no ejecutó operaciones Git ni cambió
+  HEAD/origin; las correcciones y documentación posteriores no pueden formar otro commit
+  sin permiso.
 - El usuario respondió «aprovado» a la pregunta que pedía «Apruebo el diseño 022
   completo» o indicar cambios: se registra como aprobación explícita del DESIGN
   completo, sin cambios, el 2026-11-23. La afirmación anterior de aprobación el
@@ -178,6 +274,56 @@
   `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` y no regularizaba esta transición.
   D-135 no atribuye autoría ni habilita otro commit/push, reset, revert, rebase,
   clean o reescritura; tampoco aprueba T-004 ni inicia T-005/T-006.
+- **D-136 (T-005):** la selección muscular usa una única validación pura compartida
+  por editor custom y editor muscular, basada en los aliases/canonicalización vigentes
+  y D-133. Objetivo obligatorio/conocido, secundarios opcionales sin duplicados ni
+  equivalencia canónica con el objetivo, persistencia idempotente y `muscle_group`
+  del primer secundario u objetivo si no hay secundarios. Cardio conserva un grupo
+  filtrable sin crear zona falsa de fatiga/mapa.
+- **D-137 (T-005):** catálogo guarda el triplete muscular en su preferencia local por
+  usuario/ejercicio sin tocar el maestro; custom actualiza solo sus propios campos y
+  nunca recibe una preferencia de catálogo. Restaurar es exclusivo de catálogo con
+  override: anula el triplete, conserva descanso e identidad/auditoría aplicable, borra
+  la preferencia solo si queda vacía y devuelve exactamente el baseline del asset con
+  patches, sin canonicalizarlo. No hay restauración ficticia en custom ni cola/sync.
+- **D-138 (T-005):** todas las vistas y derivados consumen una proyección muscular
+  efectiva común. Los cambios de preferencias deben observarse también cuando no cambia
+  `exercises`; ficha, catálogo/filtros, rutinas/workouts/historial y fatiga se actualizan
+  sin mutar series/cargas/timers ni reconstruir borradores. Se reutiliza v20: ninguna
+  migración, cambio del generado o ejecución de build_runner está autorizada en T-005.
+- **D-139 (T-005, proceso; cierra Q-009):** el usuario respondió **«sí»** a la
+  pregunta explícita de autorizar conservar como válidos el commit ya existente
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`) y su push ya realizado a
+  `origin/2.2.0`, manteniendo prohibidos commits/push nuevos sin permiso. El commit es
+  hijo directo de `9c2ec8a2c6f019177996658009d85a7260e098eb`; **D-135 solo cubre el
+  padre y no este commit**. La excepción se limita exclusivamente al hash hijo y su push
+  existente, sin atribuir autoría ni reescribir historial. No habilita otro commit/push,
+  reset, revert, rebase, clean o reescritura; las correcciones y documentación posteriores
+  no pueden formar otro commit sin permiso. D-139 no aprueba T-005 ni inicia T-006.
+- **D-140 (T-006, proceso):** el usuario pidió continuar el 2026-11-30 y asignó
+  explícitamente el desarrollo al implementador **`opencode-go/hy4`**. El planner solo
+  delimita y documenta el encargo; el coordinador debe usar ese modelo al invocar al
+  implementador. No se ejecuta ningún agente desde planificación.
+- **D-141 (T-006):** el ciclo se serializa como claim/adopción local → push ordenado →
+  media → descarga completa e hidratación → derivados/estado. `last_successful_sync_at`
+  es presentación del último ciclo completo, no cursor incremental. La descarga usa
+  snapshots idempotentes y paginados; solo reconcilia ausencias tras obtener cada snapshot
+  completo y vuelve a comprobar pendientes/dead-letter por entidad dentro de la escritura.
+- **D-142 (T-006):** la mutación local y su outbox se confirman juntas, el arranque de
+  red ocurre después del commit y la cola conserva orden global y por entidad. Un fallo
+  bloquea operaciones posteriores de esa misma entidad para evitar que un retry antiguo
+  revierta una escritura nueva. Antes del primer pull se adoptan/protegen las filas
+  pre-T-006 sin outbox; no se permite borrar trabajo offline por ausencia remota.
+- **D-143 (T-006):** media usa la máquina local aprobada sin serializar su estado:
+  bytes válidos antes de `uploaded`, reemplazo por upsert en la clave Auth real,
+  `pending_delete` hasta confirmar el borrado y `none` solo cuando no queda operación.
+  Metadata y bytes pueden converger por separado, pero Perfil nunca marca Actualizado
+  con cola, descarga o media pendiente; el archivo local original no se borra al subir.
+- **D-144 (T-006, evidencia):** SQL estático y pruebas locales/seams no equivalen a
+  despliegue ni a RLS/Storage hosted verificados. No se aplican cambios remotos reales
+  ni se afirma despliegue sin autorización, credenciales y evidencia específica. Se
+  mantienen `supabase_flutter` v2 y las dependencias vigentes; las guías actuales exigen
+  GRANT explícitos y SELECT+INSERT+UPDATE para upsert Storage.
 
 ### Evidencia estática y contratos de planificación
 
@@ -218,6 +364,14 @@
   válidos únicamente ese commit (`T4`) y su push ya existente. No se atribuye autoría,
   no se repite ninguna operación Git y siguen prohibidos otros commits/push sin
   permiso y toda reescritura. El cierre de Q-008 no equivale a aprobar T-004.
+- **Q-009 (proceso): CERRADA por D-139 el 2026-11-28.** HEAD y `origin/2.2.0` ya
+  estaban en `ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`) al iniciar y cerrar la
+  iteración; es hijo directo del hash cubierto por D-135 y los reflogs registran
+  commit/push el 2026-11-27. D-135 solo cubre el padre. La respuesta explícita «sí»
+  autoriza conservar como válidos únicamente ese commit hijo y su push ya existente. No
+  se atribuye autoría ni se reescribe historial; siguen prohibidos otros commits/push sin
+  permiso y reset, revert, rebase o clean. Las correcciones/documentación posteriores no
+  pueden formar otro commit sin permiso. El cierre de Q-009 no aprueba T-005.
 - No hay Q adicional para síntomas de sync en esta fase. Si T-001 no reproduce un
   rojo ni obtiene evidencia remota, devolverá el bloqueo concreto sin declarar el
   arreglo.
@@ -1811,3 +1965,887 @@ cero. Todo ello quedó cumplido y verificado; ya no está pendiente.)*
   FINAL INDEPENDIENTE**, lista para revisión y no aprobada por este implementador.
   T-005/T-006 no se iniciaron. No quedan bloqueos ni preguntas abiertas introducidos por
   el cierre documental.
+
+## Revisión final T-004 y planificación T-005 (2026-11-28)
+
+### Veredicto de T-004
+
+- **APROBADO**, sin hallazgos bloqueantes/mayores/menores ni pendientes dentro de la
+  tarea. D-135/Q-008 quedan confirmados y limitados al commit/push
+  `9c2ec8a2c6f019177996658009d85a7260e098eb`, sin escrituras Git posteriores ni
+  cambios técnicos que invalidaran la revisión.
+- Limitación conservada: revisor en solo lectura; 862/862 no golden, analyze 0,
+  hashes y ausencia de staged declarados; `/tmp` inaccesible. El planner no ejecutó
+  una nueva puerta. T-001…T-004 quedan aprobadas.
+
+### Lectura vigente para delimitar T-005
+
+- v19 ya ofrece el triplete muscular consistente en `exercise_preferences` y v20 ya
+  contiene customs; no falta esquema. `CustomExerciseDraft.validate` y D-133 ya
+  canonicalizan aliases, rechazan duplicados/equivalencias, derivan grupo y tratan
+  cardio sin zona falsa: se comparten, no se duplican.
+- `CatalogRepository` proyecta actualmente solo descanso; búsqueda/count/opciones y
+  `watchVisibleExercises` leen el maestro. Un cambio exclusivo de preferencias no
+  despierta ese watch. La ficha conserva `_exercise` local y solo observa descanso.
+- `WorkoutRepository.watchExercises` ya observa preferencias pero proyecta solo
+  descanso. `RoutineRepository.watchRoutineCatalog/routineExercises` y las lecturas
+  de `FatigueRepository` usan músculos base. `GoalRepository.recalculate` también
+  clasifica volumen con el `muscle_group` base. Cache/zonas/tendencia/metas necesitan
+  la misma proyección efectiva y su recálculo local vigente tras guardar/restaurar,
+  sin crear contratos nuevos de cola o sincronización.
+- El asset se genera con `kCatalogMusclePatches` y la migración 17→18 corrige bases
+  existentes. Restaurar elimina el override para volver a ese baseline exacto; no
+  reescribe ni canonicaliza el maestro. Una preferencia de solo descanso no es override
+  y no muestra badge/restauración. Custom no tiene restauración de catálogo.
+
+### Entrega y límites
+
+- Se registran D-136…D-138 y el encargo completo en `tasks.md`:
+  `tarea_actual: T-005`, **LISTA PARA EL IMPLEMENTADOR**. Orden: pruebas rojas,
+  dominio, persistencia/restauración, proyección/filtros, reactividad/fatiga, SCR-09,
+  regresiones y puerta completa. T-006 permanece bloqueada.
+- Sin migración, build_runner, sync/payload/whitelist/Supabase/Storage, dependencias,
+  PNG/goldens, commits/push o reescritura. Si surgiera una necesidad de esquema, se
+  devuelve bloqueo al planner; no se improvisa.
+- Esta reanudación solo leyó código/contratos y editó Markdown. No modificó producción
+  ni tests, no ejecutó suite completa, analyze, build_runner ni operaciones Git. No hay
+  preguntas abiertas ni bloqueos de planificación.
+
+## Bitácora de implementación — 022/T-005 (2026-11-28)
+
+### Alcance implementado y criterios
+
+- **CA-17:** `MuscleSelection` concentra la validación pura reutilizada por
+  `CustomExerciseDraft` y SCR-09: recorte/caso, aliases, equivalencias canónicas,
+  duplicados, secundarios opcionales, idempotencia, orden y `muscle_group` derivado.
+  Cardio conserva grupo filtrable sin crear zona. Catálogo escribe el triplete en la
+  preferencia del propietario sin tocar el maestro; custom actualiza únicamente sus
+  campos musculares y `updated_at`, con aislamiento de propietario y sin cola/sync.
+- **CA-18:** restaurar anula solo el triplete muscular, conserva descanso e identidad,
+  borra la preferencia únicamente si queda vacía y devuelve el maestro ya importado y
+  parcheado sin canonicalizar ni reescribir el baseline. Las pruebas cubren IDs con y
+  sin patch, aliases/nulos originales, media/historial y un segundo override.
+- **CA-19/proyección:** `projectEffectiveExercise` integra descanso y músculos para
+  ficha por ID/lote/watch, catálogo, búsqueda/total/páginas/opciones, workouts, rutinas,
+  fatiga/cache/zonas/tendencia y metas. Los secundarios JSON se comparan por elementos
+  completos. Las emisiones de solo preferencias invalidan vistas conservando consulta,
+  filtros, idioma/chart, series, cargas, borradores y timers.
+- **SCR-09:** editor modal con carga/reintento, objetivo/secundarios, errores inline y
+  generales, cancelación sin escritura, bloqueo de doble acción, badge solo con override
+  real, confirmación de restauración y custom sin restauración. Es funcional a
+  320/375/640/1024 dp con textScaler 1.3 y targets de al menos 44 dp.
+- Tras guardar/restaurar se espera el recálculo de fatiga y metas antes de cerrar. Si
+  falla después de confirmarse la escritura, el editor conserva el resultado persistido,
+  muestra error recuperable y permite reintentar **solo los derivados**, sin repetir la
+  escritura ni fingir rollback. Una edición posterior descarta ese éxito pendiente.
+
+### Rojo→verde y pruebas
+
+- Rojo inicial acotado: las cinco suites nuevas de dominio, repositorio, proyección,
+  SCR-09 y ficha no compilaban por ausencia de las costuras requeridas. Evidencia:
+  `/tmp/opencode/hevywork-t005/red-all-directed.txt`. No se relajaron aserciones para
+  aceptar comportamiento contrario a CA-17…CA-19.
+- Dominio/repositorio/derivados: **26/26** en
+  `/tmp/opencode/hevywork-t005/green-data-attempt1.txt`. Las cinco suites dirigidas
+  llegaron después a **35/35** en `directed-green-attempt1.txt`.
+- Se corrigió el harness UI sin cambiar su exigencia: `ensureVisible` antes de chips
+  fuera de pantalla, desmontaje y `pump` para drenar cancelaciones Drift, fixture con
+  dos idiomas y etiqueta visible «Bíceps». Editor SCR-09 y ficha quedaron verdes de
+  forma aislada antes de la selección conjunta.
+- Rojo adicional real: tras una restauración persistida y un fallo de recálculo no
+  existía acción para reintentar derivados (`red-derived-retry.txt`). La corrección quedó
+  verde para guardado y restauración, comprobando una sola escritura y dos intentos de
+  recálculo. Editor e integración catálogo/picker: **19/19** en
+  `ui-expanded-green-attempt1.txt`; las nuevas integraciones conservan búsqueda y filtro
+  durante override y restauración.
+- Suites adyacentes de catálogo, custom, ficha, rutinas, workouts, editores, descanso,
+  timers, fatiga y metas: **420/420**, salida 0, en
+  `/tmp/opencode/hevywork-t005/adjacent-attempt1.txt`.
+- Tras formato se ejecutó `flutter test --exclude-tags golden --reporter json`: salida 0,
+  `done.success=true`, **75 suites, 901/901 pruebas visibles**, 0 fallos y 0 skips en
+  295806 ms. Se corrigió después una única sugerencia null-aware de analyze; las 21
+  pruebas UI afectadas volvieron a pasar y se repitió la puerta completa: salida 0,
+  `done.success=true`, **75 suites, 901/901**, 0 fallos/skips en 278760 ms. Evidencia
+  final: `/tmp/opencode/hevywork-t005/full-test-final-2.json` y stderr vacío.
+- `flutter analyze` final: **No issues found**, salida 0, en
+  `/tmp/opencode/hevywork-t005/analyze-final-2.txt`. `git diff --check`: salida 0.
+
+### Archivos y contratos
+
+- Producción: `lib/domain/custom_exercise.dart`;
+  `lib/data/repositories/effective_exercise.dart` (nuevo), `catalog_repository.dart`,
+  `fatigue_repository.dart`, `goal_repository.dart`, `routine_repository.dart` y
+  `workout_repository.dart`; `lib/ui/views/exercise_info_view.dart` y
+  `exercise_muscle_editor_view.dart` (nuevo).
+- Pruebas: cinco suites nuevas `muscle_selection_test.dart`,
+  `catalog_muscle_repository_test.dart`, `effective_muscle_projection_test.dart`,
+  `exercise_muscle_editor_view_test.dart` y `exercise_info_muscle_test.dart`; se amplió
+  `custom_catalog_integration_test.dart`.
+- Coordinación: esta memoria y `tasks.md`. Los demás Markdown modificados al inicio se
+  conservaron sin reescribir su trabajo previo.
+- `schemaVersion` permanece en **20**. Los hashes iniciales/finales de `pubspec.lock`,
+  `database.dart`, `database.g.dart`, `exercises.dart` y `exercise_preferences.dart` son
+  idénticos; lock=`f3f5f644ad10c729c8d4bb812582cb85d19d8c349121853be0f3ecc4bb9ac487`,
+  generado=`f929b5df19a9e26c046b70f31adc0e3aedae6cabd8104b1dd277d860235151c3`.
+  Evidencia: `contract-initial.sha256` y `contract-final.sha256`.
+- Los **91 PNG** conservan hashes exactos (`png_cmp_exit=0`). No hay cambios en assets,
+  dependencias, tablas/migraciones, Supabase, Storage, `lib/data/sync` ni payloads; no se
+  ejecutó build_runner. No hay archivos staged ni operaciones Git de escritura.
+- HEAD observado al inicio y cierre: `ccdaf2637c188ed0be677136c24c8f38bebd1f76`
+  (`T4`), distinto de los hashes históricos documentados; se conserva sin atribuir ni
+  reescribir transiciones. D-119/D-135 no autorizaron ni se usaron para nuevas escrituras.
+
+### Decisiones, preguntas y entrega
+
+- Se aplicaron D-136…D-138 sin añadir decisiones de producto ni preguntas abiertas. No
+  hay bloqueos técnicos conocidos dentro de T-005.
+- **Estado de entrega: IMPLEMENTADA — PENDIENTE DE REVISIÓN INDEPENDIENTE.** El
+  implementador no autoaprueba CA-17…CA-19. **T-006 permanece bloqueada y sin iniciar.**
+
+## Bitácora — 022/T-005, iteración correctora 1 tras RECHAZADO (2026-11-28)
+
+### Hallazgos y correcciones
+
+- La revisión independiente rechazó la entrega inicial por cuatro puntos: la tendencia
+  perdía objetivo/secundarios/fecha al convertir a `ExerciseSetRow`; las zonas semanales
+  solo agregaban el objetivo y descartaban sus secundarios cuando no tenía zona; las
+  aserciones de tendencia efectiva eran insuficientes; y faltaban pruebas widget de
+  preservación de estado en rutinas, editor de historial y Live.
+- `fatigueTrend` recibe ahora `List<FatigueSet>` y evalúa `muscleFatigue` al cierre de
+  cada día, reutilizando roles, aliases y escala vigentes. El repositorio conserva la
+  metadata efectiva hasta dominio. Las regresiones de workouts activo/terminado comprueban
+  `1.0 → 0.5 → 1.0` al editar a cardio con bíceps secundario y restaurar.
+- Cache, roles y zonas comparten la deduplicación canónica de secundarios. Las zonas
+  agregan objetivo completo y cada secundario al 50 %, una serie por músculo implicado,
+  sin duplicar aliases/equivalencias; cardio no crea zona propia y sí conserva secundarios.
+  Editar solo secundarios y restaurar queda cubierto también contra el repositorio.
+- Rutina y Live no necesitaron cambios de producción: sus flujos reales de SCR-09 ya
+  conservaban estado. El editor de historial ahora guarda el `Exercise` efectivo, muestra
+  `ExerciseChips` y abre la ficha; al volver sustituye solo nombre/metadata. Las pruebas
+  ejercitan edición y restauración reales en las tres vistas, con identidad/texto de
+  controladores, borradores, cargas, sets y timers intactos. Live compara además JSON de
+  workout/item/set y conserva `rest_seconds=135`.
+
+### Rojo→verde y puerta
+
+- Rojo derivado: seis regresiones fallaron en `red-derived-tests.txt` (tres de zonas,
+  dos de tendencia y una de edición/restauración de secundarios); el raw con aliases
+  duplicados falló aparte en `red-raw-aliases.txt`. Corrección verde: **63/63** en
+  `green-derived-tests-1.txt`.
+- Historial reprodujo primero la ausencia de metadata efectiva en `widget-history-red.txt`.
+  Las regresiones individuales de rutina, historial y Live quedaron verdes en
+  `widget-routine-3.txt`, `widget-history-1.txt` y `widget-live-3.txt`. Los fallos previos
+  fueron de harness (viewport/hit-test y precisión de segundos del reloj), documentados en
+  `/tmp/opencode/hevywork-t005-iter1/`; no se añadieron skips, timeouts ni relajaciones.
+- Suites completas dirigidas de dominio/repositorio/vistas: **118/118** en
+  `directed-suites.txt`. Suites adyacentes de Progreso, notifier, zonas, metas y
+  repositorios: **194/194** en `adjacent-suites.txt`.
+- Puerta final `flutter test --exclude-tags golden --reporter json`: salida 0,
+  `done.success=true`, **75 suites, 914/914 pruebas visibles**, 0 fallos y 0 skips en
+  575870 ms. Evidencia: `full-test-final-1.json`, con stderr vacío.
+- `flutter analyze`: **No issues found**, salida 0 (`analyze-final-1.txt`). Los 11
+  archivos Dart revisados quedaron formateados sin cambios pendientes; `git diff --check`
+  salió limpio. La búsqueda de líneas añadidas no encontró debug, secretos, skips de test
+  ni timeouts; la única coincidencia fue `Iterable.skip(offset)` preexistente.
+
+### Archivos, contratos y estado
+
+- Producción de esta iteración: `lib/domain/fatigue_trend.dart`,
+  `lib/domain/muscle_fatigue.dart`, `lib/data/repositories/fatigue_repository.dart` y
+  `lib/ui/views/past_workout_editor_view.dart`.
+- Pruebas: `fatigue_trend_test.dart`, `fatigue_trend_chart_test.dart`,
+  `muscle_fatigue_test.dart`, `effective_muscle_projection_test.dart`,
+  `routine_editor_view_test.dart`, `past_workout_editor_view_test.dart` y
+  `live_workout_view_test.dart`. Coordinación: `memory.md` y `tasks.md`.
+- `schemaVersion=20`; `pubspec.lock` y `database.g.dart` conservan
+  `f3f5f644ad10c729c8d4bb812582cb85d19d8c349121853be0f3ecc4bb9ac487` y
+  `f929b5df19a9e26c046b70f31adc0e3aedae6cabd8104b1dd277d860235151c3`. Los demás hashes
+  contractuales son idénticos, los **91/91 PNG** pasan `sha256sum -c` y no hay diff en
+  assets, dependencias, tablas/migraciones, Supabase, Storage ni sync. No se ejecutó
+  build_runner ni se generaron goldens. Al cierre apareció el archivo ajeno no rastreado
+  `docs/research/2026-11-28-mapas-outdoor-maplibre.md`, ausente al inicio y sin referencias
+  desde `lib/` o `test/`; se conserva intacto y fuera del alcance de T-005.
+- HEAD y `origin/2.2.0` permanecen en
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`; evidencia de solo lectura en
+  `git-readonly-final.txt`. **Q-009 queda ABIERTA** porque D-135 solo cubre su padre
+  `9c2ec8a2…`. No se atribuye autoría ni se ejecutaron operaciones Git de escritura.
+- No se añadieron decisiones D: se conservan D-136…D-138 y la semántica de fatiga vigente.
+  **Estado: T-005 RECHAZADA — ITERACIÓN CORRECTORA 1 IMPLEMENTADA, PENDIENTE DE NUEVA
+  REVISIÓN INDEPENDIENTE.** El implementador no autoaprueba; T-006 sigue bloqueada y sin
+  iniciar.
+
+## Revisión técnica y cierre de Q-009 — 022/T-005 (2026-11-28)
+
+### Resultado del último revisor
+
+- El revisor confirmó que **los cuatro defectos técnicos de T-005 están corregidos**,
+  sin nuevos hallazgos bloqueantes, mayores ni menores. Su rechazo era exclusivamente
+  **Q-009**, de proceso Git; no solicitó otra iteración correctora funcional.
+- La puerta declarada es **914/914 pruebas no golden** y `flutter analyze` con **0
+  incidencias**, con evidencias en `/tmp/opencode/hevywork-t005-iter1/`, incluidos
+  `full-test-final-1.json` y `analyze-final-1.txt`. **El revisor no reejecutó la puerta**;
+  esta planificación tampoco la reabrió ni la ejecutó.
+
+### Autorización explícita D-139
+
+- La respuesta del usuario **«sí»** cierra Q-009 y autoriza conservar como válidos
+  exclusivamente el commit `ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`) y su
+  push ya existente a `origin/2.2.0`. Es **hijo directo** de
+  `9c2ec8a2c6f019177996658009d85a7260e098eb`; **D-135 solo cubre el padre**, no este
+  commit ni este push.
+- HEAD y `origin/2.2.0` actuales se conservan en el hash autorizado. No se atribuye
+  autoría ni se reescribe historial. Esta actualización no ejecutó operaciones Git.
+  La excepción no habilita ningún otro commit/push sin permiso ni reset, revert, rebase
+  o clean; las correcciones y documentación posteriores no pueden formar otro commit
+  sin permiso.
+
+### Estado exacto para cierre y revisión final
+
+- Devolver **T-005 al implementador únicamente para su cierre posterior a D-139**,
+  conservando el código y las pruebas de la iteración correctora 1. Después debe
+  someterse a **revisión final independiente** para obtener un nuevo veredicto.
+- Hasta ese veredicto, el estado normativo es **T-005 IMPLEMENTADA — PENDIENTE DE
+  REVISIÓN FINAL INDEPENDIENTE**, no aprobada. D-139 no cambia CA-17…CA-19 ni los
+  resultados técnicos, y no autoaprueba la tarea.
+- **T-006 permanece bloqueada y sin iniciar.** El documento independiente
+  `docs/research/2026-11-28-mapas-outdoor-maplibre.md` se conserva intacto, sin
+  integrarlo en T-005 ni crear trabajo de producción asociado.
+- Esta actualización solo modificó documentación de planificación/memoria/spec; no
+  ejecutó producción, suite completa, analyze, build_runner ni operaciones Git.
+
+## Cierre documental del implementador posterior a D-139 — 022/T-005 (2026-11-28)
+
+- Se revisaron y armonizaron `memory.md`, `tasks.md`, `spec.md`, `plan.md`,
+  `docs/specs/README.md` y `docs/db.md`. Los cinco primeros actualizan únicamente el
+  handoff vigente; `docs/db.md` ya era coherente y no necesitó cambios. Las secciones
+  históricas de RECHAZADO, iteración correctora y handoff del planner se conservan.
+- El cierre solo modificó Markdown. Los manifiestos SHA-256 anterior/posterior de los
+  **216 archivos** de `lib/` y `test/` son idénticos: diff vacío en
+  `/tmp/opencode/hevywork-t005-cierre-d139/code-tests-integrity.diff`. Se conserva
+  exactamente el código y las pruebas validados en la iteración correctora 1. El documento
+  independiente `docs/research/2026-11-28-mapas-outdoor-maplibre.md` no se modificó.
+- **No se repite la puerta** porque no cambia ningún Dart. Los resultados previos son
+  **914/914 pruebas no golden** y `flutter analyze` **0 incidencias**, con evidencias en
+  `/tmp/opencode/hevywork-t005-iter1/` (`full-test-final-1.json`, `analyze-final-1.txt`).
+  Son evidencia previa conservada, no una nueva ejecución del revisor ni de este cierre.
+- **D-139/Q-009:** Q-009 permanece **CERRADA**. La autorización se limita a conservar el
+  commit `ccdaf2637c188ed0be677136c24c8f38bebd1f76` (`T4`) y su push ya existente a
+  `origin/2.2.0`. No se atribuye autoría ni se autoriza otro commit/push, reset, revert,
+  rebase, clean o reescritura. D-139 no aprueba T-005 ni habilita T-006.
+- **Estado final de este encargo:** T-005 está **IMPLEMENTADA — PENDIENTE DE REVISIÓN
+  FINAL INDEPENDIENTE**, lista para revisión y no aprobada por el implementador. **T-006
+  no se inicia y se deja para mañana (2026-11-29) por petición expresa del usuario.**
+  No quedan preguntas abiertas introducidas por este cierre documental.
+
+## Revisión final T-005 y planificación T-006 (2026-11-30)
+
+### Veredicto y activación
+
+- **T-005 APROBADA**, sin hallazgos bloqueantes/mayores/menores ni pendientes. El
+  revisor confirmó D-139/Q-009 limitados al commit/push
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, HEAD/origin sin transiciones posteriores
+  y código aceptado intacto. T-001…T-005 quedan aprobadas.
+- Límite conservado: 914/914 no golden, analyze 0 y manifiestos declarados; revisor en
+  solo lectura y `/tmp` inaccesible. El planner no ejecutó una nueva puerta.
+- El usuario reanudó **T-006** el 2026-11-30 y asignó **`opencode-go/hy4`** al
+  implementador (D-140). `tarea_actual: T-006`, **LISTA PARA EL IMPLEMENTADOR**; no hay
+  preguntas abiertas. MapLibre permanece independiente/intacto y chart fuera.
+
+### Hallazgos de código que delimitan el encargo
+
+- `SyncEngine` solo hace push FIFO; no hay pull/hidratación. `remoteColumns` no contiene
+  customs/preferencias/timers y el filtro general descarta nulos. Los repositorios de
+  customs/preferencias y las transiciones de timer todavía no encolan.
+- No existe segunda réplica ni modelo de cinco estados en Perfil. El claim conserva la
+  sesión/datos ante fallo y solo fija `auth_user_id` tras éxito, pero no alimenta un
+  ciclo completo claim→push→media→pull ni `sync_needs_attention`.
+- `beforeOpen` conserva la reparación v20 intermedia real. La única v21 debe añadir los
+  dos campos de perfil sin eludirla. Las pruebas exigidas cubren 19→20→21, 20→21,
+  intermedia→21 y reapertura, preservando datos/cola/media/checks.
+- Los datos anteriores a T-006 carecen de outbox: antes del primer pull deben adoptarse
+  o quedar protegidos. La descarga será completa/paginada e idempotente, sin usar
+  `last_successful_sync_at` como cursor y sin reconciliar ausencias de respuestas
+  parciales. El recheck pending/dead-letter se hace dentro de la escritura local.
+- La documentación Supabase vigente confirma GRANT explícitos para Data API y
+  SELECT+INSERT+UPDATE para upsert Storage. Se mantiene `supabase_flutter` v2.17.2,
+  sin actualizar dependencias/CLI. Changelog revisado; novedades v3 no cambian alcance.
+
+### Entrega y evidencia
+
+- Se registran D-141…D-144 y el encargo normativo/matriz/riesgos en `tasks.md`:
+  pruebas rojas → drift 20→21/build_runner → SQL única estática/local → payload/outbox/
+  claim/push → pull/adopción → media → segunda réplica/consumidores → Perfil/ciclo →
+  puerta/revisión. No se invoca al implementador desde el planner.
+- La migración `20261123000000_spec022_custom_exercises_rest_sync.sql` incluye tablas,
+  timers, checks, índices/triggers, grants/RLS, bucket/policies y claim completo. No se
+  aplica hosted ni se afirma despliegue sin autorización/credenciales/evidencia.
+- Se exigen dos réplicas/usuarios y seams realistas con reloj/latencia controlados. SQL
+  estático, SQLite, fakes o stack local no se presentan como Supabase hosted verificado;
+  toda limitación restante debe quedar en el cierre.
+- Sin dependencias, PNG/goldens, realtime, commits/push/reset/rebase/revert/clean ni
+  reescritura. Esta planificación solo leyó código/contratos/docs y editó Markdown; no
+  modificó producción/pruebas ni ejecutó suite completa, analyze, build_runner o Git.
+
+## Bitácora de implementación — 022/T-006 (2026-11-30)
+
+### Orden ejecutado y evidencia
+
+1. **Baseline:** `git status`/HEAD `ccdaf263…`, manifiestos SHA-256 de 182 Dart y 34
+   PNG, lock `f3f5f644…`, `git diff --stat` y lista de untracked en
+   `/tmp/opencode/hevywork-t006/`. Suite de baseline `sync_engine_test`
+   +`auth_service_test`: **33/33**. Entorno: Flutter/Dart 3.13.4,
+   **Supabase CLI no instalado** (sin stack local desechable).
+2. **Rojos dirigidos** (`test/t006_sync_contract_test.dart`): **4 fallos/1 verde**
+   — `custom_exercises` y `exercise_preferences` sin whitelist, timers de
+   `workout_exercises` descartados y `user_version=20`. Evidencias
+   `red-contract.txt` (salida 1) y `green-contract.txt` (**26/26** tras el fix).
+3. **Drift 20→21:** dos columnas en `local_profiles`, `schemaVersion=21`,
+   `from < 21` con guardas idempotentes, `beforeOpen` conservado. Una sola
+   `dart run build_runner build --delete-conflicting-outputs`: **salida 0,
+   209 outputs**, aviso de opción retirada ignorada. Generado con ambas columnas,
+   sin edición manual. `migration_test.dart` adaptó 21 expectativas mecánicas de
+   versión; `t006_migration_v21_test.dart` **3/3** (20→21, reapertura con
+   DDL/rootpage intactos, 19→20→21, datos/cola/media/checks).
+4. **SQL única estática:** `test/t006_sql_contract_test.dart` **12/12**
+   (tablas/checks/índices/triggers/GRANT/RLS/bucket/policies/claim). No aplicada.
+5. **Ciclo y payload:** `test/t006_sync_cycle_test.dart` **13/13** (atomicidad,
+   rollback, adopción idempotente en orden referencial, FIFO por entidad, borrado
+   solo del item confirmado, nulos de preferencia, claim éxito/fallo, snapshot
+   parcial sin borrado, recheck de pendientes, fecha solo tras ciclo completo,
+   fallo posterior con atención, media pendiente, retry y path Auth).
+6. **Media:** `test/t006_media_test.dart` **11/11** (D-143 completa).
+7. **Segunda réplica/consumidores:** `test/t006_replica_test.dart` **7/7** con dos
+   `AppDatabase`, backend/Storage/reloj inyectados, `usuarioB` aislado y `adjust`.
+8. **Perfil:** `test/t006_profile_state_test.dart` **10/10** (cinco estados, retry,
+   cambio de cuenta, sin secretos, 320/375/640/1024 con 1.3x).
+9. **Puerta:** 19 suites dirigidas/adyacentes **295/295**; `flutter test
+   --exclude-tags golden --reporter json` **salida 0** (`full-test-final.json`,
+   82 suites, 1105 eventos, 0 errores); `flutter analyze` **0**; formato **0 cambios**;
+   `git diff --check` limpio. Una primera corrida completa tuvo un fallo de
+   temporización en la regresión T-001 de backoff de 1 s bajo carga; aislada, en
+   combinación y en la repetición pasó sin tocar producción ni relajar tests.
+
+### Archivos
+
+- Producción nueva: `lib/data/sync/{sync_records,sync_outbox,sync_state,
+  media_service,sync_hydration,supabase_gateways}.dart`.
+- Producción modificada: `local_profiles.dart`, `database.dart` (+`database.g.dart`
+  generado), `sync_payload.dart`, `sync_engine.dart`, `catalog_repository.dart`,
+  `custom_exercise_repository.dart`, `workout_repository.dart`, `main.dart`,
+  `profile_view.dart`.
+- SQL: `supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql`.
+- Pruebas nuevas: siete `test/t006_*_test.dart`; `test/migration_test.dart`
+  actualizado. Documentación: `memory.md`, `tasks.md`, `spec.md`, `plan.md`,
+  `docs/db.md`, `docs/specs/README.md`.
+
+### Decisiones registradas
+
+- **D-145 (T-006):** la instrumentación de outbox en `CatalogRepository`,
+  `CustomExerciseRepository` y `WorkoutRepository` usa un `LocalOutbox` **opcional
+  inyectado desde `main.dart`**. Así las regresiones aprobadas de T-004/T-005 que
+  construyen repositorios sin el seam conservan su comportamiento local puro sin
+  modificar ni relajar sus expectativas, mientras la producción encola atómicamente.
+- **D-146 (T-006):** la adopción pre-T-006 se hace con IDs deterministas
+  (`adopt_<rango>_<tabla>_<clave>`), comprobación explícita de PK (drift no reporta
+  0 en `insertOrIgnore`) y `createdAt` escalonado por rango referencial para que la
+  fase de carga inicial preceda a las mutaciones nuevas dentro del FIFO.
+- **D-147 (T-006):** `runCycle()` no sobrescribe `hasSession` cuando no hay
+  `userId`; la presencia de cuenta la gestionan `signIn`/`signOut` y el estado
+  derivado. Evita que un ciclo sin credenciales borre un estado de sesión vigente.
+- **D-148 (T-006):** si falla el encolado de metadata tras subir los bytes, la
+  máquina de media revierte a `pending_upload`/`pending_delete` (conservando
+  `image_has_remote`) para mantener una intención reintentable y la atención, en vez
+  de fingir un ciclo completo.
+- **D-149 (T-006):** la tarjeta de Perfil usa `ValueListenableBuilder` sobre el
+  `SyncStatusNotifier` (no un stream broadcast con `initialData`) para que los cinco
+  estados se reflejen de forma síncrona y determinista en los tests widget.
+
+### Límites y estado para el coordinador
+
+- **No se marca T-006 aprobada ni se cierra la spec.** Revisor obligatorio debe
+  validar diff completo, SQL, resultados y límites.
+- **Sin verificación hosted:** RLS/Storage reales, sintaxis SQL ejecutada y
+  despliegue siguen pendientes (D-144); no hay CLI/stack local ni
+  autorización/credenciales. SQL estático y seams locales no se presentan como
+  despliegue.
+- **Hidratación legacy:** el `DefaultHydrationSink` aplica snapshots a las
+  entidades nuevas; workouts/rutinas/sets/metas/fotos/medidas/perfil se descargan
+  por el seam pero conservan su réplica local y no se reconstruyen. Los tests de
+  segunda réplica siembran esas referencias. Si se exige la hidratación completa,
+  debe volver como delimitación al planner (no se improvisó un contrato nuevo).
+- Sin cursos/tombstones/claim fuera de contrato, dependencias, PNG/goldens,
+  MapLibre/chart, realtime ni operaciones Git de escritura. D-119/D-135/D-139
+  solo conservan sus hashes históricos; cualquier transición de HEAD se documenta
+  sin atribuirla (no se observó ninguna en esta activación: HEAD de inicio y cierre
+  es `ccdaf2637c188ed0be677136c24c8f38bebd1f76`).
+
+> **Nota histórica:** el límite de hidratación legacy citado arriba quedó
+> **superado** por la iteración correctora 1 siguiente.
+
+## Bitácora — 022/T-006 iteración correctora 1 (RECHAZADO → corregido, 2026-11-30)
+
+### Rojos dirigidos y orden
+
+1. Baseline: manifiestos SHA-256 de 195 Dart y 34 PNG, `git status`/HEAD
+   `ccdaf263…`, lock `f3f5f644…`. Entorno sin Supabase CLI, `psql` ni Postgres.
+2. **SQL inválida:** `t006_sql_contract_test.dart` añadió un parser de
+   `CONSTRAINT ... CHECK` que detecta `NOT EXISTS`/`SELECT`/`FROM`/
+   `jsonb_array_elements` (excluyendo `WITH CHECK` de RLS) y un validador de
+   semántica en Dart. Rojo: **2 fallos** (`red-sql.txt`) → verde **16/16**
+   (`green-sql.txt`) tras `public.spec022_muscle_array_valid` `IMMUTABLE STRICT`.
+3. **Adopción repetida:** rojo en `t006_sync_cycle_test.dart` («la adopción no
+   vuelve a encolar tras confirmar (ack) la cola» → `Expected 0, Actual 2`,
+   `red-adoption.txt`) → verde **43/43** (`green-adoption.txt`) tras la marca
+   durable `adoption_auth_user_id` en la misma v21.
+4. Sin v22: única regeneración `build_runner` de la iteración (salida 0,
+   213 outputs, 58 s), `from < 21` con tres `_addColumnIfMissing`, migraciones
+   19→20→21 / 20→21 / v20 intermedia→21 y generado sin editar a mano.
+
+### Hallazgos corregidos (4 bloqueantes + 6 mayores)
+
+| # | Corrección | Evidencia |
+|---|---|---|
+| 1 | Función inmutable valida array/strings/duplicados/equivalencia objetivo; CHECK sin subconsultas; GRANT/REVOKE | `t006_sql_contract_test.dart` 16/16; sin afirmar sintaxis ejecutada |
+| 2 | `DefaultHydrationSink` reconstruye 12 entidades con `local_user_id`, FK, timestamps y recheck; `reconcileAbsences` hijo→padre solo con snapshots completos | `t006_replica_test.dart` 7/7 con B realmente vacía; `t006_consumers_test.dart` 4/4 (picker/Live/historial/lifecycle) |
+| 3 | `adoptPreSyncData` transaccional con marca durable por identidad; no se repite tras ack/30 s; se re-deriva al cambiar cuenta | `t006_sync_cycle_test.dart` ack+ciclo repetido+dos dispositivos+cambio cuenta; `t006_migration_v21_test.dart` 3/3 |
+| 4 | `PhotoCycleResult` + `photoRunner` en fase media (no en `finally`); `sync_state` cuenta `upload_status != 'uploaded'` | `t006_iter1_test.dart`: pendiente/fallo/éxito posterior, fecha solo tras ciclo completo |
+| 5 | `imageHydrator` cableado en `main.dart`; `_hydrateCustoms` desvincula referencia en replace/remove sin borrar archivos ni perder pending | bytes reales en réplica, remove remoto, fallo reintentable e idempotencia |
+| 6 | `_upload` verifica fila + contenido contra bytes subidos; conserva `pending_upload` para B y `image_has_remote` | `t006_media_test.dart` 14/14 (path distinto, mismo path con contenido distinto, corrección siguiente ciclo) |
+| 7 | `onCommitted` post-commit en 3 repos; `WidgetsBindingObserver` en `HevyWorkApp` → `kickAfterCommit` en `resumed` | `t006_iter1_test.dart` orden outbox→commit; `t006_consumers_test.dart` reanudación sin solape |
+| 8 | El motor persiste `auth_user_id` tras RPC; fakes sin trabajo oculto | `t006_iter1_test.dart` claim fallido→éxito sin repetir RPC |
+| 9 | `Sincronizando` prioritario en ciclo sano; `switchAccount` resetea claim/pull/fecha/atención; motor limpia BD en A→B | `t006_iter1_test.dart` A→B con relojes distintos |
+| 10 | `.order(id)`/`.order(date)`; descarga de todos los snapshots antes de hidratar/borrar; detección de duplicados | `t006_iter1_test.dart` tres páginas, duplicado y fallo en página 2 |
+
+### Decisiones registradas
+
+- **D-150:** la validación de `secondary_muscles` en Postgres vive en una
+  función `IMMUTABLE STRICT` (las subconsultas están prohibidas en CHECK); la
+  semántica se simula en Dart y se revisa estáticamente, sin afirmar ejecución.
+- **D-151:** `adoption_auth_user_id` es la marca durable dentro de la **misma
+  v21** (no v22, no nuevo SQL): la adopción ocurre una sola vez por
+  identidad/réplica y se fija en la misma transacción que los items de outbox.
+- **D-152:** la hidratación es integral y atómica: todos los snapshots se
+  descargan antes de escribir; las ausencias se reconcilian solo con el conjunto
+  completo, en orden hijo→padre, con recheck de pending/dead-letter.
+- **D-153:** el motor (no el gateway ni el fake) persiste `auth_user_id` tras el
+  RPC, de modo que un claim fallido→exitoso no repite la llamada cada ciclo.
+- **D-154:** las fotos de progreso forman parte de la fase de media del ciclo;
+  `onCycleCompleted` queda reservado a `processQueue` (spec 009) y ya no puede
+  marcar éxito antes de `uploadPending()`.
+- **D-155:** `_upload` confirma identidad de fila **y** contenido del archivo
+  tras el `await`; una edición concurrente de B conserva `pending_upload` para
+  B sin metadata confirmada.
+- **D-156:** `onCommitted` se invoca después del commit (nunca dentro de la
+  transacción) y `didChangeAppLifecycleState(resumed)` relanza el ciclo con el
+  guard anti-solape de `_isSyncing`.
+
+### Verificación y estado
+
+- Lote dirigido/adyacente de 26 suites: **362/362**, salida 0.
+- `flutter test --exclude-tags golden --reporter json`: **salida 0**,
+  `done.success=true`, **84 suites**, `testStart=testDone=1133`, 134 ocultos,
+  **999 pruebas reales, 0 errores** (`full-test.json`).
+- `flutter analyze` **0**; `dart format --set-exit-if-changed` **0 cambios**;
+  `git diff --check` limpio; `build_runner` único de la iteración documentado.
+- `pubspec.lock`, 34/34 PNG, MapLibre, HEAD y trabajo T-001…T-005 intactos;
+  sin staged ni operaciones Git de escritura; sin dependencias, PNG/goldens,
+  skips, relajación ni timeouts.
+- **Límite hosted (D-144):** sin CLI/`psql`/stack local; RLS/Storage reales,
+  sintaxis SQL ejecutada y despliegue siguen sin verificar. **T-006 continúa
+  IMPLEMENTADA — PENDIENTE DE REVISIÓN INDEPENDIENTE**, sin autoaprobación ni
+  cierre de spec. No hay preguntas abiertas de producto.
+
+> **Nota histórica:** el estado de la iteración correctora 1 queda superado por
+> la iteración correctora 2 siguiente (sin revertir su trabajo).
+
+## Bitácora — 022/T-006 iteración correctora 2 (RECHAZADO → corregido, 2026-12-01)
+
+### Rojos dirigidos y orden
+
+1. Baseline: HEAD `ccdaf263…`, manifiestos SHA-256 de 197 Dart y 34 PNG, lock
+   `f3f5f644…`. Entorno sin Supabase CLI, `psql` ni Postgres.
+2. **v21 inicial real:** `test/t006_iter2_test.dart` crea una BD v21 real, elimina
+   SOLO `adoption_auth_user_id` con `PRAGMA user_version=21` y comprueba columna,
+   datos, `LocalProfile` completo y reapertura no-op. Rojo
+   (`Expected: contains 'adoption_auth_user_id'`) → verde tras
+   `_repairIntermediateV21Schema()`. Segundo rojo real: el test legacy
+   `migration_test.dart «una base local con esquema antiguo se reconstruye»`
+   falló con `no such table: local_profiles` → se añadió la guarda de tabla
+   inexistente → verde.
+3. **Perfil:** rojo «pending/backoff/dead_letter impiden que un snapshot viejo
+   pise campos» (`Expected 'Nombre local', Actual 'Nombre remoto viejo'`) →
+   verde con `unconfirmedKeys` + transacción.
+4. **Fotos:** rojo «fallo de descarga ... bloquea Actualizado» (`fullyComplete`
+   verdadero por un `return` anticipado) → verde al reescribir `uploadPending`
+   sin retorno temprano.
+5. **Reset A→B:** rojo por expectativa de `claimCalls` mal planteada → verde
+   al documentar que `AuthService` real ejecuta el claim y el motor no repite RPC.
+6. **Consumidores:** rojo por I/O real (`writeAsBytes`) dentro del fake-async de
+   `testWidgets` → verde al precrear el archivo en `setUpAll` (zona real) y
+   fortalecer Live/historial/anti-solape.
+7. **Fecha del sistema:** rojo en `train_view_test.dart` (2 tests + tearDownAll,
+   `TimeoutException` y `Cannot close sink`) por el rollover Nov 30 → Dic 1:
+   `volumeInMonth` excluye la sesión `now - 1 día`. Verde con `feedSeedDate()`
+   (día 1 del mes en curso), sin tocar aserciones.
+
+### Hallazgos corregidos (3 bloqueantes + 4 mayores + 1 menor)
+
+| # | Corrección | Evidencia |
+|---|---|---|
+| 1 | `_repairIntermediateV21Schema()` en `beforeOpen` (idempotente, sin v22, conserva repair v20, guarda de tabla legacy) | `t006_iter2_test.dart` 2/2 + `migration_test.dart` 25/25 |
+| 2 | `_hydrateProfile` con `unconfirmedKeys` + recheck transaccional | 2/2 (avatar_url T-001, backoff futuro, dead_letter, éxito confirmado) |
+| 3 | `legacyAdoptionColumns`/`legacyAdoptionPayload` adoptan 9 entidades legacy; `reconcileAbsences` exige identidad y `local_user_id`/JOIN de propietario | 4/4 (supervivencia pre-T-006, ack, A→B, snapshot ajeno, dead_letter, borrado legítimo) |
+| 4 | `remoteNewer` compara `updated_at` con la revisión hidratada; misma clave fuerza descarga | 1/1 (bytesA→B, contenido B, idempotencia sin descargas, remove) |
+| 5 | `PhotoDownloader`/`hydrateRemotePhoto`/`ensureLocal`/`ensureLocalPhoto` + `photoHydrator`; fallo de descarga propaga a `PhotoCycleResult` | 2/2 repositorio + réplica con `path` real + widget `ProgressView` con `FileImage` |
+| 6 | `previousIdentity = adoptionAuthUserId ?? authUserId` en `runCycle` | 1/1 con `AuthService` real (`FakeGoTrue.overrideUserId`) y fallo de pull de B |
+| 7 | `civilDateSeconds` (medianoche local) vs `instantSeconds` (UTC); `syncEntityKey`, specs y reconcile coherentes | 2/2 (componentes año/mes/día, propiedad `civil-utcMidnight = -offset`, upsert/reconcile sin duplicados) |
+| 8 | Live con `DESCANSO · Curl predicador propio`/`1:00`/controles por ID; historial con picker que añade el custom; `routineExercises()` resuelve el custom; `resumed` con primer ciclo bloqueado por `Completer` | `t006_consumers_test.dart` 5/5 |
+
+### Decisiones registradas
+
+- **D-157:** la reparación de esquemas intermedios de la MISMA v21 vive en
+  `beforeOpen` porque `onUpgrade` no corre con `user_version=21`; es no-op si la
+  columna existe o si la tabla aún no existe (reconstrucción legacy), sin v22.
+- **D-158:** `adoptPreSyncData` adopta también todas las entidades legacy
+  pre-T-006 sin outbox: es lo que impide que la reconciliación de ausencias
+  borre datos legítimos. Una entidad con pending/dead-letter no se adopta.
+- **D-159:** `reconcileAbsences` solo borra si el snapshot pertenece a la
+  identidad vigente y la fila al propietario local (JOIN con el padre); así un
+  snapshot de B nunca borra datos de A.
+- **D-160:** un replace remoto con la MISMA clave Storage se detecta por
+  `updated_at` más nuevo, no por la clave: se invalida `image_path` y se
+  descargan los bytes nuevos, conservando el archivo original en disco.
+- **D-161:** las fotos hidratadas nunca devuelven `path=''`: `ensureLocal`
+  resuelve, persiste y devuelve la ruta real (o `null` como fallback explícito);
+  `uploadPending` propaga el fallo de descarga para no marcar «Actualizado».
+- **D-162:** el cambio de cuenta se detecta por `adoption_auth_user_id`
+  (identidad persistente del último ciclo), porque `AuthService` escribe
+  `auth_user_id` de B antes de `runCycle` y `authUserId != userId` ya no basta.
+- **D-163:** `DATE` civil (`body_metrics.date`, `progress_photos.date`) se
+  interpreta como medianoche local; los instantes (`created_at`/`updated_at`) se
+  conservan como UTC. Nunca `DateTime.parse` para una fecha civil.
+- **D-164:** hardening de harness de fecha (precedente D-134) y reparación del
+  entorno (capa RW del unionfs + `flutter pub get` con lock intacto): se
+  documentan como incidencias de entorno, sin relajar aserciones ni añadir
+  dependencias, PNG, timeouts ni skips.
+
+### Verificación y estado
+
+- Lote dirigido/adyacente de 23 suites: **335/335**, salida 0 (incluye
+  `migration_test`, `photo_repository_test`, `progress_photos_view_test`,
+  `auth_service_test`, `train_view_test` y todos los `t006_*`).
+- `flutter test --exclude-tags golden --reporter json`: **salida 0**,
+  `done.success=true`, **85 suites**, `testStart=testDone=1149` **eventos del
+  runner**, **135 ocultos** (`hidden` en `testDone`), **1014 pruebas reales/
+  visibles** (1149 − 135), 0 errores (`full-test-final2.json`). Repetida tras el
+  último `dart format` con idéntico resultado. **Corrección de recuento
+  (iteración 3):** las cifras de esta bitácora que decían «1149 pruebas reales»
+  eran incorrectas; 1149 es el total de eventos, no de pruebas.
+- `flutter analyze` **0 incidencias**; `dart format --output=none
+  --set-exit-if-changed` **0 cambios**; `git diff --check` limpio.
+- **Sin `build_runner` en esta iteración:** el esquema (`tables/*.dart`,
+  `database.g.dart`) está byte a byte idéntico al manifiesto de iteración 1.
+- `pubspec.lock`, 34/34 PNG, MapLibre, HEAD y trabajo T-001…T-005 intactos;
+  sin staged ni operaciones Git de escritura; una sola SQL remota sin aplicar.
+- **Límite hosted (D-144):** sin CLI/`psql`/stack local; RLS/Storage reales,
+  sintaxis SQL ejecutada y despliegue siguen sin verificar. **T-006 continúa
+  IMPLEMENTADA — PENDIENTE DE REVISIÓN INDEPENDIENTE**, sin autoaprobación ni
+  cierre de spec. No hay preguntas abiertas de producto.
+
+> **Nota histórica:** el estado de la iteración correctora 2 queda superado por
+> la iteración correctora 3 siguiente (sin revertir su trabajo). Las cifras de
+> «1149 pruebas reales» quedan corregidas: 1149 era el total de eventos del
+> runner con 135 ocultos; las pruebas reales eran 1014.
+
+## Bitácora — 022/T-006 iteración correctora 3 (RECHAZADO → corregido, 2026-12-01)
+
+### Rojos dirigidos
+
+`test/t006_iter3_test.dart` (8 regresiones nuevas) dio **6 fallos / 2 verdes**
+en la primera ejecución (`red-all2.txt`): 3 del bloqueante de adopción
+(remoto más nuevo revertido, fallo de prefetch no abortaba, segundo dispositivo
+revertía), 1 del bloqueante de foto (`lastSuccessfulSyncAt` fijada pese al
+fallo de bytes) y 2 del race download (`imageUploadStatus='uploaded'` con los
+bytes de A). Los 2 verdes eran los casos ya correctos (remoto ausente adopta,
+local más nuevo se sube). Tras los fixes: **8/8** (`all-iter3.txt`).
+
+### Hallazgos corregidos
+
+| # | Corrección | Evidencia |
+|---|---|---|
+| B1 | `AdoptionPrefetch` + `localWinsAdoption` en `sync_outbox.dart`; el motor construye el prefetch con `pageFetcher`, lo ejecuta ANTES de encolar/empujar y aborta el ciclo si falla. Sin cursores/tombstones/versiones nuevas | **5/5**: remoto rutina/workout más nuevo conservado (0 pushes), ausente adoptado, local más nuevo subido, fallo prefetch = 0 push/sin marca/atención/sin borrado, segundo dispositivo |
+| B2 | `PhotoHydrationException` desde `DefaultHydrationSink`; `sync_state.refresh` cuenta `uploaded`+`path` vacío; `hydrateRemotePhoto` idempotente; `uploadPending` reintenta sin subir la foto remota | **1/1**: fallo → sin fecha/atención/`upToDate` + intención reintentable; ciclo siguiente → `path` real, fecha, sin duplicados, 0 pushes de `progress_photos` |
+| M3 | `hydrateImage`: identidad de fila + huella de contenido capturadas antes del `await`, recheck transaccional con `unconfirmedKeys`, escritura `.tmp`+`rename` con destino único por contenido y limpieza de temporales | **2/2**: descarga A bloqueada → edición B → conserva B/`pending_upload`/bytes/outbox y converge al subir B; mismo path + dead_letter |
+| m4 | Recuento corregido en `memory.md`, `tasks.md`, `docs/db.md`, `spec.md`, `plan.md`, `README.md` | JSON verificado: 1158 eventos − 136 ocultos = **1022 pruebas reales** |
+
+### Decisiones registradas
+
+- **D-165 (histórica; comparación de relojes superada por D-169):** la
+  adopción es **remote-aware/conflict-aware**. `AdoptionPrefetch` es una lectura
+  puntual de los snapshots de las 9 tablas de adopción legacy, indexada por
+  `syncEntityKey`, que ocurre DESPUÉS del claim y ANTES de encolar/empujar.
+  `localWinsAdoption` compara `updated_at` local (segundos drift) contra
+  `updated_at`/`client_updated_at` remoto (ISO → `instantSeconds`): con remoto
+  presente y revisión igual/nueva gana el servidor; con remoto ausente, o sin
+  revisión comparable, o con local estrictamente posterior, se adopta. El
+  prefetch NO hidrata, NO reconcilia, NO toca pending/dead-letter y NO autoriza
+  ninguna fase posterior; un fallo propaga y aborta antes del push y de la
+  marca durable. `claim → adopción → push → media → pull` se mantiene.
+  **Solo la comparación de timestamps queda superada por D-169**; el prefetch,
+  su aborto seguro, la protección de pending/dead-letter y el orden del ciclo se
+  conservan. El caso histórico «local más nuevo gana» deja de ser contrato.
+- **D-166:** un fallo de bytes de una foto descubierta en el pull es un fallo
+  del CICLO (no sólo de la fase de media previa): excepción que invalida el
+  pull, estado de media pendiente para `uploaded`+`path` vacío e intención
+  reintentable. Nunca `Actualizado` ni fecha; el `photoRunner` del ciclo
+  siguiente resuelve sin tratar la foto remota como alta nueva.
+- **D-167:** `hydrateImage` es conflict-aware como `_upload`: recheck
+  transaccional de identidad de fila, huella del archivo y outbox tras el
+  `await` de descarga; escritura atómica con destino único por contenido, sin
+  sobrescribir bytes de B ni borrar originales.
+- **D-168:** `testStart`/`testDone` del reporter JSON son EVENTOS del runner,
+  no pruebas reales. Desglose obligatorio: eventos totales, `hidden` en
+  `testDone`, y pruebas reales/visibles = `testDone − hidden`. Histórico
+  corregido: iteración 1 = 1133/134/**999**; iteración 2 = 1149/135/**1014**;
+  iteración 3 = 1158/136/**1022**; iteración 4 = 1170/137/**1033**;
+  iteración 5 = 1188/138/**1050**.
+- **D-169:** adopción legacy por PRESENCIA remota, sin relojes. Se eliminan
+  `localWinsAdoption` y toda comparación `updated_at`/`client_updated_at` en las
+  9 tablas de `legacyAdoptionColumns`. Identidad remota existente → 0 upsert de
+  adopción y el pull hidrata; ausente → único `adopt_*` idempotente; mutación
+  pending/dead-letter o nacida durante el prefetch → recheck transaccional, sin
+  adoptar, sin borrar/reemplazar outbox y sin hidratar encima. Un `adopt_*` no
+  confirmado se retira solo si el remoto ya existe y sigue siendo intención de
+  adopción. Prefetch incompleto/fallido aborta antes de encolar/push/marca/fecha.
+  Permanecen el prefetch y el aborto de D-165; sin cursor/tombstone/versión nueva.
+- **D-170:** los bytes de imagen custom son obligatorios para completar el pull.
+  `CustomImageHydrationException` (equivalente a `PhotoHydrationException`) cubre
+  hydrator ausente, descarga/validación/persistencia fallida, ruta nula/corrupta
+  y bytes que no superan `validateCustomImageBytes`. `ImageHydrationResult`
+  distingue `resolved`/`failed` de la cancelación A→B (`cancelled`), que no
+  acredita A y preserva B/pending/outbox/bytes. `sync_state.refresh` cuenta como
+  media pendiente el custom `uploaded` con clave remota y bytes locales inválidos.
+  Sin fecha/Actualizado hasta ciclo completo; metadata/clave y fallback offline
+  conservados; reintento atómico e idempotente, sin estados SQL/altas/uploads/
+  outbox nuevos ni duplicados.
+- **D-171:** los boundaries de imagen custom usan el validador real asíncrono de
+  T004, `validateCustomImageBytes` (incluido `ui.instantiateImageCodec`), no una
+  comprobación de delimitadores. `hasValidCustomImageSignature` queda eliminado;
+  cualquier precheck sería sólo optimización y nunca criterio suficiente.
+- **D-172:** `SyncStatusNotifier.refresh` realiza lectura y validación de bytes
+  con `await`, convierte ausencia/ilegible/error en media pendiente y comparte
+  `_refreshInFlight`: dos refrescos concurrentes esperan el mismo cálculo y no
+  duplican I/O, validación ni notificaciones. La costura de lectura/validación
+  permite dobles en `testWidgets`; producción usa las funciones reales.
+
+### Verificación y estado
+
+- Lote dirigido/adyacente de 24 suites: **355/355**, salida 0
+  (`directed-final.txt`). Dos expectativas adaptadas sin relajar:
+  `t006_sync_cycle_test.dart` ahora exige 12 + 9 lecturas (el prefetch),
+  y el fallo de pull del test A→B se simula en `exercise_preferences` (tabla
+  que NO se prefetchea).
+- `flutter test --exclude-tags golden --reporter json`: **salida 0**,
+  `done.success=true`, **86 suites**, `testStart=testDone=1158` eventos,
+  **136 ocultos**, **1022 pruebas reales/visibles**, **0 errores, 0 fallos**
+  (`full-test.json`).
+- `flutter analyze` **0 incidencias**; `dart format --output=none
+  --set-exit-if-changed` **0 cambios**; `git diff --check` limpio.
+- **Sin `build_runner`:** esquema (`tables/*.dart`, `database.g.dart`) byte a
+  byte idéntico al manifiesto de la iteración 1; `schemaVersion = 21`.
+- `pubspec.lock` `f3f5f644…`, 34/34 PNG, MapLibre, HEAD
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, una sola SQL remota sin aplicar,
+  trabajo T-001…T-005 y todos los fixes anteriores intactos; sin staged ni
+  operaciones Git de escritura, sin dependencias, PNG/goldens, skips/timeouts,
+  cursores/tombstones ni versiones nuevas.
+- **Límite hosted (D-144):** sin CLI/`psql` ni stack local; RLS/Storage reales,
+  sintaxis PostgreSQL ejecutada y despliegue continúan sin verificar. **T-006
+  continúa IMPLEMENTADA — ITERACIÓN CORRECTORA 3 — PENDIENTE DE REVISIÓN
+  INDEPENDIENTE**, sin autoaprobación ni cierre de spec. No hay preguntas
+  abiertas de producto ni bloqueos.
+
+## Replanificación acotada — T-006, dos bloqueantes (2026-12-01)
+
+La autorización **«si termina»** permite una corrección adicional después de tres
+iteraciones, exclusivamente para los dos defectos siguientes. Implementador obligatorio:
+**`opencode-go/hy4`**. No se reabren producto/DESIGN ni otras áreas; T-006 continúa sin
+aprobar. No hay una decisión de producto no cubierta que preguntar: constitution §3/§4,
+`docs/db.md` §5–§7 y D-141/D-142 ya exigen Supabase como fuente de verdad, protección de
+mutaciones explícitas y ciclo completo antes de Actualizado.
+
+### D-169 — Adopción legacy por presencia remota, sin relojes
+
+- Ámbito exacto: la rama `localWinsAdoption` de las nueve tablas de
+  `legacyAdoptionColumns`; no cambia profiles/customs/preferencias, cursores,
+  tombstones, SQL, schemaVersion ni otras fases. D-165 queda superada **solo** en la
+  comparación `updated_at`/`client_updated_at`; su prefetch y aborto seguro permanecen.
+- Con prefetch completo, para cada fila legacy **sin mutación explícita
+  pending/dead-letter**:
+  1. **Identidad remota existente:** no crear ni ejecutar upsert de adopción. Supabase
+     prevalece independientemente de skew y el pull posterior hidrata esa versión.
+     Un intento `adopt_*` previo no confirmado puede retirarse solo por ser adopción;
+     jamás se elimina una mutación explícita.
+  2. **Identidad remota ausente:** conservar/crear un único `adopt_*` idempotente con
+     el payload local y orden referencial; se inserta/adopta sin comparar relojes.
+- `localWinsAdoption` deja de ser criterio válido. No se comparan fechas locales,
+  remotas ni `client_updated_at`, aunque una esté días adelante o atrás.
+- Pending/dead-letter explícito, incluido uno creado durante el vuelo, se rechecks en
+  transacción y sigue el outbox normal: no se descarta, no se sustituye por `adopt_*`
+  y no se sobrescribe en hidratación. El ack posterior permite aceptar el servidor.
+- Prefetch incompleto/fallido aborta antes de encolar, push y marca
+  `adoption_auth_user_id`: datos intactos, atención y sin nueva fecha de éxito.
+
+### D-170 — Bytes custom requeridos para completar pull/ciclo
+
+- Una imagen remota esperada cuyo `imageHydrator` falta, falla, devuelve bytes nulos/
+  inválidos o no consigue persistir un archivo válido produce un fallo de hidratación
+  explícito, equivalente a `PhotoHydrationException`. No se traga el error ni se
+  confirma `uploaded` como media completa. `_pullPhase` devuelve fallo y marca atención.
+- No se fija ni renueva `last_successful_sync_at`; una fecha previa queda solo como
+  histórico, nunca como estado Actualizado. La metadata remota y `image_storage_path`
+  se conservan para reintentar; `image_path` puede quedar nulo y UI muestra
+  `ThumbFallback`. No se crea un alta, outbox de subida ni un nuevo estado SQL.
+- `sync_state.refresh` cuenta como pendiente cualquier custom `uploaded` con imagen
+  remota cuyo archivo local falte, no sea legible o no pase la validación real de bytes,
+  aunque `image_path` no sea nulo. La comprobación local no exige red; un archivo válido
+  offline no se marca pendiente.
+- En el ciclo siguiente, pull vuelve a descargar el mismo objeto y escribe bytes de
+  forma atómica. Es idempotente: una sola fila, sin alta nueva ni upload/outbox y sin
+  duplicar archivos válidos. Tras bytes válidos + resto del ciclo completo se fija la
+  fecha y se limpia atención. La carrera A→B conserva su recheck: una cancelación por
+  edición local no se confunde con éxito de A; manda B/`pending_upload`, nunca los
+  bytes de A. Offline sin bytes válidos conserva fallback/metadata y queda pendiente.
+
+### Matriz mínima exigida al implementador/revisor
+
+| Bloqueo | Casos rojos obligatorios | Verde exigido |
+|---|---|---|
+| D-169/skew | Local +días/remoto −días y local −días/remoto +días, con la identidad ya remota | Cero upsert de adopción en ambos; servidor intacto y pull remoto |
+| D-169/adopción | Remoto ausente y `adopt_*` repetido | Una sola intención/adopción, orden referencial, sin duplicados |
+| D-169/pending | Pending y dead-letter explícitos con remoto existente; mutación creada durante prefetch | No se elimina ni se hidrata encima; outbox normal y ack posterior |
+| D-169/segundo dispositivo | A adopta local-only; B abre con identidad ya remota | B no la revierte ni la vuelve a subir; converge al servidor |
+| D-169/prefetch | Página incompleta/fallo antes de adopción | 0 push/adopción/marca/fecha; atención y datos intactos |
+| D-170/fallo custom | Imagen descubierta en pull falla descarga/validación o hydrator ausente | Sin fecha/Actualizado, atención, media pendiente, metadata/fallback y 0 alta nueva |
+| D-170/reintento | Ciclo siguiente con bytes válidos y repetición posterior | Un custom/archivo válido, sin upload ni duplicados; fecha y atención limpia |
+| D-170/race/offline | A bloqueada→B reemplaza; path corrupto; fallback offline | B/outbox/bytes preservados; ningún éxito A; uploaded inválido pendiente |
+
+Estado normativo de ESTA replanificación (histórico, ya ejecutado): la corrección
+quedó **PENDIENTE DE IMPLEMENTACIÓN** en el momento de planificarse, sin aprobación.
+Esta planificación solo editó Markdown; no producción, tests completos,
+build_runner, Git ni hosted. Fue ejecutada después por `opencode-go/hy4` en la
+iteración 4 (bitácora abajo), sin aprobación posterior.
+
+## Bitácora — T-006 iteración correctora 4, D-169/D-170 (2026-12-01)
+
+- **Agente:** `opencode-go/hy4`. Encargo: solo los 2 bloqueantes autorizados por
+  «si termina»; conservar T-001…T-005 y todos los fixes aceptados de iteraciones
+  1…3. Sin commits/push/deps/PNG/hosted/destructivas; `schemaVersion = 21`, una
+  sola SQL, sin v22. Sin skips/relajación/timeouts/goldens/cursores/tombstones.
+- **Rojo→verde:** `test/t006_iter4_test.dart` con 11 regresiones nuevas.
+  Estado rojo: **5 verdes / 6 rojos** (fallos de comportamiento, no compilación):
+  skew local+días/remoto−días (la adopción vieja subía la copia local), `adopt_*`
+  previo no retirado, prefetch incompleto no abortado, fecha fijada pese a fallo
+  de bytes custom, `uploaded` corrupto no contado como pendiente y race A→B.
+  Estado verde: **11/11**, salida 0.
+- **D-169 aplicado:** `lib/data/sync/sync_outbox.dart` elimina `localWinsAdoption`
+  y usa `_pendingItemsByKey` + `_retireAdoptionIntent`; `adoptPreSyncData` añade
+  guarda de prefetch completo (tabla ausente → `StateError`) y decide por
+  `remoteRows[key] != null`. `sync_engine.dart` actualiza el contrato del prefetch.
+  Expectación antigua «local más nuevo gana» sustituida en
+  `t006_iter3_test.dart` por «remoto existente prevalece aunque el local sea
+  más nuevo» (0 upsert en ambos sentidos, remoto hidratado), sin conservar la
+  comparación.
+- **D-170 aplicado:** `lib/domain/custom_exercise_image.dart` expone
+  `hasValidCustomImageSignature`; `media_service.dart` añade
+  `ImageHydrationResult` y hace explícito el fallo/cancelación de `hydrateImage`;
+  `sync_hydration.dart` añade `CustomImageHydrationException`, verifica bytes
+  reales tras el hydrator y distingue `cancelled` (B manda); `sync_state.dart`
+  cuenta custom `uploaded` con bytes inválidos como media pendiente;
+  `t006_consumers_test.dart` inyecta bytes válidos y endurece su aserción.
+- **Conservado:** reparaciones v21/v20, perfil protegido, reset A→B, `DATE`
+  civil, replace remoto, consumers fuertes, SQL única y adopción no repetida,
+  fotos en fase media, race upload/postcommit/claim/busy/paginación, harness de
+  fecha y todas las regresiones D-165…D-168. El prefetch de D-165 sigue abortando
+  antes de push/marca; D-165 queda superada SOLO en la comparación de relojes.
+- **Verificación exacta:** lote dirigido/adyacente 21 suites **240/240**, salida 0
+  (`directed2.txt`); `flutter test --exclude-tags golden --reporter json`
+  **salida 0**, `done.success=true`, **87 suites**, `testStart=testDone=1170`,
+  **137 ocultos**, **1033 pruebas reales/visibles**, 0 errores/0 fallos/0 skips
+  (`/tmp/opencode/hevywork-t006-iter4/full-test-final.json`). `flutter analyze`
+  **0 incidencias**; `dart format --output=none --set-exit-if-changed` sobre los
+  9 Dart modificados **0 cambios**; `git diff --check` limpio. Sin
+  `build_runner`: `tables/*.dart` y `database.g.dart` byte a byte idénticos al
+  baseline. `pubspec.lock` `f3f5f644…`; 34/34 PNG (los 3 artefactos
+  `test/failures/train_view_*.png` regenerados por un lote sin `--exclude-tags
+  golden` se restauraron byte a byte a HEAD/baseline); MapLibre
+  `3e86601bc5a10a496f5994aff0389add1c87089dcec758fa9390592dc1eb6ef9`; una sola
+  SQL `spec022`; HEAD `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, `staged=[]`.
+- **Límite hosted (D-144):** sin Supabase CLI, `psql` ni stack local; RLS/Storage
+  reales, sintaxis PostgreSQL ejecutada y despliegue siguen sin verificar.
+- **Estado de entrega:** **IMPLEMENTADA — ITERACIÓN CORRECTORA 4 — PENDIENTE DE
+  REVISIÓN INDEPENDIENTE**. No hay autoaprobación, no se cierra la spec, sin
+  preguntas abiertas de producto ni bloqueos. Revisor independiente obligatorio.
+
+## Bitácora — T-006 iteración final 5, D-171/D-172 (2026-12-01)
+
+- **Agente:** continuación de la misma sesión por petición del usuario, con
+  implementación Kimi NVIDIA; alcance exacto del revisor: un bloqueante y un menor.
+  Se conservan D-169, D-170 y todos los fixes previos. Sin Git de escritura,
+  dependencias, PNG/goldens, esquema, hosted ni operaciones destructivas.
+- **Rojo→verde:** `test/t006_iter5_test.dart` comenzó con **7 verdes / 8 rojos**
+  (15 pruebas). Los rojos fueron JPEG 6B SOI/EOI, PNG sin IDAT y PNG con CRC
+  inválido aceptados por `hasValidCustomImageSignature` en refresh/sink, fallo de
+  ciclo con fecha indebida y dos `refresh` concurrentes con dos notificaciones.
+  Se añadieron después dos pruebas de validación asíncrono/errores; resultado
+  final **17/17**, salida 0. Los casos son los de
+  `custom_exercise_draft_test.dart:210-257`, más bytes arbitrarios, WebP sin
+  payload y válidos reales.
+- **D-171 aplicado:** `custom_exercise_image.dart` conserva la primera etapa
+  privada dentro del validador real y elimina `hasValidCustomImageSignature`;
+  `ImageBytesValidator` se comparte desde el dominio. `DefaultHydrationSink` y
+  `SyncStatusNotifier` usan `validateCustomImageBytes` por defecto, incluido
+  `ui.instantiateImageCodec`. No se acepta ninguna imagen no decodificable como
+  completa; refresh marca pendiente y el sink lanza `CustomImageHydrationException`.
+- **D-172 aplicado:** `refresh` usa `readImageBytes` + `await imageBytesValidator`,
+  con errores/ausencia/ilegibilidad como pendiente. `_refreshInFlight` evita
+  duplicar cálculo, I/O y emisión cuando dos refrescos se solapan; se comprobó
+  también que una llamada posterior vuelve a calcular. En el único test widget con
+  custom `uploaded` se inyectan dobles de lectura/validación para fake-async; los
+  límites reales se prueban con el validador real en `test()` y en el ciclo.
+- **Verificación:** lote dirigido/adyacente de **27 suites, 351/351**; `flutter
+  test --exclude-tags golden --reporter json` **salida 0**, `done.success=true`,
+  **88 suites**, `testStart=testDone=1188`, **138 ocultos**, **1050 pruebas
+  reales/visibles**, **0 errores/0 fallos/0 skips**. `flutter analyze` **0**;
+  `dart format --output=none --set-exit-if-changed` sobre 6 Dart **0 cambios**;
+  `git diff --check` limpio. `schemaVersion=21`, tablas/`database.g.dart`
+  idénticos, **sin build_runner**, una SQL `spec022`, `pubspec.lock` `f3f5f644…`,
+  34/34 PNG y MapLibre `3e86601b…` intactos; HEAD
+  `ccdaf2637c188ed0be677136c24c8f38bebd1f76`, `staged=0`.
+- **Límite hosted (D-144):** sin Supabase CLI/`psql` ni stack local; RLS/Storage
+  reales, sintaxis PostgreSQL ejecutada y despliegue siguen sin verificar.
+- **Estado de entrega:** **IMPLEMENTADA — ITERACIÓN FINAL 5 — PENDIENTE DE
+  REVISIÓN INDEPENDIENTE**, sin autoaprobación ni cierre de spec. Revisión
+  independiente obligatoria; no hay preguntas abiertas de producto.
+
+## Revisión final T-006 y cierre de la spec 022 (2026-12-01)
+
+- **Veredicto independiente:** **APROBADO** para T-006 iter5, sin hallazgos
+  bloqueantes, mayores o menores. Confirmó el validador real T004 en
+  `DefaultHydrationSink`/`SyncStatusNotifier`, async anti-solape, D-169/D-170 y
+  **1050 pruebas reales/visibles = 1188 eventos − 138 ocultos**. T-001…T-006 quedan
+  aprobadas por sus revisiones correspondientes.
+- **Cierre exacto:** `tarea_actual: ninguna/spec022 cerrada`. La spec queda
+  **completada/cerrada funcional y técnicamente en el alcance local/seams ejecutado**,
+  por veredicto independiente y no autoaprobación. Se conservan todas las iteraciones
+  y D-140…D-172 sin añadir decisiones ni preguntas nuevas.
+- **Límites de evidencia:** tests/analyze declarados, no reejecutados por el revisor;
+  `/tmp` inaccesible. HEAD/origin `ccdaf2637c188ed0be677136c24c8f38bebd1f76` sin
+  cambios. Estos datos no se convierten en una nueva ejecución independiente.
+- **Fuera del alcance ejecutado y pendiente antes de producción:** despliegue y
+  validación hosted de SQL/RLS/Storage, sin entorno/autorización (D-144). **No se
+  afirma Supabase aplicado ni production readiness.**
+- **Diferidos/independientes:** observación chart textScaler fuera del cierre;
+  `docs/research/2026-11-28-mapas-outdoor-maplibre.md` sigue siendo investigación
+  independiente y no implementación. Ninguno reabre la spec.
+- Este registro final solo actualiza documentación; no código/tests/MapLibre/pubspec/
+  PNG, ni suite/Git/hosted.

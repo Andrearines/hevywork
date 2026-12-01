@@ -4,9 +4,13 @@ import 'package:drift/drift.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/custom_exercise.dart';
 import '../../domain/exercise_filter.dart';
 import '../../domain/search_text.dart';
 import '../local/database.dart';
+import '../sync/sync_outbox.dart';
+import '../sync/sync_records.dart';
+import 'effective_exercise.dart';
 
 /// Resultado paginado de [CatalogRepository.searchPage]: la página pedida y
 /// el total de coincidencias para el contador (RF-4 de la 003).
@@ -26,11 +30,13 @@ class CatalogRepository {
   static const String assetPath = 'assets/exercises.json';
 
   final AppDatabase _db;
+  final LocalOutbox? outbox;
+  final void Function()? onCommitted;
 
   FilterOptions? _filterOptionsCache;
   String? _filterOptionsCacheOwner;
 
-  CatalogRepository(this._db);
+  CatalogRepository(this._db, {this.outbox, this.onCommitted});
 
   /// Inicializa el catálogo local si está vacío.
   /// Lee el asset de metadatos y lo inserta en la base de datos sin red.
@@ -154,17 +160,69 @@ class CatalogRepository {
     _filterOptionsCacheOwner = null;
   }
 
+  Stream<Exercise?> watchExerciseById(String id) async* {
+    final localUserId = await _localUserId();
+    final query = _db.select(_db.exercises).join([
+      leftOuterJoin(
+        _db.exercisePreferences,
+        _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+            _db.exercisePreferences.localUserId.equals(localUserId) &
+            _db.exercises.origin.equals('catalog'),
+      ),
+    ])..where(_db.exercises.id.equals(id) & _visible(localUserId));
+    yield* query.watchSingleOrNull().map((row) {
+      if (row == null) return null;
+      return projectEffectiveExercise(
+        row.readTable(_db.exercises),
+        row.readTableOrNull(_db.exercisePreferences),
+      );
+    });
+  }
+
+  Stream<bool> watchHasMuscleOverride(String exerciseId) async* {
+    final localUserId = await _localUserId();
+    final exercise =
+        await (_db.select(_db.exercises)
+              ..where((t) => t.id.equals(exerciseId) & _visible(localUserId)))
+            .getSingleOrNull();
+    if (exercise == null || exercise.origin == 'custom') {
+      yield false;
+      return;
+    }
+    yield* (_db.select(_db.exercisePreferences)..where(
+          (t) =>
+              t.localUserId.equals(localUserId) &
+              t.exerciseId.equals(exerciseId),
+        ))
+        .watchSingleOrNull()
+        .map(hasEffectiveMuscleOverride);
+  }
+
   Stream<List<Exercise>> watchVisibleExercises() async* {
     final localUserId = await _localUserId();
-    final query = _db.select(_db.exercises)
-      ..where((t) => _visible(localUserId))
-      ..orderBy([
-        (t) => OrderingTerm.asc(t.name),
-        (t) => OrderingTerm.asc(t.id),
-      ]);
+    final query =
+        _db.select(_db.exercises).join([
+            leftOuterJoin(
+              _db.exercisePreferences,
+              _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
+                  _db.exercisePreferences.localUserId.equals(localUserId) &
+                  _db.exercises.origin.equals('catalog'),
+            ),
+          ])
+          ..where(_visible(localUserId))
+          ..orderBy([
+            OrderingTerm.asc(_db.exercises.name),
+            OrderingTerm.asc(_db.exercises.id),
+          ]);
     yield* query.watch().map((rows) {
-      _filterOptionsCache = null;
-      return rows;
+      invalidateFilterOptions();
+      return [
+        for (final row in rows)
+          projectEffectiveExercise(
+            row.readTable(_db.exercises),
+            row.readTableOrNull(_db.exercisePreferences),
+          ),
+      ];
     });
   }
 
@@ -178,35 +236,60 @@ class CatalogRepository {
     int offset = 0,
     int pageSize = 50,
   }) async {
-    final localUserId = await _localUserId();
-    final predicate = _searchPredicate(query, filter, localUserId);
-    final count = _db.exercises.id.count();
-    final total =
-        await (_db.selectOnly(_db.exercises)
-              ..addColumns([count])
-              ..where(predicate))
-            .getSingle()
-            .then((row) => row.read(count) ?? 0);
-    final exercises =
-        await (_db.select(_db.exercises)
-              ..where((t) => predicate)
-              ..orderBy([
-                (t) => OrderingTerm.asc(t.name),
-                (t) => OrderingTerm.asc(t.id),
-              ])
-              ..limit(pageSize, offset: offset))
-            .get();
-    final preferences = await _preferencesFor(
-      exercises.map((exercise) => exercise.id).toList(),
-      localUserId,
-    );
+    final normalizedQuery = normalizeSearchText(query);
+    final all = await _effectiveExercises();
+    bool matches(String value, Set<String> selected) =>
+        selected.isEmpty || selected.contains(value);
+    final matching = all.where((exercise) {
+      if (normalizedQuery.isNotEmpty &&
+          !normalizeSearchText(exercise.name).contains(normalizedQuery)) {
+        return false;
+      }
+      if (!matches(exercise.bodyPart, filter.bodyParts) ||
+          !matches(exercise.equipment, filter.equipment) ||
+          !matches(exercise.target, filter.targets) ||
+          !matches(exercise.muscleGroup, filter.muscleGroups)) {
+        return false;
+      }
+      if (filter.secondaryMuscles.isNotEmpty) {
+        final secondary = decodeSecondaryMuscles(exercise.secondaryMuscles)
+            .toSet();
+        if (!filter.secondaryMuscles.any(secondary.contains)) return false;
+      }
+      return true;
+    }).toList();
     return (
-      exercises: [
-        for (final exercise in exercises)
-          _projectExercise(exercise, preferences[exercise.id]),
-      ],
-      total: total,
+      exercises: matching.skip(offset).take(pageSize).toList(),
+      total: matching.length,
     );
+  }
+
+  Future<List<Exercise>> _effectiveExercises() async {
+    final localUserId = await _localUserId();
+    final rows =
+        await (_db.select(_db.exercises).join([
+                leftOuterJoin(
+                  _db.exercisePreferences,
+                  _db.exercisePreferences.exerciseId.equalsExp(
+                        _db.exercises.id,
+                      ) &
+                      _db.exercisePreferences.localUserId.equals(localUserId) &
+                      _db.exercises.origin.equals('catalog'),
+                ),
+              ])
+              ..where(_visible(localUserId))
+              ..orderBy([
+                OrderingTerm.asc(_db.exercises.name),
+                OrderingTerm.asc(_db.exercises.id),
+              ]))
+            .get();
+    return [
+      for (final row in rows)
+        projectEffectiveExercise(
+          row.readTable(_db.exercises),
+          row.readTableOrNull(_db.exercisePreferences),
+        ),
+    ];
   }
 
   /// Valores disponibles por dimensión (RF-3 de la 003), leídos de la base
@@ -218,39 +301,19 @@ class CatalogRepository {
     if (cached != null && _filterOptionsCacheOwner == localUserId) {
       return cached;
     }
-
-    Future<List<String>> distinct(GeneratedColumn<String> column) async {
-      final rows =
-          await (_db.selectOnly(_db.exercises, distinct: true)
-                ..addColumns([column])
-                ..where(_visible(localUserId))
-                ..orderBy([OrderingTerm.asc(column)]))
-              .get();
-      return [for (final row in rows) row.read(column)!];
-    }
-
+    final exercises = await _effectiveExercises();
     final secondary = <String>{};
-    final column = _db.exercises.secondaryMuscles;
-    final rows =
-        await (_db.selectOnly(_db.exercises)
-              ..addColumns([column])
-              ..where(_visible(localUserId)))
-            .get();
-    // En `selectOnly` las columnas viajan con su alias calificado
-    // (`tabla.columna`), igual que los construye drift internamente.
-    final key = '${column.tableName}.${column.name}';
-    for (final row in rows) {
-      final raw = row.rawData.readNullable<String>(key);
-      if (raw == null) continue;
-      secondary.addAll((jsonDecode(raw) as List<dynamic>).cast<String>());
+    for (final exercise in exercises) {
+      secondary.addAll(decodeSecondaryMuscles(exercise.secondaryMuscles));
     }
-
+    List<String> sorted(Iterable<String> values) =>
+        values.toSet().toList()..sort();
     final options = (
-      bodyParts: await distinct(_db.exercises.bodyPart),
-      equipments: await distinct(_db.exercises.equipment),
-      targets: await distinct(_db.exercises.target),
-      muscleGroups: await distinct(_db.exercises.muscleGroup),
-      secondaryMuscles: secondary.toList()..sort(),
+      bodyParts: sorted(exercises.map((exercise) => exercise.bodyPart)),
+      equipments: sorted(exercises.map((exercise) => exercise.equipment)),
+      targets: sorted(exercises.map((exercise) => exercise.target)),
+      muscleGroups: sorted(exercises.map((exercise) => exercise.muscleGroup)),
+      secondaryMuscles: sorted(secondary),
     );
     _filterOptionsCache = options;
     _filterOptionsCacheOwner = localUserId;
@@ -260,66 +323,14 @@ class CatalogRepository {
   /// Grupos musculares disponibles, para las metas de volumen por músculo
   /// (spec 005, RF-1).
   Future<List<String>> muscleGroups() async {
-    final localUserId = await _localUserId();
-    return await (_db.selectOnly(_db.exercises, distinct: true)
-          ..addColumns([_db.exercises.muscleGroup])
-          ..where(_visible(localUserId))
-          ..orderBy([OrderingTerm.asc(_db.exercises.muscleGroup)]))
-        .map((row) => row.read(_db.exercises.muscleGroup)!)
-        .get();
+    final exercises = await _effectiveExercises();
+    return exercises.map((exercise) => exercise.muscleGroup).toSet().toList()
+      ..sort();
   }
 
   Expression<bool> _visible(String localUserId) {
     return _db.exercises.origin.equals('catalog') |
         _db.exercises.localUserId.equals(localUserId);
-  }
-
-  /// Predicado común para el contador (RF-4) y la página de resultados.
-  Expression<bool> _searchPredicate(
-    String query,
-    ExerciseFilter filter,
-    String localUserId,
-  ) {
-    final conditions = <Expression<bool>>[_visible(localUserId)];
-
-    final normalized = normalizeSearchText(query);
-    if (normalized.isNotEmpty) {
-      conditions.add(
-        _db.exercises.name.like(
-          '%${escapeLike(normalized)}%',
-          escapeChar: r'\',
-        ),
-      );
-    }
-
-    void addDimension(Column<String> column, Set<String> values) {
-      if (values.isEmpty) return;
-      conditions.add(
-        values.length == 1 ? column.equals(values.first) : column.isIn(values),
-      );
-    }
-
-    addDimension(_db.exercises.bodyPart, filter.bodyParts);
-    addDimension(_db.exercises.equipment, filter.equipment);
-    addDimension(_db.exercises.target, filter.targets);
-    addDimension(_db.exercises.muscleGroup, filter.muscleGroups);
-
-    if (filter.secondaryMuscles.isNotEmpty) {
-      final secondary = FunctionCallExpression<String>('COALESCE', [
-        _db.exercises.secondaryMuscles,
-        const Constant<String>(''),
-      ]);
-      conditions.add(
-        filter.secondaryMuscles
-            .map(
-              (name) =>
-                  secondary.like('%${escapeLike(name)}%', escapeChar: r'\'),
-            )
-            .reduce((a, b) => a | b),
-      );
-    }
-
-    return conditions.reduce((a, b) => a & b);
   }
 
   /// Escapa los comodines de `LIKE` (la barra, `%` y `_`) para que la
@@ -350,8 +361,189 @@ class CatalogRepository {
   }
 
   Exercise _projectExercise(Exercise exercise, ExercisePreference? preference) {
-    if (exercise.origin == 'custom') return exercise;
-    return exercise.copyWith(restSeconds: preference?.restSeconds ?? 90);
+    return projectEffectiveExercise(exercise, preference);
+  }
+
+  Future<void> _outboxPreference(
+    String exerciseId, {
+    bool delete = false,
+  }) async {
+    final sink = outbox;
+    if (sink == null) return;
+    if (delete) {
+      await sink(
+        'delete',
+        'exercise_preferences',
+        deletedPreferencePayload(exerciseId),
+      );
+      return;
+    }
+    final localUserId = await _localUserId();
+    final preference =
+        await (_db.select(_db.exercisePreferences)..where(
+              (t) =>
+                  t.localUserId.equals(localUserId) &
+                  t.exerciseId.equals(exerciseId),
+            ))
+            .getSingleOrNull();
+    if (preference != null) {
+      await sink(
+        'upsert',
+        'exercise_preferences',
+        exercisePreferencePayload(preference),
+      );
+    }
+  }
+
+  Future<void> _outboxCustom(String exerciseId) async {
+    final sink = outbox;
+    if (sink == null) return;
+    final exercise = await (_db.select(
+      _db.exercises,
+    )..where((t) => t.id.equals(exerciseId))).getSingleOrNull();
+    if (exercise != null) {
+      await sink('upsert', 'custom_exercises', customExercisePayload(exercise));
+    }
+  }
+
+  Future<Exercise> updateMuscles(
+    String exerciseId, {
+    required String target,
+    List<String> secondaryMuscles = const [],
+  }) async {
+    final valid = MuscleSelection(
+      target: target,
+      secondaryMuscles: secondaryMuscles,
+    ).validate();
+    await _db.transaction(() async {
+      final localUserId = await _localUserId();
+      final exercise =
+          await (_db.select(_db.exercises)
+                ..where((t) => t.id.equals(exerciseId) & _visible(localUserId)))
+              .getSingle();
+      final now = DateTime.now();
+      if (exercise.origin == 'custom') {
+        final updated =
+            await (_db.update(_db.exercises)..where(
+                  (t) =>
+                      t.id.equals(exerciseId) &
+                      t.origin.equals('custom') &
+                      t.localUserId.equals(localUserId),
+                ))
+                .write(
+                  ExercisesCompanion(
+                    target: Value(valid.target),
+                    muscleGroup: Value(valid.muscleGroup),
+                    secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
+                    updatedAt: Value(now),
+                  ),
+                );
+        if (updated == 0) {
+          throw StateError('El ejercicio personalizado ya no existe');
+        }
+        await _outboxCustom(exerciseId);
+        return;
+      }
+      final existing =
+          await (_db.select(_db.exercisePreferences)..where(
+                (t) =>
+                    t.localUserId.equals(localUserId) &
+                    t.exerciseId.equals(exerciseId),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        await _db
+            .into(_db.exercisePreferences)
+            .insert(
+              ExercisePreferencesCompanion.insert(
+                id: const Uuid().v4(),
+                localUserId: localUserId,
+                exerciseId: exerciseId,
+                target: Value(valid.target),
+                muscleGroup: Value(valid.muscleGroup),
+                secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      } else {
+        await (_db.update(
+          _db.exercisePreferences,
+        )..where((t) => t.id.equals(existing.id))).write(
+          ExercisePreferencesCompanion(
+            target: Value(valid.target),
+            muscleGroup: Value(valid.muscleGroup),
+            secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+      await _outboxPreference(exerciseId);
+    });
+    invalidateFilterOptions();
+    onCommitted?.call();
+    return (await exerciseById(exerciseId))!;
+  }
+
+  Future<Exercise> restoreMuscles(String exerciseId) async {
+    await _db.transaction(() async {
+      final localUserId = await _localUserId();
+      final exercise =
+          await (_db.select(_db.exercises)
+                ..where((t) => t.id.equals(exerciseId) & _visible(localUserId)))
+              .getSingle();
+      if (exercise.origin != 'catalog') {
+        throw StateError('Solo el catálogo tiene músculos originales');
+      }
+      final existing =
+          await (_db.select(_db.exercisePreferences)..where(
+                (t) =>
+                    t.localUserId.equals(localUserId) &
+                    t.exerciseId.equals(exerciseId),
+              ))
+              .getSingleOrNull();
+      if (!hasEffectiveMuscleOverride(existing)) {
+        throw StateError('El ejercicio no tiene un override muscular');
+      }
+      if (existing!.restSeconds == null) {
+        await (_db.delete(
+          _db.exercisePreferences,
+        )..where((t) => t.id.equals(existing.id))).go();
+        await _outboxPreference(exerciseId, delete: true);
+      } else {
+        await (_db.update(
+          _db.exercisePreferences,
+        )..where((t) => t.id.equals(existing.id))).write(
+          ExercisePreferencesCompanion(
+            target: const Value(null),
+            muscleGroup: const Value(null),
+            secondaryMuscles: const Value(null),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+        await _outboxPreference(exerciseId);
+      }
+    });
+    invalidateFilterOptions();
+    onCommitted?.call();
+    return (await exerciseById(exerciseId))!;
+  }
+
+  Future<bool> hasMuscleOverride(String exerciseId) async {
+    final localUserId = await _localUserId();
+    final exercise =
+        await (_db.select(_db.exercises)
+              ..where((t) => t.id.equals(exerciseId) & _visible(localUserId)))
+            .getSingleOrNull();
+    if (exercise == null || exercise.origin == 'custom') return false;
+    final preference =
+        await (_db.select(_db.exercisePreferences)..where(
+              (t) =>
+                  t.localUserId.equals(localUserId) &
+                  t.exerciseId.equals(exerciseId),
+            ))
+            .getSingleOrNull();
+    return hasEffectiveMuscleOverride(preference);
   }
 
   Future<int> effectiveRestSeconds(String exerciseId) async {
@@ -416,6 +608,7 @@ class CatalogRepository {
                 updatedAt: Value(DateTime.now()),
               ),
             );
+        await _outboxCustom(exerciseId);
         return;
       }
       final existing =
@@ -449,6 +642,8 @@ class CatalogRepository {
           ),
         );
       }
+      await _outboxPreference(exerciseId);
     });
+    onCommitted?.call();
   }
 }

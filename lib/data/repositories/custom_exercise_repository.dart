@@ -8,16 +8,22 @@ import 'package:uuid/uuid.dart';
 import '../../domain/custom_exercise.dart';
 import '../../domain/custom_exercise_image.dart';
 import '../local/database.dart';
+import '../sync/sync_outbox.dart';
+import '../sync/sync_records.dart';
 
 class CustomExerciseRepository {
   final AppDatabase _db;
   final Future<Directory> Function() documentsDir;
   final void Function()? onChanged;
+  final LocalOutbox? outbox;
+  final void Function()? onCommitted;
 
   CustomExerciseRepository(
     this._db, {
     this.documentsDir = getApplicationDocumentsDirectory,
     this.onChanged,
+    this.outbox,
+    this.onCommitted,
   });
 
   Future<Exercise> createCustomExercise({
@@ -35,40 +41,46 @@ class CustomExerciseRepository {
     if (image != null) {
       imagePath = await _writeImage(profile.localUserId, id, image);
     }
+    final companion = ExercisesCompanion.insert(
+      id: id,
+      name: valid.name,
+      bodyPart: valid.bodyPart,
+      equipment: valid.equipment,
+      target: valid.target,
+      muscleGroup: valid.muscleGroup,
+      secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
+      imagePath: Value(imagePath),
+      createdAt: Value(now),
+      origin: const Value('custom'),
+      localUserId: Value(profile.localUserId),
+      imageStoragePath: Value(
+        image == null ? null : '${profile.localUserId}/$id',
+      ),
+      imageMimeType: Value(image?.mimeType),
+      imageUploadStatus: Value(image == null ? 'none' : 'pending_upload'),
+      imageHasRemote: const Value(false),
+      updatedAt: Value(now),
+      restSeconds: Value(valid.restSeconds),
+    );
     late final Exercise created;
     try {
-      created = await _db
-          .into(_db.exercises)
-          .insertReturning(
-            ExercisesCompanion.insert(
-              id: id,
-              name: valid.name,
-              bodyPart: valid.bodyPart,
-              equipment: valid.equipment,
-              target: valid.target,
-              muscleGroup: valid.muscleGroup,
-              secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
-              imagePath: Value(imagePath),
-              createdAt: Value(now),
-              origin: const Value('custom'),
-              localUserId: Value(profile.localUserId),
-              imageStoragePath: Value(
-                image == null ? null : '${profile.localUserId}/$id',
-              ),
-              imageMimeType: Value(image?.mimeType),
-              imageUploadStatus: Value(
-                image == null ? 'none' : 'pending_upload',
-              ),
-              imageHasRemote: const Value(false),
-              updatedAt: Value(now),
-              restSeconds: Value(valid.restSeconds),
-            ),
-          );
+      created = await _db.transaction(() async {
+        final inserted = await _db
+            .into(_db.exercises)
+            .insertReturning(companion);
+        await outbox?.call(
+          'upsert',
+          'custom_exercises',
+          customExercisePayload(inserted),
+        );
+        return inserted;
+      });
     } catch (_) {
       await _deleteImage(imagePath);
       rethrow;
     }
     onChanged?.call();
+    onCommitted?.call();
     return created;
   }
 
@@ -106,54 +118,58 @@ class CustomExerciseRepository {
         (current.imageHasRemote == true ||
             current.imageUploadStatus == 'uploaded' ||
             current.imageUploadStatus == 'pending_delete');
+    final companion = ExercisesCompanion(
+      name: Value(valid.name),
+      bodyPart: Value(valid.bodyPart),
+      equipment: Value(valid.equipment),
+      target: Value(valid.target),
+      muscleGroup: Value(valid.muscleGroup),
+      secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
+      imagePath: image != null || removeImage
+          ? Value(nextImagePath)
+          : const Value.absent(),
+      imageStoragePath: image != null
+          ? Value(current.imageStoragePath ?? '${profile.localUserId}/$id')
+          : removeImage
+          ? Value(hasRemoteImage ? current.imageStoragePath : null)
+          : const Value.absent(),
+      imageMimeType: image != null
+          ? Value(image.mimeType)
+          : removeImage
+          ? const Value(null)
+          : const Value.absent(),
+      imageUploadStatus: image != null
+          ? const Value('pending_upload')
+          : removeImage
+          ? Value(hasRemoteImage ? 'pending_delete' : 'none')
+          : const Value.absent(),
+      imageHasRemote: image != null || removeImage
+          ? Value(hasRemoteImage)
+          : const Value.absent(),
+      restSeconds: Value(valid.restSeconds),
+      updatedAt: Value(DateTime.now()),
+    );
     late final List<Exercise> updated;
     try {
-      updated =
-          await (_db.update(_db.exercises)..where(
-                (t) =>
-                    t.id.equals(id) &
-                    t.origin.equals('custom') &
-                    t.localUserId.equals(profile.localUserId),
-              ))
-              .writeReturning(
-                ExercisesCompanion(
-                  name: Value(valid.name),
-                  bodyPart: Value(valid.bodyPart),
-                  equipment: Value(valid.equipment),
-                  target: Value(valid.target),
-                  muscleGroup: Value(valid.muscleGroup),
-                  secondaryMuscles: Value(jsonEncode(valid.secondaryMuscles)),
-                  imagePath: image != null || removeImage
-                      ? Value(nextImagePath)
-                      : const Value.absent(),
-                  imageStoragePath: image != null
-                      ? Value(
-                          current.imageStoragePath ??
-                              '${profile.localUserId}/$id',
-                        )
-                      : removeImage
-                      ? Value(hasRemoteImage ? current.imageStoragePath : null)
-                      : const Value.absent(),
-                  imageMimeType: image != null
-                      ? Value(image.mimeType)
-                      : removeImage
-                      ? const Value(null)
-                      : const Value.absent(),
-                  imageUploadStatus: image != null
-                      ? const Value('pending_upload')
-                      : removeImage
-                      ? Value(hasRemoteImage ? 'pending_delete' : 'none')
-                      : const Value.absent(),
-                  imageHasRemote: image != null || removeImage
-                      ? Value(hasRemoteImage)
-                      : const Value.absent(),
-                  restSeconds: Value(valid.restSeconds),
-                  updatedAt: Value(DateTime.now()),
-                ),
-              );
-      if (updated.isEmpty) {
-        throw StateError('El ejercicio personalizado ya no existe');
-      }
+      updated = await _db.transaction(() async {
+        final rows =
+            await (_db.update(_db.exercises)..where(
+                  (t) =>
+                      t.id.equals(id) &
+                      t.origin.equals('custom') &
+                      t.localUserId.equals(profile.localUserId),
+                ))
+                .writeReturning(companion);
+        if (rows.isEmpty) {
+          throw StateError('El ejercicio personalizado ya no existe');
+        }
+        await outbox?.call(
+          'upsert',
+          'custom_exercises',
+          customExercisePayload(rows.single),
+        );
+        return rows;
+      });
     } catch (_) {
       await _deleteImage(newImagePath);
       rethrow;
@@ -164,6 +180,7 @@ class CustomExerciseRepository {
       } catch (_) {}
     }
     onChanged?.call();
+    onCommitted?.call();
     return updated.single;
   }
 

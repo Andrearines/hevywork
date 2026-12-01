@@ -93,10 +93,7 @@ void main() {
 
     test('hoy no decae; el futuro tampoco', () {
       expect(fatigueDecayFactor(now, now), 1.0);
-      expect(
-        fatigueDecayFactor(now, now.add(const Duration(days: 2))),
-        1.0,
-      );
+      expect(fatigueDecayFactor(now, now.add(const Duration(days: 2))), 1.0);
     });
 
     test('dentro de la ventana decae en exponencial e^(-días/7)', () {
@@ -126,12 +123,27 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now, volume: 500, setType: 'drop', target: 'lats',
-              secondaryMuscles: const []),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 500,
+            setType: 'drop',
+            target: 'lats',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(raw['pectoralis_major'], 2000);
@@ -143,12 +155,27 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'warmup', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now, volume: 1000, setType: 'normal',
-              target: 'cardiovascular system', secondaryMuscles: const []),
-          (endedAt: now, volume: 0, setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'warmup',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'cardiovascular system',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 0,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(raw, isEmpty);
@@ -158,11 +185,20 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 2)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now.subtract(const Duration(days: 7)), volume: 1000,
-              setType: 'normal', target: 'lats', secondaryMuscles: const []),
+          (
+            endedAt: now.subtract(const Duration(days: 2)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 7)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'lats',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(raw['pectoralis_major'], closeTo(751.5, 0.5));
@@ -177,8 +213,13 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'quads',
-              secondaryMuscles: ['hamstrings', 'glutes']),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: ['hamstrings', 'glutes'],
+          ),
         ],
       );
       expect(raw['quadriceps'], 1000);
@@ -190,9 +231,13 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 2)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: ['biceps']),
+          (
+            endedAt: now.subtract(const Duration(days: 2)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: ['biceps'],
+          ),
         ],
       );
       expect(raw['biceps'], closeTo(375.8, 0.5));
@@ -202,12 +247,36 @@ void main() {
       final raw = rawMuscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'quads',
-              secondaryMuscles: ['quadriceps']),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: ['quadriceps'],
+          ),
         ],
       );
       expect(raw['quadriceps'], 1000);
     });
+  });
+
+  test('aliases repetidos no inflan el raw del caché', () {
+    final raw = rawMuscleFatigue(
+      now: DateTime(2026, 10, 9, 12),
+      sets: [
+        (
+          endedAt: DateTime(2026, 10, 9, 12),
+          volume: 1000,
+          setType: 'normal',
+          target: 'pectorals',
+          secondaryMuscles: ['chest', 'upper chest', 'biceps', 'biceps'],
+        ),
+      ],
+    );
+
+    expect(raw['pectoralis_major'], 1000);
+    expect(raw['biceps'], 500);
+    expect(raw, hasLength(2));
   });
 
   group('muscleRoles (amenda 2026-10-22)', () {
@@ -217,12 +286,20 @@ void main() {
       final roles = muscleRoles(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 1)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: ['biceps']),
-          (endedAt: now.subtract(const Duration(days: 4)), volume: 1000,
-              setType: 'normal', target: 'quads',
-              secondaryMuscles: ['glutes']),
+          (
+            endedAt: now.subtract(const Duration(days: 1)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: ['biceps'],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 4)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: ['glutes'],
+          ),
         ],
       );
       expect(roles.primary['pectoralis_major'], closeTo(1.0, 0.001));
@@ -235,11 +312,20 @@ void main() {
       final roles = muscleRoles(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 1)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now, volume: 1000, setType: 'warmup', target: 'pectorals',
-              secondaryMuscles: const []),
+          (
+            endedAt: now.subtract(const Duration(days: 1)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'warmup',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(roles.primary['pectoralis_major'], closeTo(1.0, 0.001));
@@ -249,12 +335,20 @@ void main() {
       final roles = muscleRoles(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 5)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
-          (endedAt: now.subtract(const Duration(days: 1)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
+          (
+            endedAt: now.subtract(const Duration(days: 5)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 1)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(roles.primary['pectoralis_major'], closeTo(1.0, 0.001));
@@ -264,9 +358,13 @@ void main() {
       final roles = muscleRoles(
         now: now,
         sets: [
-          (endedAt: now.add(const Duration(days: 2)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
+          (
+            endedAt: now.add(const Duration(days: 2)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(roles.primary['pectoralis_major'], 0);
@@ -314,11 +412,20 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'quads',
-              secondaryMuscles: const []),
-          (endedAt: now.subtract(const Duration(days: 2)), volume: 200,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: const []),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 2)),
+            volume: 200,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(fatigue['quadriceps'], kHighValue);
@@ -329,8 +436,13 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 0, setType: 'normal', target: 'glutes',
-              secondaryMuscles: const []),
+          (
+            endedAt: now,
+            volume: 0,
+            setType: 'normal',
+            target: 'glutes',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(fatigue['glutes'], kHighValue);
@@ -340,9 +452,13 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now.subtract(const Duration(days: 10)), volume: 1000,
-              setType: 'normal', target: 'glutes',
-              secondaryMuscles: const []),
+          (
+            endedAt: now.subtract(const Duration(days: 10)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'glutes',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(fatigue['glutes'], kRecoveredValue);
@@ -352,11 +468,20 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'quads',
-              secondaryMuscles: ['glutes']),
-          (endedAt: now.subtract(const Duration(days: 4)), volume: 1000,
-              setType: 'normal', target: 'pectorals',
-              secondaryMuscles: ['glutes']),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: ['glutes'],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 4)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: ['glutes'],
+          ),
         ],
       );
       // Glúteos: secundario hoy (Óptimo) y secundario hace 4 días
@@ -368,8 +493,13 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 5000, setType: 'normal', target: 'pectorals',
-              secondaryMuscles: ['biceps']),
+          (
+            endedAt: now,
+            volume: 5000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: ['biceps'],
+          ),
         ],
       );
       expect(fatigue['biceps'], kOptimalValue);
@@ -379,10 +509,20 @@ void main() {
       final fatigue = muscleFatigue(
         now: now,
         sets: [
-          (endedAt: now, volume: 0, setType: 'normal', target: 'glutes',
-              secondaryMuscles: const []),
-          (endedAt: now, volume: 1000, setType: 'normal', target: 'quads',
-              secondaryMuscles: const []),
+          (
+            endedAt: now,
+            volume: 0,
+            setType: 'normal',
+            target: 'glutes',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: const [],
+          ),
         ],
       );
       expect(fatigue['glutes'], kHighValue);
@@ -403,6 +543,86 @@ void main() {
       expect(zoneStatusOf(0.75001), MuscleZoneStatus.high);
       expect(zoneStatusOf(0.25), MuscleZoneStatus.recovering);
       expect(zoneStatusOf(0.25001), MuscleZoneStatus.optimal);
+    });
+  });
+
+  group('muscleZoneStats con secundarios efectivos', () {
+    final now = DateTime(2026, 11, 28, 12);
+
+    test('agrega objetivo completo y cada secundario al 50 %', () {
+      final stats = muscleZoneStats(
+        now: now,
+        normalizedFatigue: const {
+          'quadriceps': kHighValue,
+          'hamstrings': kOptimalValue,
+          'glutes': kOptimalValue,
+        },
+        sets: [
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: ['hamstrings', 'glutes'],
+          ),
+        ],
+      );
+
+      expect(stats, hasLength(3));
+      final byMuscle = {for (final zone in stats) zone.muscle: zone};
+      expect(byMuscle['quadriceps']!.weeklyVolume, 1000);
+      expect(byMuscle['quadriceps']!.sets, 1);
+      expect(byMuscle['hamstrings']!.weeklyVolume, 500);
+      expect(byMuscle['hamstrings']!.sets, 1);
+      expect(byMuscle['glutes']!.weeklyVolume, 500);
+      expect(byMuscle['glutes']!.sets, 1);
+      expect(byMuscle['hamstrings']!.fatigue, kOptimalValue);
+    });
+
+    test('cardio no crea zona propia pero conserva sus secundarios', () {
+      final stats = muscleZoneStats(
+        now: now,
+        normalizedFatigue: const {'biceps': kOptimalValue},
+        sets: [
+          (
+            endedAt: now,
+            volume: 500,
+            setType: 'normal',
+            target: 'cardiovascular system',
+            secondaryMuscles: ['biceps'],
+          ),
+        ],
+      );
+
+      expect(stats, hasLength(1));
+      expect(stats.single.muscle, 'biceps');
+      expect(stats.single.weeklyVolume, 250);
+      expect(stats.single.sets, 1);
+      expect(stats.single.fatigue, kOptimalValue);
+    });
+
+    test('aliases repetidos y equivalencia con el objetivo no duplican', () {
+      final stats = muscleZoneStats(
+        now: now,
+        normalizedFatigue: const {},
+        sets: [
+          (
+            endedAt: now,
+            volume: 1000,
+            setType: 'normal',
+            target: 'pectorals',
+            secondaryMuscles: ['chest', 'upper chest', 'biceps', 'biceps'],
+          ),
+        ],
+      );
+
+      final byMuscle = {for (final zone in stats) zone.muscle: zone};
+      expect(byMuscle.keys, containsAll(['pectoralis_major', 'biceps']));
+      expect(byMuscle, hasLength(2));
+      expect(byMuscle['pectoralis_major']!.weeklyVolume, 1000);
+      expect(byMuscle['pectoralis_major']!.sets, 1);
+      expect(byMuscle['biceps']!.weeklyVolume, 500);
+      expect(byMuscle['biceps']!.sets, 1);
     });
   });
 }

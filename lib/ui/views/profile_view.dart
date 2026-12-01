@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/local/database.dart';
+import '../../data/sync/sync_state.dart';
 import '../../domain/body_composition.dart';
 import '../../domain/goals.dart';
 import '../../domain/profile_stats.dart';
@@ -43,6 +44,12 @@ class _ProfileViewState extends State<ProfileView> {
   late final Stream<LocalProfile> _profile = profileRepository.watchProfile();
   late final Stream<ProfileStats> _stats = profileRepository.watchStats();
   late final Stream<List<Goal>> _goals = goalRepository.watchGoals();
+
+  @override
+  void initState() {
+    super.initState();
+    syncEngine.status.refresh(localDb);
+  }
 
   Future<void> _editName(String? current) async {
     final controller = TextEditingController(text: current ?? '');
@@ -89,9 +96,9 @@ class _ProfileViewState extends State<ProfileView> {
       );
       if (!mounted) return;
       if (result.status == ShareResultStatus.dismissed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Exportación cancelada')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Exportación cancelada')));
       } else if (result.status == ShareResultStatus.unavailable) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -118,9 +125,7 @@ class _ProfileViewState extends State<ProfileView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Elige cómo registrar el esfuerzo en cada serie.',
-              ),
+              const Text('Elige cómo registrar el esfuerzo en cada serie.'),
               const SizedBox(height: 16),
               RadioGroup<bool>(
                 groupValue: value,
@@ -185,6 +190,8 @@ class _ProfileViewState extends State<ProfileView> {
     );
     if (confirmed == true) {
       await service.signOut();
+      syncEngine.status.hasSession = false;
+      await syncEngine.status.refresh(localDb);
       if (mounted) setState(() {});
     }
   }
@@ -216,6 +223,9 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       );
     }
+    if (result == 'signedIn' || result == 'created') {
+      await syncEngine.runCycle();
+    }
   }
 
   Future<void> _pickUnits() async {
@@ -231,14 +241,11 @@ class _ProfileViewState extends State<ProfileView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Elige las unidades para peso, medidas y volúmenes.',
-              ),
+              const Text('Elige las unidades para peso, medidas y volúmenes.'),
               const SizedBox(height: 16),
               RadioGroup<String>(
                 groupValue: value,
-                onChanged: (v) =>
-                    setState(() => value = v ?? value),
+                onChanged: (v) => setState(() => value = v ?? value),
                 child: const Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -375,9 +382,8 @@ class _ProfileViewState extends State<ProfileView> {
     final parsed = double.tryParse(text);
     if (parsed == null || parsed <= 0) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pon una altura válida')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Pon una altura válida')));
       return;
     }
     await profileRepository.setHeightCm(toCm(parsed, units));
@@ -431,11 +437,16 @@ class _ProfileViewState extends State<ProfileView> {
       final bytes = await File(file.path).readAsBytes();
       final userId = Supabase.instance.client.auth.currentUser!.id;
       final path = 'avatars/$userId.jpg';
-      await Supabase.instance.client.storage.from(_avatarBucket).uploadBinary(
-        path,
-        bytes,
-        fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
-      );
+      await Supabase.instance.client.storage
+          .from(_avatarBucket)
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
       final url = Supabase.instance.client.storage
           .from(_avatarBucket)
           .getPublicUrl(path);
@@ -446,9 +457,9 @@ class _ProfileViewState extends State<ProfileView> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo subir la foto')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('No se pudo subir la foto')));
     }
   }
 
@@ -507,8 +518,9 @@ class _Header extends StatelessWidget {
         return StreamBuilder<ProfileStats>(
           stream: stats,
           builder: (context, statsSnapshot) {
-            final level =
-                athleteLevel(statsSnapshot.data?.finishedSessions ?? 0);
+            final level = athleteLevel(
+              statsSnapshot.data?.finishedSessions ?? 0,
+            );
             return Row(
               children: [
                 Semantics(
@@ -529,8 +541,8 @@ class _Header extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 loadingBuilder: (context, child, progress) =>
                                     progress == null
-                                        ? child
-                                        : const Icon(Icons.person, size: 32),
+                                    ? child
+                                    : const Icon(Icons.person, size: 32),
                                 errorBuilder: (context, error, stack) =>
                                     const Icon(Icons.person, size: 32),
                               ),
@@ -591,33 +603,31 @@ class _AthleteBadge extends StatelessWidget {
       children: [
         Flexible(
           child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 4,
-          ),
-          decoration: BoxDecoration(
-            color: kSurfaceContainerHigh,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.local_fire_department,
-                size: 12,
-                color: kTertiaryContainer,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  'Nivel $level',
-                  style: textTheme.labelSmall
-                      ?.copyWith(color: kTertiaryContainer),
-                  overflow: TextOverflow.ellipsis,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: kSurfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.local_fire_department,
+                  size: 12,
+                  color: kTertiaryContainer,
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Nivel $level',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: kTertiaryContainer,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(width: 6),
@@ -642,10 +652,7 @@ class _MetricsHeader extends StatelessWidget {
   final Stream<LocalProfile> profile;
   final Stream<ProfileStats> stats;
 
-  const _MetricsHeader({
-    required this.profile,
-    required this.stats,
-  });
+  const _MetricsHeader({required this.profile, required this.stats});
 
   @override
   Widget build(BuildContext context) {
@@ -715,10 +722,7 @@ class _MetricColumn extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          value,
-          style: textTheme.headlineSmall,
-        ),
+        Text(value, style: textTheme.headlineSmall),
         const SizedBox(height: 4),
         Row(
           children: [
@@ -808,8 +812,9 @@ class _GoalTile extends StatelessWidget {
               Text(label, style: textTheme.bodyLarge),
               Text(
                 '${(progress * 100).round()} %',
-                style: textTheme.labelMedium
-                    ?.copyWith(color: kOnSurfaceVariant),
+                style: textTheme.labelMedium?.copyWith(
+                  color: kOnSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -898,20 +903,17 @@ class _RecordsState extends State<_Records> {
             final records = _showHistory
                 ? allRecords
                 : allRecords
-                    .where((r) => isWithinMonth(r.achievedAt, DateTime.now()))
-                    .toList();
+                      .where((r) => isWithinMonth(r.achievedAt, DateTime.now()))
+                      .toList();
             if (records.isEmpty) {
               return _EmptyHint(
-                _showHistory
-                    ? 'Termina series para ver tus mejores marcas.'
-                    : 'Sin récords este mes. Termina series para ver tus mejores marcas.',
+                _showHistory ? 'Termina series para ver tus mejores marcas.' : 'Sin récords este mes. Termina series para ver tus mejores marcas.',
               );
             }
             return StreamBuilder<LocalProfile>(
               stream: widget.profile,
               builder: (context, profileSnapshot) {
-                final unitSystem =
-                    profileSnapshot.data?.unitSystem ?? 'metric';
+                final unitSystem = profileSnapshot.data?.unitSystem ?? 'metric';
                 final unit = weightUnitOf(unitSystem);
                 return Column(
                   children: [
@@ -936,8 +938,9 @@ class _RecordsState extends State<_Records> {
                             Text(
                               '${_formatThousands(formatWeightKg(record.weightKg, unitSystem))} $unit'
                               ' × ${record.reps}',
-                              style: textTheme.labelMedium
-                                  ?.copyWith(color: kOnSurfaceVariant),
+                              style: textTheme.labelMedium?.copyWith(
+                                color: kOnSurfaceVariant,
+                              ),
                             ),
                           ],
                         ),
@@ -1005,18 +1008,16 @@ class _EmailSignInDialogState extends State<_EmailSignInDialog> {
         );
         outcome = response.session != null ? 'signedIn' : 'created';
       } else {
-        await widget.service.signInWithEmail(
-          email: email,
-          password: password,
-        );
+        await widget.service.signInWithEmail(email: email, password: password);
         outcome = 'signedIn';
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorText =
-            e is AuthException ? e.message : AuthService.authErrorMessage(e);
+        _errorText = e is AuthException
+            ? e.message
+            : AuthService.authErrorMessage(e);
       });
       return;
     }
@@ -1062,9 +1063,9 @@ class _EmailSignInDialogState extends State<_EmailSignInDialog> {
           onPressed: _loading
               ? null
               : () => setState(() {
-                    _createAccount = !_createAccount;
-                    _errorText = '';
-                  }),
+                  _createAccount = !_createAccount;
+                  _errorText = '';
+                }),
           child: Text(_createAccount ? 'Ya tengo cuenta' : 'Crear cuenta'),
         ),
         FilledButton(
@@ -1124,7 +1125,7 @@ class _Settings extends StatelessWidget {
         final heightLabel = heightCm == null
             ? 'Sin especificar'
             : '${formatLengthCm(heightCm, unitSystem)} '
-                '${lengthUnitOf(unitSystem)}';
+                  '${lengthUnitOf(unitSystem)}';
         final service = authService;
         final signedIn = service?.hasSession ?? false;
         final canSignIn = service != null && !signedIn;
@@ -1133,6 +1134,7 @@ class _Settings extends StatelessWidget {
             : 'Métrico (kg / cm)';
         return Column(
           children: [
+            const _SyncStatusCard(),
             _SettingsRow(
               icon: Icons.straighten,
               title: 'Unidades de medida',
@@ -1177,19 +1179,19 @@ class _Settings extends StatelessWidget {
               title: signedIn
                   ? 'Cerrar sesión'
                   : canSignIn
-                      ? 'Iniciar sesión'
-                      : 'Sincronización sin configurar',
+                  ? 'Iniciar sesión'
+                  : 'Sincronización sin configurar',
               subtitle: signedIn
                   ? 'Dejar de sincronizar en este dispositivo'
                   : canSignIn
-                      ? 'Correo y contraseña para sincronizar'
-                      : 'La app funciona en local, sin cuenta',
+                  ? 'Correo y contraseña para sincronizar'
+                  : 'La app funciona en local, sin cuenta',
               enabled: signedIn || canSignIn,
               onTap: signedIn
                   ? () => onSignOut()
                   : canSignIn
-                      ? () => onSignIn()
-                      : null,
+                  ? () => onSignIn()
+                  : null,
             ),
             if (!signedIn && !canSignIn)
               Padding(
@@ -1199,8 +1201,9 @@ class _Settings extends StatelessWidget {
                   child: Text(
                     'Falta la configuración de Supabase: arranca la app '
                     'con tool/run.sh para poder iniciar sesión.',
-                    style: textTheme.labelMedium
-                        ?.copyWith(color: kOnSurfaceVariant),
+                    style: textTheme.labelMedium?.copyWith(
+                      color: kOnSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -1209,6 +1212,120 @@ class _Settings extends StatelessWidget {
       },
     );
   }
+}
+
+class _SyncStatusCard extends StatelessWidget {
+  const _SyncStatusCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return ValueListenableBuilder<SyncStatusSnapshot>(
+      valueListenable: syncEngine.status,
+      builder: (context, state, _) {
+        final showRetry =
+            state.hasSession &&
+            (state.deadLetterCount > 0 || state.needsAttention);
+        return Semantics(
+          container: true,
+          label: 'Estado de sincronización: ${state.label}',
+          child: Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: kSurfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      _syncStatusIcon(state.status),
+                      size: 18,
+                      color: _syncStatusColor(state.status),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Sincronización',
+                        style: textTheme.labelMedium?.copyWith(
+                          color: kOnSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  state.label,
+                  key: const Key('sync-status-label'),
+                  style: textTheme.titleMedium?.copyWith(
+                    color: _syncStatusColor(state.status),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  state.description,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: kOnSurfaceVariant,
+                  ),
+                ),
+                if (state.lastSuccessfulSyncAt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Última sincronización: '
+                      '${_formatSyncDate(state.lastSuccessfulSyncAt!)}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: kOnSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                if (showRetry)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        key: const Key('sync-retry-button'),
+                        onPressed: () => syncEngine.retryDeadLetters(),
+                        child: const Text('Reintentar sincronización'),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  IconData _syncStatusIcon(SyncStatus status) => switch (status) {
+    SyncStatus.noAccount => Icons.person_off_outlined,
+    SyncStatus.pending => Icons.schedule,
+    SyncStatus.syncing => Icons.sync,
+    SyncStatus.upToDate => Icons.check_circle_outline,
+    SyncStatus.needsAttention => Icons.error_outline,
+  };
+
+  Color _syncStatusColor(SyncStatus status) => switch (status) {
+    SyncStatus.needsAttention => kError,
+    SyncStatus.upToDate => kSecondary,
+    SyncStatus.noAccount => kOnSurfaceVariant,
+    _ => kPrimary,
+  };
+
+  String _formatSyncDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/${date.year} '
+      '${date.hour.toString().padLeft(2, '0')}:'
+      '${date.minute.toString().padLeft(2, '0')}';
 }
 
 /// Fila navegable de la sección «Configuración de Atleta» (mockup Perfil):
@@ -1263,19 +1380,16 @@ class _SettingsRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: textTheme.labelSmall
-                        ?.copyWith(color: kOnSurfaceVariant),
+                    style: textTheme.labelSmall?.copyWith(
+                      color: kOnSurfaceVariant,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: kOnSurfaceVariant,
-            ),
+            const Icon(Icons.chevron_right, size: 20, color: kOnSurfaceVariant),
           ],
         ),
       ),
@@ -1294,9 +1408,7 @@ class _EmptyHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(
         message,
-        style: Theme.of(context)
-            .textTheme
-            .bodyMedium
+        style: Theme.of(context).textTheme.bodyMedium
             ?.copyWith(color: kOnSurfaceVariant),
       ),
     );
@@ -1316,8 +1428,9 @@ class _HeightDialog extends StatefulWidget {
 }
 
 class _HeightDialogState extends State<_HeightDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initial);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
 
   @override
   void dispose() {
@@ -1333,9 +1446,7 @@ class _HeightDialogState extends State<_HeightDialog> {
         controller: _controller,
         autofocus: true,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(
-          labelText: 'Altura (${widget.unitLabel})',
-        ),
+        decoration: InputDecoration(labelText: 'Altura (${widget.unitLabel})'),
       ),
       actions: [
         TextButton(
