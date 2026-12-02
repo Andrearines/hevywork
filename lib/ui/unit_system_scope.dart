@@ -13,7 +13,8 @@ class UnitSystemScope extends InheritedWidget {
     required super.child,
   });
 
-  static String of(BuildContext context) => context
+  static String of(BuildContext context) =>
+      context
           .dependOnInheritedWidgetOfExactType<UnitSystemScope>()
           ?.unitSystem ??
       'metric';

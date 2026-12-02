@@ -20,15 +20,15 @@ const List<String> kBodyMeasures = [
 
 /// Etiqueta visible en español de cada `kBodyMeasures`.
 String measureLabel(String id) => switch (id) {
-      'neck' => 'Cuello',
-      'chest' => 'Pecho',
-      'arm' => 'Brazo',
-      'waist' => 'Cintura',
-      'thigh' => 'Pierna',
-      'calf' => 'Pantorrilla',
-      'hip' => 'Glúteos',
-      _ => id,
-    };
+  'neck' => 'Cuello',
+  'chest' => 'Pecho',
+  'arm' => 'Brazo',
+  'waist' => 'Cintura',
+  'thigh' => 'Pierna',
+  'calf' => 'Pantorrilla',
+  'hip' => 'Glúteos',
+  _ => id,
+};
 
 /// Valores `measures_json` → mapa de medida → cm. Entradas no numéricas se
 /// ignoran; una medida desconocida se descarta al no estar en `kBodyMeasures`.
@@ -73,44 +73,40 @@ Map<String, double?> measureDeltas({
 /// Nombre de cada medida como en el mockup («Pecho / Torso», «Brazo Izq /
 /// Der»…). Difiere de `measureLabel`, que usa el nombre corto de la lista.
 String measureMockupLabel(String id) => switch (id) {
-      'chest' => 'Pecho / Torso',
-      'arm' => 'Brazo Izq / Der',
-      'waist' => 'Cintura',
-      'thigh' => 'Cuádriceps',
-      'calf' => 'Pantorrilla',
-      'neck' => 'Cuello',
-      'hip' => 'Glúteos',
-      _ => id,
-    };
+  'chest' => 'Pecho / Torso',
+  'arm' => 'Brazo Izq / Der',
+  'waist' => 'Cintura',
+  'thigh' => 'Cuádriceps',
+  'calf' => 'Pantorrilla',
+  'neck' => 'Cuello',
+  'hip' => 'Glúteos',
+  _ => id,
+};
 
 /// Subtítulo descriptivo de cada medida (mockup: «Contorno axilar»…).
 String measureSubtitle(String id) => switch (id) {
-      'chest' => 'Contorno axilar',
-      'arm' => 'En flexión 90°',
-      'waist' => 'Nivel umbilical',
-      'thigh' => 'Punto medio muslo',
-      'calf' => 'Perímetro máximo',
-      'neck' => 'Perímetro cuello',
-      _ => '',
-    };
+  'chest' => 'Contorno axilar',
+  'arm' => 'En flexión 90°',
+  'waist' => 'Nivel umbilical',
+  'thigh' => 'Punto medio muslo',
+  'calf' => 'Perímetro máximo',
+  'neck' => 'Perímetro cuello',
+  _ => '',
+};
 
 /// Icono Material Symbols de cada medida, en el orden del mockup (RF-25).
 String measureIconName(String id) => switch (id) {
-      'chest' => 'straighten',
-      'arm' => 'sports_gymnastics',
-      'waist' => 'adjust',
-      'thigh' => 'directions_run',
-      'calf' => 'accessibility_new',
-      'neck' => 'straighten',
-      _ => 'straighten',
-    };
-
+  'chest' => 'straighten',
+  'arm' => 'sports_gymnastics',
+  'waist' => 'adjust',
+  'thigh' => 'directions_run',
+  'calf' => 'accessibility_new',
+  'neck' => 'straighten',
+  _ => 'straighten',
+};
 
 /// Fecha y medidas del último chequeo con medidas (RF-25).
-typedef BodyMetricCheckpoint = ({
-  DateTime date,
-  Map<String, double> measures,
-});
+typedef BodyMetricCheckpoint = ({DateTime date, Map<String, double> measures});
 
 /// Todos los cheques con medidas, ordenados de más antiguo a más reciente.
 List<BodyMetricCheckpoint> measureCheckpoints(List<BodyMetric> records) {
@@ -147,11 +143,8 @@ typedef MeasureRow = ({
 /// `kBodyMeasures`. El delta compara contra el chequeo anterior (el
 /// registro con medidas más reciente anterior al actual). Las medidas
 /// ausentes en el chequeo actual se omiten (sin huecos).
-List<MeasureRow> buildMeasureRows({
-  required List<BodyMetric> records,
-}) {
-  final sorted = [...records]
-    ..sort((a, b) => a.date.compareTo(b.date));
+List<MeasureRow> buildMeasureRows({required List<BodyMetric> records}) {
+  final sorted = [...records]..sort((a, b) => a.date.compareTo(b.date));
   BodyMetric? current;
   BodyMetric? previous;
   for (final record in sorted) {
@@ -162,8 +155,10 @@ List<MeasureRow> buildMeasureRows({
   if (current == null) return const [];
   final currentMeasures = decodeMeasures(current.measuresJson);
   final previousMeasures = decodeMeasures(previous?.measuresJson);
-  final deltas =
-      measureDeltas(current: currentMeasures, previous: previousMeasures);
+  final deltas = measureDeltas(
+    current: currentMeasures,
+    previous: previousMeasures,
+  );
   return [
     for (final id in kBodyMeasures)
       if (currentMeasures[id] != null)
@@ -183,10 +178,10 @@ List<MeasureRow> buildMeasureRows({
 
 /// Etiqueta en español del estado de tendencia (solo presentación).
 String measureTrendLabel(MeasureTrend trend) => switch (trend) {
-      MeasureTrend.up => 'Sube',
-      MeasureTrend.down => 'Baja',
-      MeasureTrend.flat => 'Estable',
-    };
+  MeasureTrend.up => 'Sube',
+  MeasureTrend.down => 'Baja',
+  MeasureTrend.flat => 'Estable',
+};
 
 /// Relación cintura/pecho del chequeo (stat box del mockup): cintura
 /// dividida por pecho. Null si falta alguna medida o el pecho es 0.

@@ -404,9 +404,8 @@ class _EmptyRoutines extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => RoutineEditorView(
-                      catalogRepository: catalogRepository,
-                    ),
+                    builder: (_) =>
+                        RoutineEditorView(catalogRepository: catalogRepository),
                   ),
                 ),
                 child: const Text('Nueva rutina'),
@@ -1144,22 +1143,20 @@ class _ExerciseThumbStrip extends StatelessWidget {
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final exercise in visible) GestureDetector(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ExerciseInfoView(
-                exercise: exercise,
-                database: localDb,
-                workoutRepository: workoutRepository,
+        for (final exercise in visible)
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ExerciseInfoView(
+                  exercise: exercise,
+                  database: localDb,
+                  workoutRepository: workoutRepository,
+                ),
               ),
             ),
+            child: ExerciseThumb(exercise: exercise, size: 44),
           ),
-          child: ExerciseThumb(
-            exercise: exercise,
-            size: 44,
-          ),
-        ),
         if (hidden > 0) _MoreThumb(count: hidden),
       ],
     );

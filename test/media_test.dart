@@ -20,7 +20,10 @@ void main() {
 
     test('construye la URL pública del bucket', () {
       expect(
-        gifUrl('videos/0001-2gPfomN.gif', baseUrl: 'https://proyecto.supabase.co'),
+        gifUrl(
+          'videos/0001-2gPfomN.gif',
+          baseUrl: 'https://proyecto.supabase.co',
+        ),
         'https://proyecto.supabase.co/storage/v1/object/public/'
         'exercise-media/videos/0001-2gPfomN.gif',
       );

@@ -5,32 +5,37 @@ import 'package:hevywork/data/util/combine_latest.dart';
 
 void main() {
   group('combineLatest2', () {
-    test('emite cuando ambas fuentes han emitido y luego con cada valor',
-        () async {
-      final a = StreamController<int>();
-      final b = StreamController<String>();
-      addTearDown(() async {
-        await a.close();
-        await b.close();
-      });
+    test(
+      'emite cuando ambas fuentes han emitido y luego con cada valor',
+      () async {
+        final a = StreamController<int>();
+        final b = StreamController<String>();
+        addTearDown(() async {
+          await a.close();
+          await b.close();
+        });
 
-      final events = <String>[];
-      final sub = combineLatest2(a.stream, b.stream, (x, y) => '$x$y')
-          .listen(events.add);
-      addTearDown(sub.cancel);
+        final events = <String>[];
+        final sub = combineLatest2(
+          a.stream,
+          b.stream,
+          (x, y) => '$x$y',
+        ).listen(events.add);
+        addTearDown(sub.cancel);
 
-      a.add(1);
-      await Future<void>.delayed(Duration.zero);
-      expect(events, isEmpty, reason: 'falta el valor de b');
+        a.add(1);
+        await Future<void>.delayed(Duration.zero);
+        expect(events, isEmpty, reason: 'falta el valor de b');
 
-      b.add('a');
-      await Future<void>.delayed(Duration.zero);
-      expect(events, ['1a']);
+        b.add('a');
+        await Future<void>.delayed(Duration.zero);
+        expect(events, ['1a']);
 
-      a.add(2);
-      await Future<void>.delayed(Duration.zero);
-      expect(events, ['1a', '2a'], reason: 'usa el último valor de b');
-    });
+        a.add(2);
+        await Future<void>.delayed(Duration.zero);
+        expect(events, ['1a', '2a'], reason: 'usa el último valor de b');
+      },
+    );
 
     test('al cancelar la combinación se desusan las fuentes', () async {
       final a = StreamController<int>();
@@ -40,9 +45,11 @@ void main() {
         await b.close();
       });
 
-      final sub = combineLatest2(a.stream, b.stream, (x, y) => x + y).listen(
-        (_) {},
-      );
+      final sub = combineLatest2(
+        a.stream,
+        b.stream,
+        (x, y) => x + y,
+      ).listen((_) {});
       await sub.cancel();
 
       expect(a.hasListener, isFalse);
@@ -59,10 +66,11 @@ void main() {
 
       final events = <int>[];
       var done = false;
-      final sub = combineLatest2(a.stream, b.stream, (x, y) => x + y).listen(
-        events.add,
-        onDone: () => done = true,
-      );
+      final sub = combineLatest2(
+        a.stream,
+        b.stream,
+        (x, y) => x + y,
+      ).listen(events.add, onDone: () => done = true);
       addTearDown(sub.cancel);
 
       a.add(1);
@@ -83,10 +91,11 @@ void main() {
       });
 
       Object? error;
-      final sub = combineLatest2(a.stream, b.stream, (x, y) => x + y).listen(
-        (_) {},
-        onError: (Object e) => error = e,
-      );
+      final sub = combineLatest2(
+        a.stream,
+        b.stream,
+        (x, y) => x + y,
+      ).listen((_) {}, onError: (Object e) => error = e);
       addTearDown(sub.cancel);
 
       a.addError(StateError('roto'));

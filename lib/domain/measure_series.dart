@@ -18,15 +18,15 @@ const List<String> kEvolutionMeasures = [
 
 /// Etiqueta corta de cada serie para los pills.
 String evolutionMeasureLabel(String id) => switch (id) {
-      'chest' => 'Pecho',
-      'waist' => 'Cintura',
-      'arm' => 'Brazos',
-      'thigh' => 'Cuádriceps',
-      'neck' => 'Cuello',
-      'calf' => 'Pantorrilla',
-      'hip' => 'Glúteos',
-      _ => measureLabel(id),
-    };
+  'chest' => 'Pecho',
+  'waist' => 'Cintura',
+  'arm' => 'Brazos',
+  'thigh' => 'Cuádriceps',
+  'neck' => 'Cuello',
+  'calf' => 'Pantorrilla',
+  'hip' => 'Glúteos',
+  _ => measureLabel(id),
+};
 
 /// Punto de una serie: fecha sin hora y valor en cm.
 typedef MeasurePoint = ({DateTime date, double value});

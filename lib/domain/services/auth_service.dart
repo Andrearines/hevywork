@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drift/drift.dart';
+
 import '../../data/local/database.dart';
+
 class AuthService {
   final SupabaseClient _supabase;
   final AppDatabase _db;
@@ -125,14 +127,15 @@ class AuthService {
       final localUserId = localProfile.localUserId;
 
       // Invocamos la RPC en Supabase
-      await _supabase.rpc('claim_local_data', params: {
-        'p_local_user_id': localUserId,
-      });
+      await _supabase.rpc(
+        'claim_local_data',
+        params: {'p_local_user_id': localUserId},
+      );
 
       // Actualizamos el auth_user_id en drift
-      await _db.update(_db.localProfiles).replace(
-        localProfile.copyWith(authUserId: Value(userId)),
-      );
+      await _db
+          .update(_db.localProfiles)
+          .replace(localProfile.copyWith(authUserId: Value(userId)));
       debugPrint('Datos locales migrados al usuario $userId');
     } catch (e) {
       debugPrint('Error en _claimLocalData: $e');

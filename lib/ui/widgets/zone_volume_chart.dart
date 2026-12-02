@@ -35,6 +35,7 @@ String zoneVolumeLabel(MuscleZoneStats zone, String unitSystem) {
   final weightUnit = weightUnitOf(unitSystem);
   return '$weightDisplay $weightUnit';
 }
+
 class ZoneVolumeChart extends StatelessWidget {
   final List<MuscleZoneStats> zones;
   final String? muscle;
@@ -52,7 +53,12 @@ class ZoneVolumeChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _ZoneVolumePainter(zones: zones, muscle: muscle, showBack: showBack, unitSystem: unitSystem),
+      painter: _ZoneVolumePainter(
+        zones: zones,
+        muscle: muscle,
+        showBack: showBack,
+        unitSystem: unitSystem,
+      ),
       size: const Size(double.infinity, 120),
     );
   }
@@ -131,7 +137,12 @@ class _ZoneVolumePainter extends CustomPainter {
       final barW = (zone.weeklyVolume - minVol) / span * barWidth;
 
       // Barra llena - usar Rect simple en lugar de RRect
-      final barRect = Rect.fromLTRB(barX, y, barX + barW > barX ? barX + barW : barX + 1, y + barHeight);
+      final barRect = Rect.fromLTRB(
+        barX,
+        y,
+        barX + barW > barX ? barX + barW : barX + 1,
+        y + barHeight,
+      );
       canvas.drawRect(barRect, Paint()..color = fatigueColor);
 
       // Contorno de la barra
@@ -156,17 +167,11 @@ class _ZoneVolumePainter extends CustomPainter {
       namePainter.paint(canvas, Offset(4, y + 2));
 
       // Volumen a la derecha de la barra
-      final volStyle = TextStyle(
-        color: kOnSurfaceVariant,
-        fontSize: 10,
-      );
+      final volStyle = TextStyle(color: kOnSurfaceVariant, fontSize: 10);
       final volLabel = zoneVolumeLabel(zone, unitSystem);
       final volText = zone.sets > 0 ? '${zone.sets} series $volLabel' : '';
       final volPainter = TextPainter(
-        text: TextSpan(
-          text: volText,
-          style: volStyle,
-        ),
+        text: TextSpan(text: volText, style: volStyle),
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.right,
       );
@@ -176,7 +181,11 @@ class _ZoneVolumePainter extends CustomPainter {
       // Punto final de la barra (indicador de fatiga)
       final pointX = barX + barW;
       final pointY = y + barHeight / 2;
-      canvas.drawCircle(Offset(pointX, pointY), 3, Paint()..color = fatigueColor);
+      canvas.drawCircle(
+        Offset(pointX, pointY),
+        3,
+        Paint()..color = fatigueColor,
+      );
     }
 
     // Resaltar el músculo especificado
@@ -205,11 +214,7 @@ class _ZoneVolumePainter extends CustomPainter {
           ..style = PaintingStyle.stroke;
         final y = sorted.indexOf(targetZone) * (barHeight + gap) + gap;
         if (y >= 0 && y < size.height) {
-          canvas.drawLine(
-            Offset(20, y),
-            Offset(20 + barW, y),
-            outlinePaint,
-          );
+          canvas.drawLine(Offset(20, y), Offset(20 + barW, y), outlinePaint);
           canvas.drawLine(
             Offset(20 + barW, y),
             Offset(20 + barW, y + barHeight),
@@ -253,7 +258,11 @@ class _ZoneVolumePainter extends CustomPainter {
     var remaining = (to - from).distance;
     while (remaining > 0) {
       final segment = math.min(dash, remaining);
-      canvas.drawLine(cursor, cursor + direction * segment, paint..color = kOnSurfaceVariant.withValues(alpha: 0.3));
+      canvas.drawLine(
+        cursor,
+        cursor + direction * segment,
+        paint..color = kOnSurfaceVariant.withValues(alpha: 0.3),
+      );
       cursor += direction * (segment + gap);
       remaining -= segment + gap;
     }

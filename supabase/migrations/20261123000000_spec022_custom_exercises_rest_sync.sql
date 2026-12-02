@@ -264,10 +264,6 @@ CREATE POLICY custom_exercise_images_delete_own ON storage.objects
     USING (bucket_id = 'custom-exercise-images'
         AND (storage.foldername(name))[1] = (select auth.uid())::text);
 
-REVOKE ALL ON TABLE storage.objects FROM anon;
-GRANT SELECT, INSERT, UPDATE, DELETE
-    ON TABLE storage.objects TO authenticated;
-
 -- ------------------------------------------------------------------
 -- 5. CLAIM COMPLETO (docs/db.md §7)
 --    SECURITY DEFINER conserva todas las reasignaciones vigentes y añade
@@ -288,8 +284,22 @@ begin
       using errcode = '42501';
   end if;
 
-  if p_local_user_id is null or p_local_user_id = v_uid then
+  if p_local_user_id is null then
+    raise exception 'claim_local_data requiere un identificador local'
+      using errcode = '22023';
+  end if;
+
+  if p_local_user_id = v_uid then
     return;
+  end if;
+
+  if exists (
+    select 1
+    from auth.users u
+    where u.id = p_local_user_id
+  ) then
+    raise exception 'claim_local_data no puede reclamar una identidad Auth existente'
+      using errcode = '42501';
   end if;
 
   update public.workouts

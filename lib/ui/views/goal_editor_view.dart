@@ -100,12 +100,12 @@ class _GoalEditorViewState extends State<GoalEditorView> {
   }
 
   String _fmtType(String type) => switch (type) {
-        'bodyweight' => 'Peso corporal',
-        'strength' => 'Fuerza',
-        'volume' => 'Volumen',
-        'consistency' => 'Constancia',
-        _ => type,
-      };
+    'bodyweight' => 'Peso corporal',
+    'strength' => 'Fuerza',
+    'volume' => 'Volumen',
+    'consistency' => 'Constancia',
+    _ => type,
+  };
 
   Future<void> _pickExercise() async {
     final selected = await showModalBottomSheet<Exercise>(
@@ -144,7 +144,8 @@ class _GoalEditorViewState extends State<GoalEditorView> {
       );
       return;
     }
-    if (_type == 'consistency' && (int.tryParse(text) == null || int.parse(text) < 1)) {
+    if (_type == 'consistency' &&
+        (int.tryParse(text) == null || int.parse(text) < 1)) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Pon sesiones por semana')),
       );
@@ -163,9 +164,7 @@ class _GoalEditorViewState extends State<GoalEditorView> {
       return;
     }
     if (_type == 'volume' && _scope == 'muscle' && _muscle == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Elige un músculo')),
-      );
+      messenger.showSnackBar(const SnackBar(content: Text('Elige un músculo')));
       return;
     }
     if (_deadline != null && _deadline!.isBefore(DateTime.now())) {
@@ -181,8 +180,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
       _ => null,
     };
     final period = _type == 'volume' ? _period : null;
-    final targetValue =
-        _type == 'consistency' ? target : toKg(target, _unitSystem);
+    final targetValue = _type == 'consistency'
+        ? target
+        : toKg(target, _unitSystem);
 
     setState(() => _busy = true);
     final existing = widget.goal;
@@ -208,7 +208,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
     if (!mounted) return;
     Navigator.of(context).pop();
     messenger.showSnackBar(
-      SnackBar(content: Text(existing == null ? 'Meta creada' : 'Meta guardada')),
+      SnackBar(
+        content: Text(existing == null ? 'Meta creada' : 'Meta guardada'),
+      ),
     );
   }
 
@@ -233,8 +235,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
               children: [
                 Text(
                   'Tipo',
-                  style: theme.textTheme.labelLarge
-                      ?.copyWith(color: kOnSurfaceVariant),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: kOnSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -262,7 +265,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               decoration: const BoxDecoration(
                 color: kSurface,
-                border: Border(top: BorderSide(color: kSurfaceContainerHighest)),
+                border: Border(
+                  top: BorderSide(color: kSurfaceContainerHighest),
+                ),
               ),
               child: SizedBox(
                 height: 48,
@@ -283,7 +288,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
           TextField(
             controller: _targetCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'Peso objetivo ($weightUnit)'),
+            decoration: InputDecoration(
+              labelText: 'Peso objetivo ($weightUnit)',
+            ),
           ),
           if (_currentWeight != null) ...[
             const SizedBox(height: 8),
@@ -302,7 +309,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
           TextField(
             controller: _targetCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'e1RM objetivo ($weightUnit)'),
+            decoration: InputDecoration(
+              labelText: 'e1RM objetivo ($weightUnit)',
+            ),
           ),
         ];
       case 'volume':
@@ -345,7 +354,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
           TextField(
             controller: _targetCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'Volumen objetivo ($weightUnit)'),
+            decoration: InputDecoration(
+              labelText: 'Volumen objetivo ($weightUnit)',
+            ),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -358,9 +369,7 @@ class _GoalEditorViewState extends State<GoalEditorView> {
           TextField(
             controller: _targetCtrl,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Sesiones por semana',
-            ),
+            decoration: const InputDecoration(labelText: 'Sesiones por semana'),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -399,8 +408,8 @@ class _GoalEditorViewState extends State<GoalEditorView> {
               _deadline == null
                   ? 'Sin plazo'
                   : 'Plazo: ${_deadline!.day.toString().padLeft(2, '0')}/'
-                      '${_deadline!.month.toString().padLeft(2, '0')}/'
-                      '${_deadline!.year}',
+                        '${_deadline!.month.toString().padLeft(2, '0')}/'
+                        '${_deadline!.year}',
             ),
             style: OutlinedButton.styleFrom(
               alignment: Alignment.centerLeft,

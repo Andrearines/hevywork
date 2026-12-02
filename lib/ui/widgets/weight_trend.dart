@@ -70,11 +70,7 @@ class _WeightTrendPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final values = [for (final p in points) p.weightKg];
     final projectionValue = projection?.weightKg;
-    final candidates = <double>[
-      ...values,
-      ?goalKg,
-      ?projectionValue,
-    ];
+    final candidates = <double>[...values, ?goalKg, ?projectionValue];
     final min = candidates.reduce(math.min);
     final max = candidates.reduce(math.max);
     final span = max - min == 0 ? 1.0 : max - min;
@@ -92,9 +88,9 @@ class _WeightTrendPainter extends CustomPainter {
         padTop + usable - ((weight - min) / span) * usable;
 
     Offset pointAt(int i) => Offset(
-          i == 0 ? 0 : (i / (values.length - 1)) * plotWidth,
-          yOf(values[i]),
-        );
+      i == 0 ? 0 : (i / (values.length - 1)) * plotWidth,
+      yOf(values[i]),
+    );
 
     for (final fraction in const [0.0, 0.5, 1.0]) {
       final y = padTop + usable - fraction * usable;

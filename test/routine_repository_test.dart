@@ -36,16 +36,15 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     enqueued = [];
-    Future<void> enqueue(
-      String operation,
-      String table,
-      String payload,
-    ) async {
+    Future<void> enqueue(String operation, String table, String payload) async {
       enqueued.add((operation: operation, table: table, payload: payload));
     }
+
     workouts = WorkoutRepository(db, enqueue: enqueue);
     repo = RoutineRepository(db, workouts, enqueue: enqueue);
-    await db.into(db.exercises).insert(
+    await db
+        .into(db.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -55,7 +54,9 @@ void main() {
             muscleGroup: 'chest',
           ),
         );
-    await db.into(db.exercises).insert(
+    await db
+        .into(db.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'squat',
             name: 'Sentadilla',
@@ -70,10 +71,10 @@ void main() {
   tearDown(() => db.close());
 
   Future<Routine> createRoutine() => repo.createRoutine(
-        name: 'Tren superior',
-        description: 'Fuerza y volumen',
-        exercises: const [benchDraft, squatDraft],
-      );
+    name: 'Tren superior',
+    description: 'Fuerza y volumen',
+    exercises: const [benchDraft, squatDraft],
+  );
 
   Future<List<RoutineExercise>> routineItems(String routineId) =>
       (db.select(db.routineExercises)
@@ -85,9 +86,9 @@ void main() {
     test('guarda nombre, ejercicios y series y encola en orden', () async {
       final routine = await createRoutine();
 
-      final stored = await (db.select(db.routines)
-            ..where((t) => t.id.equals(routine.id)))
-          .getSingle();
+      final stored = await (db.select(
+        db.routines,
+      )..where((t) => t.id.equals(routine.id))).getSingle();
       expect(stored.name, 'Tren superior');
       expect(stored.description, 'Fuerza y volumen');
 
@@ -148,9 +149,9 @@ void main() {
         exercises: const [],
       );
 
-      final stored = await (db.select(db.routines)
-            ..where((t) => t.id.equals(routine.id)))
-          .getSingle();
+      final stored = await (db.select(
+        db.routines,
+      )..where((t) => t.id.equals(routine.id))).getSingle();
       expect(stored.description, isNull);
     });
 
@@ -216,9 +217,9 @@ void main() {
         ],
       );
 
-      final stored = await (db.select(db.routines)
-            ..where((t) => t.id.equals(routine.id)))
-          .getSingle();
+      final stored = await (db.select(
+        db.routines,
+      )..where((t) => t.id.equals(routine.id))).getSingle();
       expect(stored.name, 'Tren completo');
 
       final after = await routineItems(routine.id);
@@ -235,15 +236,14 @@ void main() {
           .where((e) => e.operation == 'upsert' && e.table == 'routine_sets')
           .toList();
       expect(
-        setUpserts
-            .map((e) => (jsonDecode(e.payload)
-                as Map<String, dynamic>)['weight_kg']),
+        setUpserts.map(
+          (e) => (jsonDecode(e.payload) as Map<String, dynamic>)['weight_kg'],
+        ),
         contains(65),
       );
     });
 
-    test('quitar un ejercicio borra sus series y encola los deletes',
-        () async {
+    test('quitar un ejercicio borra sus series y encola los deletes', () async {
       final routine = await createRoutine();
       final items = await routineItems(routine.id);
       final benchSets = await repo.routineSets(items[0].id);
@@ -274,15 +274,11 @@ void main() {
       expect(after.single.id, items[0].id);
       expect(await repo.routineSets(items[1].id), isEmpty);
 
-      final deletes =
-          enqueued.where((e) => e.operation == 'delete').toList();
+      final deletes = enqueued.where((e) => e.operation == 'delete').toList();
       expect(deletes, hasLength(5));
       expect(deletes.first.table, 'routine_sets');
       expect(deletes.last.table, 'routine_exercises');
-      expect(
-        jsonDecode(deletes.last.payload)['id'],
-        items[1].id,
-      );
+      expect(jsonDecode(deletes.last.payload)['id'], items[1].id);
     });
 
     test('sin cambios no re-encola ejercicios ni series', () async {
@@ -355,18 +351,20 @@ void main() {
       expect(result.workout.name, 'Tren superior');
       expect(result.skippedExercises, 0);
 
-      final items = await (db.select(db.workoutExercises)
-            ..where((t) => t.workoutId.equals(result.workout.id))
-            ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
-          .get();
+      final items =
+          await (db.select(db.workoutExercises)
+                ..where((t) => t.workoutId.equals(result.workout.id))
+                ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+              .get();
       expect(items, hasLength(2));
       expect(items[0].exerciseId, 'bench-press');
       expect(items[0].targetSets, 3);
 
-      final sets = await (db.select(db.workoutSets)
-            ..where((t) => t.workoutExerciseId.equals(items[0].id))
-            ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
-          .get();
+      final sets =
+          await (db.select(db.workoutSets)
+                ..where((t) => t.workoutExerciseId.equals(items[0].id))
+                ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+              .get();
       expect(sets, hasLength(3));
       expect(sets.every((s) => s.completed), isFalse);
       expect(sets[0].weightKg, 60);
@@ -376,10 +374,11 @@ void main() {
       // Cada serie pendiente conserva el vínculo con su serie planificada
       // (RF-2/RF-4): sirve para persistir en la rutina lo hecho en la sesión.
       final planned = await routineItems(routine.id);
-      final plannedSets = await (db.select(db.routineSets)
-            ..where((t) => t.routineExerciseId.equals(planned[0].id))
-            ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
-          .get();
+      final plannedSets =
+          await (db.select(db.routineSets)
+                ..where((t) => t.routineExerciseId.equals(planned[0].id))
+                ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+              .get();
       expect(sets[0].routineSetId, plannedSets[0].id);
       expect(sets[1].routineSetId, plannedSets[1].id);
       expect(sets[2].routineSetId, plannedSets[2].id);
@@ -403,13 +402,14 @@ void main() {
 
       final result = await repo.startWorkoutFromRoutine(routine.id);
 
-      final stored = await (db.select(db.workouts)
-            ..where((t) => t.id.equals(previous.id)))
-          .getSingle();
+      final stored = await (db.select(
+        db.workouts,
+      )..where((t) => t.id.equals(previous.id))).getSingle();
       expect(stored.status, 'abandoned');
 
-      final workoutPayloads =
-          enqueued.where((e) => e.table == 'workouts').toList();
+      final workoutPayloads = enqueued
+          .where((e) => e.table == 'workouts')
+          .toList();
       expect(workoutPayloads, hasLength(2));
       expect(jsonDecode(workoutPayloads[0].payload)['status'], 'abandoned');
       expect(jsonDecode(workoutPayloads[1].payload)['status'], 'active');
@@ -461,9 +461,9 @@ void main() {
       final result = await repo.startWorkoutFromRoutine(routine.id);
 
       expect(result.skippedExercises, 1);
-      final items = await (db.select(db.workoutExercises)
-            ..where((t) => t.workoutId.equals(result.workout.id)))
-          .get();
+      final items = await (db.select(
+        db.workoutExercises,
+      )..where((t) => t.workoutId.equals(result.workout.id))).get();
       expect(items, hasLength(1));
       expect(items.single.exerciseId, 'bench-press');
     });
@@ -478,10 +478,12 @@ void main() {
       final routine = await createRoutine();
       enqueued.clear();
       final workout = await repo.startWorkoutFromRoutine(routine.id);
-      final items = await (db.select(db.workoutExercises)
-            ..where((t) => t.workoutId.equals(workout.workout.id)))
-          .get();
-      final bench = items.firstWhere((item) => item.exerciseId == 'bench-press');
+      final items = await (db.select(
+        db.workoutExercises,
+      )..where((t) => t.workoutId.equals(workout.workout.id))).get();
+      final bench = items.firstWhere(
+        (item) => item.exerciseId == 'bench-press',
+      );
       for (var i = 0; i < setsBench; i++) {
         await workouts.logSet(
           workoutExerciseId: bench.id,
@@ -533,17 +535,19 @@ void main() {
       expect(suggestions, isEmpty);
     });
 
-    test('no sugiere si el RIR se queda corto (por encima del objetivo)',
-        () async {
-      final workoutId = await startAndLog(
-        setsBench: 3,
-        repsBench: 8,
-        rirBench: 4,
-      );
+    test(
+      'no sugiere si el RIR se queda corto (por encima del objetivo)',
+      () async {
+        final workoutId = await startAndLog(
+          setsBench: 3,
+          repsBench: 8,
+          rirBench: 4,
+        );
 
-      final suggestions = await repo.progressionSuggestions(workoutId);
-      expect(suggestions, isEmpty);
-    });
+        final suggestions = await repo.progressionSuggestions(workoutId);
+        expect(suggestions, isEmpty);
+      },
+    );
 
     test('una sesión libre no genera sugerencias', () async {
       final workout = await workouts.startWorkout();
@@ -556,179 +560,192 @@ void main() {
       expect(suggestions, isEmpty);
     });
 
-    test('applyProgressedWeight escribe el peso en la serie y la encola',
-        () async {
-      final routine = await createRoutine();
-      final items = await routineItems(routine.id);
-      final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
-      final sets = await repo.routineSets(bench.id);
-      enqueued.clear();
+    test(
+      'applyProgressedWeight escribe el peso en la serie y la encola',
+      () async {
+        final routine = await createRoutine();
+        final items = await routineItems(routine.id);
+        final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
+        final sets = await repo.routineSets(bench.id);
+        enqueued.clear();
 
-      await repo.applyProgressedWeight(sets.first.id, 62.5);
+        await repo.applyProgressedWeight(sets.first.id, 62.5);
 
-      final updated = await (db.select(db.routineSets)
-            ..where((t) => t.id.equals(sets.first.id)))
-          .getSingle();
-      expect(updated.weightKg, 62.5);
+        final updated = await (db.select(
+          db.routineSets,
+        )..where((t) => t.id.equals(sets.first.id))).getSingle();
+        expect(updated.weightKg, 62.5);
 
-      expect(enqueued, hasLength(1));
-      expect(enqueued.single.table, 'routine_sets');
-      final payload =
-          jsonDecode(enqueued.single.payload) as Map<String, dynamic>;
-      expect(payload['id'], sets.first.id);
-      expect(payload['weight_kg'], 62.5);
-    });
+        expect(enqueued, hasLength(1));
+        expect(enqueued.single.table, 'routine_sets');
+        final payload =
+            jsonDecode(enqueued.single.payload) as Map<String, dynamic>;
+        expect(payload['id'], sets.first.id);
+        expect(payload['weight_kg'], 62.5);
+      },
+    );
 
-    test('persistir la sesión adopta en la rutina lo registrado y lo encola',
-        () async {
-      final routine = await createRoutine();
-      final items = await routineItems(routine.id);
-      final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
-      enqueued.clear();
+    test(
+      'persistir la sesión adopta en la rutina lo registrado y lo encola',
+      () async {
+        final routine = await createRoutine();
+        final items = await routineItems(routine.id);
+        final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
+        enqueued.clear();
 
-      final started = await repo.startWorkoutFromRoutine(routine.id);
-      final wItems = await (db.select(db.workoutExercises)
-            ..where((t) => t.workoutId.equals(started.workout.id)))
-          .get();
-      final wBench = wItems.firstWhere((e) => e.exerciseId == 'bench-press');
-      final wSets = await (db.select(db.workoutSets)
-            ..where((t) => t.workoutExerciseId.equals(wBench.id))
-            ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
-          .get();
-      expect(wSets, hasLength(3));
+        final started = await repo.startWorkoutFromRoutine(routine.id);
+        final wItems = await (db.select(
+          db.workoutExercises,
+        )..where((t) => t.workoutId.equals(started.workout.id))).get();
+        final wBench = wItems.firstWhere((e) => e.exerciseId == 'bench-press');
+        final wSets =
+            await (db.select(db.workoutSets)
+                  ..where((t) => t.workoutExerciseId.equals(wBench.id))
+                  ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+                .get();
+        expect(wSets, hasLength(3));
 
-      // Se confirman con un peso/reps/RIR reales distintos del plan.
-      await workouts.updateSet(
-        setId: wSets[0].id,
-        weightKg: 62.5,
-        reps: 9,
-        rir: 1,
-      );
-      await workouts.updateSet(
-        setId: wSets[1].id,
-        weightKg: 62.5,
-        reps: 9,
-        rir: 1,
-      );
-      await workouts.updateSet(
-        setId: wSets[2].id,
-        weightKg: 65,
-        reps: 8,
-        rir: 1,
-      );
+        // Se confirman con un peso/reps/RIR reales distintos del plan.
+        await workouts.updateSet(
+          setId: wSets[0].id,
+          weightKg: 62.5,
+          reps: 9,
+          rir: 1,
+        );
+        await workouts.updateSet(
+          setId: wSets[1].id,
+          weightKg: 62.5,
+          reps: 9,
+          rir: 1,
+        );
+        await workouts.updateSet(
+          setId: wSets[2].id,
+          weightKg: 65,
+          reps: 8,
+          rir: 1,
+        );
 
-      await repo.persistSessionValues(started.workout.id);
+        await repo.persistSessionValues(started.workout.id);
 
-      final updated = await repo.routineSets(bench.id);
-      expect(updated[0].weightKg, 62.5);
-      expect(updated[0].reps, 9);
-      expect(updated[0].rir, 1);
-      expect(updated[2].weightKg, 65);
-      expect(updated[2].reps, 8);
+        final updated = await repo.routineSets(bench.id);
+        expect(updated[0].weightKg, 62.5);
+        expect(updated[0].reps, 9);
+        expect(updated[0].rir, 1);
+        expect(updated[2].weightKg, 65);
+        expect(updated[2].reps, 8);
 
-      // Solo se encolan las series que cambiaron: las 3 del banco.
-      expect(enqueued.where((e) => e.table == 'routine_sets'), hasLength(3));
-    });
+        // Solo se encolan las series que cambiaron: las 3 del banco.
+        expect(enqueued.where((e) => e.table == 'routine_sets'), hasLength(3));
+      },
+    );
 
-    test('persistir la sesión ignora las series pendientes sin confirmar',
-        () async {
-      final routine = await createRoutine();
-      final started = await repo.startWorkoutFromRoutine(routine.id);
-      enqueued.clear();
+    test(
+      'persistir la sesión ignora las series pendientes sin confirmar',
+      () async {
+        final routine = await createRoutine();
+        final started = await repo.startWorkoutFromRoutine(routine.id);
+        enqueued.clear();
 
-      await repo.persistSessionValues(started.workout.id);
+        await repo.persistSessionValues(started.workout.id);
 
-      final items = await routineItems(routine.id);
-      final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
-      final planned = await repo.routineSets(bench.id);
-      expect(planned.every((set) => set.weightKg == 60), isTrue);
-      expect(planned.every((set) => set.reps == 8), isTrue);
-      expect(enqueued.where((e) => e.table == 'routine_sets'), isEmpty);
-    });
+        final items = await routineItems(routine.id);
+        final bench = items.firstWhere((e) => e.exerciseId == 'bench-press');
+        final planned = await repo.routineSets(bench.id);
+        expect(planned.every((set) => set.weightKg == 60), isTrue);
+        expect(planned.every((set) => set.reps == 8), isTrue);
+        expect(enqueued.where((e) => e.table == 'routine_sets'), isEmpty);
+      },
+    );
   });
 
   group('T-5: metadata de planificación', () {
-    test('createRoutine guarda la metadata y la encola en el payload',
-        () async {
-      final routine = await repo.createRoutine(
-        name: 'Push / Pull / Legs',
-        description: 'Seis días de empuje y tirón',
-        category: 'PPL',
-        level: 'Intermedio',
-        goal: 'Fuerza',
-        targetDays: 6,
-        exercises: const [benchDraft],
-      );
+    test(
+      'createRoutine guarda la metadata y la encola en el payload',
+      () async {
+        final routine = await repo.createRoutine(
+          name: 'Push / Pull / Legs',
+          description: 'Seis días de empuje y tirón',
+          category: 'PPL',
+          level: 'Intermedio',
+          goal: 'Fuerza',
+          targetDays: 6,
+          exercises: const [benchDraft],
+        );
 
-      final stored = await repo.getRoutine(routine.id);
-      expect(stored!.category, 'PPL');
-      expect(stored.level, 'Intermedio');
-      expect(stored.goal, 'Fuerza');
-      expect(stored.targetDays, 6);
+        final stored = await repo.getRoutine(routine.id);
+        expect(stored!.category, 'PPL');
+        expect(stored.level, 'Intermedio');
+        expect(stored.goal, 'Fuerza');
+        expect(stored.targetDays, 6);
 
-      final payload = jsonDecode(enqueued[0].payload) as Map<String, dynamic>;
-      expect(enqueued[0].table, 'routines');
-      expect(payload['category'], 'PPL');
-      expect(payload['level'], 'Intermedio');
-      expect(payload['goal'], 'Fuerza');
-      expect(payload['target_days'], 6);
+        final payload = jsonDecode(enqueued[0].payload) as Map<String, dynamic>;
+        expect(enqueued[0].table, 'routines');
+        expect(payload['category'], 'PPL');
+        expect(payload['level'], 'Intermedio');
+        expect(payload['goal'], 'Fuerza');
+        expect(payload['target_days'], 6);
 
-      // El payload mapea a la fila que Postgres espera (RF-13).
-      final row = buildRemoteRow(
-        table: 'routines',
-        payloadJson: enqueued[0].payload,
-        userId: 'user-1',
-      );
-      expect(row['user_id'], 'user-1');
-      expect(row['category'], 'PPL');
-      expect(row['level'], 'Intermedio');
-      expect(row['goal'], 'Fuerza');
-      expect(row['target_days'], 6);
-    });
+        // El payload mapea a la fila que Postgres espera (RF-13).
+        final row = buildRemoteRow(
+          table: 'routines',
+          payloadJson: enqueued[0].payload,
+          userId: 'user-1',
+        );
+        expect(row['user_id'], 'user-1');
+        expect(row['category'], 'PPL');
+        expect(row['level'], 'Intermedio');
+        expect(row['goal'], 'Fuerza');
+        expect(row['target_days'], 6);
+      },
+    );
 
-    test('una rutina sin metadata no muestra huecos y se puede rellenar',
-        () async {
-      final routine = await createRoutine();
+    test(
+      'una rutina sin metadata no muestra huecos y se puede rellenar',
+      () async {
+        final routine = await createRoutine();
 
-      final stored = await repo.getRoutine(routine.id);
-      expect(stored!.category, isNull);
-      expect(stored.level, isNull);
-      expect(stored.goal, isNull);
-      expect(stored.targetDays, isNull);
+        final stored = await repo.getRoutine(routine.id);
+        expect(stored!.category, isNull);
+        expect(stored.level, isNull);
+        expect(stored.goal, isNull);
+        expect(stored.targetDays, isNull);
 
-      // Metadatos en blanco: se guardan como null, no como vacío.
-      await repo.updateRoutineMetadata(routine.id, level: '   ');
-      await repo.updateRoutineMetadata(
-        routine.id,
-        category: 'Torso-Pierna',
-        targetDays: 4,
-      );
+        // Metadatos en blanco: se guardan como null, no como vacío.
+        await repo.updateRoutineMetadata(routine.id, level: '   ');
+        await repo.updateRoutineMetadata(
+          routine.id,
+          category: 'Torso-Pierna',
+          targetDays: 4,
+        );
 
-      final updated = await repo.getRoutine(routine.id);
-      expect(updated!.category, 'Torso-Pierna');
-      expect(updated.targetDays, 4);
-      expect(updated.level, isNull);
-      expect(updated.name, 'Tren superior');
+        final updated = await repo.getRoutine(routine.id);
+        expect(updated!.category, 'Torso-Pierna');
+        expect(updated.targetDays, 4);
+        expect(updated.level, isNull);
+        expect(updated.name, 'Tren superior');
 
-      final payloads = enqueued
-          .where((row) =>
-              row.table == 'routines' &&
-              jsonDecode(row.payload)['id'] == routine.id)
-          .toList();
-      final last = jsonDecode(payloads.last.payload) as Map<String, dynamic>;
-      expect(last['category'], 'Torso-Pierna');
-      expect(last['target_days'], 4);
-      expect(last.containsKey('level'), isFalse);
-      expect(last.containsKey('category'), isTrue);
+        final payloads = enqueued
+            .where(
+              (row) =>
+                  row.table == 'routines' &&
+                  jsonDecode(row.payload)['id'] == routine.id,
+            )
+            .toList();
+        final last = jsonDecode(payloads.last.payload) as Map<String, dynamic>;
+        expect(last['category'], 'Torso-Pierna');
+        expect(last['target_days'], 4);
+        expect(last.containsKey('level'), isFalse);
+        expect(last.containsKey('category'), isTrue);
 
-      final row = buildRemoteRow(
-        table: 'routines',
-        payloadJson: payloads.last.payload,
-        userId: 'user-1',
-      );
-      expect(row['category'], 'Torso-Pierna');
-      expect(row['target_days'], 4);
-      expect(row.containsKey('level'), isFalse);
-    });
+        final row = buildRemoteRow(
+          table: 'routines',
+          payloadJson: payloads.last.payload,
+          userId: 'user-1',
+        );
+        expect(row['category'], 'Torso-Pierna');
+        expect(row['target_days'], 4);
+        expect(row.containsKey('level'), isFalse);
+      },
+    );
   });
 }

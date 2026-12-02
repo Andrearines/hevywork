@@ -38,8 +38,7 @@ void main() {
     await localDb.delete(localDb.workoutSets).go();
     await localDb.delete(localDb.workoutExercises).go();
     await localDb.delete(localDb.workouts).go();
-    await (localDb.update(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
+    await (localDb.update(localDb.localProfiles)..where((t) => t.id.equals(1)))
         .write(const LocalProfilesCompanion(lastActiveWorkoutId: Value(null)));
   });
 
@@ -59,8 +58,10 @@ void main() {
       expect(theme.brightness, Brightness.dark);
       expect(theme.scaffoldBackgroundColor, kSurface);
       expect(theme.colorScheme.surface, kSurface);
-      expect(theme.colorScheme.surfaceContainerHighest,
-          kSurfaceContainerHighest);
+      expect(
+        theme.colorScheme.surfaceContainerHighest,
+        kSurfaceContainerHighest,
+      );
       expect(theme.colorScheme.primary, kPrimary);
       expect(theme.splashFactory, NoSplash.splashFactory);
       expect(theme.appBarTheme.elevation, 0);
@@ -100,8 +101,9 @@ void main() {
   });
 
   group('Navegación de 4 destinos', () {
-    testWidgets('la barra inferior trae los cuatro destinos del designer',
-        (tester) async {
+    testWidgets('la barra inferior trae los cuatro destinos del designer', (
+      tester,
+    ) async {
       await tester.pumpWidget(const HevyWorkApp());
       await tester.pumpAndSettle();
 
@@ -118,7 +120,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('la cabecera muestra el logo en lugar de texto', (tester) async {
+    testWidgets('la cabecera muestra el logo en lugar de texto', (
+      tester,
+    ) async {
       await tester.pumpWidget(const HevyWorkApp());
       await tester.pumpAndSettle();
 
@@ -150,8 +154,9 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('el icono de búsqueda abre el catálogo desde Entrenar',
-        (tester) async {
+    testWidgets('el icono de búsqueda abre el catálogo desde Entrenar', (
+      tester,
+    ) async {
       await tester.pumpWidget(const HevyWorkApp());
       await tester.pumpAndSettle();
 
@@ -191,11 +196,11 @@ void main() {
       final workout = await workoutRepository.startWorkout();
       workoutId = workout.id;
       if (age > Duration.zero) {
-        await (localDb.update(localDb.workouts)
-              ..where((t) => t.id.equals(workout.id)))
-            .write(WorkoutsCompanion(
-          startedAt: Value(DateTime.now().subtract(age)),
-        ));
+        await (localDb.update(
+          localDb.workouts,
+        )..where((t) => t.id.equals(workout.id))).write(
+          WorkoutsCompanion(startedAt: Value(DateTime.now().subtract(age))),
+        );
       }
     }
 
@@ -238,9 +243,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
-        final stored = await tester.runAsync(() => (localDb.select(localDb.workouts)
-              ..where((t) => t.id.equals(workoutId)))
-            .getSingle());
+        final stored = await tester.runAsync(
+          () => (localDb.select(
+            localDb.workouts,
+          )..where((t) => t.id.equals(workoutId))).getSingle(),
+        );
         expect(stored?.status, 'abandoned');
         expect(find.byType(LiveWorkoutView), findsNothing);
 
@@ -251,7 +258,9 @@ void main() {
     group('antigua reanudada', () {
       setUp(() => seedSession(const Duration(days: 9)));
 
-      testWidgets('una sesión antigua se reanuda desde el aviso', (tester) async {
+      testWidgets('una sesión antigua se reanuda desde el aviso', (
+        tester,
+      ) async {
         await tester.pumpWidget(const HevyWorkApp());
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));

@@ -13,13 +13,10 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     enqueued = [];
-    Future<void> enqueue(
-      String operation,
-      String table,
-      String payload,
-    ) async {
+    Future<void> enqueue(String operation, String table, String payload) async {
       enqueued.add((operation: operation, table: table, payload: payload));
     }
+
     repo = BodyMetricRepository(db, enqueue: enqueue);
   });
 
@@ -40,8 +37,10 @@ void main() {
     expect(row.weightKg, 82);
     expect(row.measuresJson, contains('102.5'));
     expect(row.notes, 'Mañana');
-    expect(row.localUserId,
-        (await db.select(db.localProfiles).getSingle()).localUserId);
+    expect(
+      row.localUserId,
+      (await db.select(db.localProfiles).getSingle()).localUserId,
+    );
 
     final last = enqueued.last;
     expect(last.operation, 'upsert');
@@ -53,20 +52,22 @@ void main() {
     expect(payload['notes'], 'Mañana');
   });
 
-  test('dos registros el mismo día: el último gana (caso límite 006)',
-      () async {
-    await repo.upsert(
-      date: DateTime(2026, 10, 5),
-      weightKg: 80,
-      measures: const {'chest': 100},
-    );
-    await repo.upsert(date: DateTime(2026, 10, 5, 20), weightKg: 81);
+  test(
+    'dos registros el mismo día: el último gana (caso límite 006)',
+    () async {
+      await repo.upsert(
+        date: DateTime(2026, 10, 5),
+        weightKg: 80,
+        measures: const {'chest': 100},
+      );
+      await repo.upsert(date: DateTime(2026, 10, 5, 20), weightKg: 81);
 
-    final rows = await db.select(db.bodyMetrics).get();
-    expect(rows, hasLength(1));
-    expect(rows.single.weightKg, 81);
-    expect(rows.single.measuresJson, isNull);
-  });
+      final rows = await db.select(db.bodyMetrics).get();
+      expect(rows, hasLength(1));
+      expect(rows.single.weightKg, 81);
+      expect(rows.single.measuresJson, isNull);
+    },
+  );
 
   test('puede haber un registro sin peso, solo medidas', () async {
     await repo.upsert(
@@ -91,8 +92,7 @@ void main() {
     expect(row.bodyFatPct, 18.5);
     expect(row.leanMassKg, 65.2);
 
-    final payload =
-        jsonDecode(enqueued.last.payload) as Map<String, dynamic>;
+    final payload = jsonDecode(enqueued.last.payload) as Map<String, dynamic>;
     expect(payload['body_fat_pct'], 18.5);
     expect(payload['lean_mass_kg'], 65.2);
   });
@@ -120,40 +120,38 @@ void main() {
     );
   });
 
-  test('no admite peso sin sentido, medidas desconocidas ni registro vacío',
-      () async {
-    await expectLater(
-      repo.upsert(date: DateTime(2026, 10, 5), weightKg: 0),
-      throwsArgumentError,
-    );
-    await expectLater(
-      repo.upsert(date: DateTime(2026, 10, 5), weightKg: -3),
-      throwsArgumentError,
-    );
-    await expectLater(
-      repo.upsert(
-        date: DateTime(2026, 10, 5),
-        measures: const {'pecho': 100},
-      ),
-      throwsArgumentError,
-    );
-    await expectLater(
-      repo.upsert(date: DateTime(2026, 10, 5)),
-      throwsArgumentError,
-    );
-    await expectLater(
-      repo.upsert(date: DateTime(2026, 10, 5), notes: '   '),
-      throwsArgumentError,
-    );
-  });
+  test(
+    'no admite peso sin sentido, medidas desconocidas ni registro vacío',
+    () async {
+      await expectLater(
+        repo.upsert(date: DateTime(2026, 10, 5), weightKg: 0),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.upsert(date: DateTime(2026, 10, 5), weightKg: -3),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.upsert(
+          date: DateTime(2026, 10, 5),
+          measures: const {'pecho': 100},
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.upsert(date: DateTime(2026, 10, 5)),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.upsert(date: DateTime(2026, 10, 5), notes: '   '),
+        throwsArgumentError,
+      );
+    },
+  );
 
   test('editar cualquier registro conserva su createdAt (RF-2)', () async {
-    await repo.upsert(
-      date: DateTime(2026, 10, 2),
-      weightKg: 80,
-    );
-    final createdAt =
-        (await db.select(db.bodyMetrics).get()).single.createdAt;
+    await repo.upsert(date: DateTime(2026, 10, 2), weightKg: 80);
+    final createdAt = (await db.select(db.bodyMetrics).get()).single.createdAt;
     await repo.upsert(
       date: DateTime(2026, 10, 2),
       weightKg: 79.5,
@@ -166,57 +164,68 @@ void main() {
     expect(rows.single.createdAt, createdAt);
   });
 
-  test('borrar un registro cualquiera lo elimina y encola el delete (RF-2)',
-      () async {
-    await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 80);
-    await repo.upsert(date: DateTime(2026, 10, 3), weightKg: 79);
-    enqueued.clear();
+  test(
+    'borrar un registro cualquiera lo elimina y encola el delete (RF-2)',
+    () async {
+      await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 80);
+      await repo.upsert(date: DateTime(2026, 10, 3), weightKg: 79);
+      enqueued.clear();
 
-    await repo.delete(DateTime(2026, 10, 1));
+      await repo.delete(DateTime(2026, 10, 1));
 
-    final rows = await db.select(db.bodyMetrics).get();
-    expect(rows, hasLength(1));
-    expect(rows.single.weightKg, 79);
-    expect(enqueued.single.operation, 'delete');
-    expect(enqueued.single.table, 'body_metrics');
-    expect(
-      jsonDecode(enqueued.single.payload),
-      {'date': '2026-10-01T00:00:00.000'},
-    );
-  });
+      final rows = await db.select(db.bodyMetrics).get();
+      expect(rows, hasLength(1));
+      expect(rows.single.weightKg, 79);
+      expect(enqueued.single.operation, 'delete');
+      expect(enqueued.single.table, 'body_metrics');
+      expect(jsonDecode(enqueued.single.payload), {
+        'date': '2026-10-01T00:00:00.000',
+      });
+    },
+  );
 
   test('borrar un día sin registro encola el delete igualmente', () async {
     await repo.delete(DateTime(2026, 10, 1));
     expect(enqueued.single.operation, 'delete');
   });
 
-  test('latestWeightKg devuelve el más reciente y salta días sin peso',
-      () async {
-    await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 82);
-    await repo.upsert(date: DateTime(2026, 10, 3), measures: const {'chest': 100});
-    await repo.upsert(date: DateTime(2026, 10, 5), weightKg: 81);
+  test(
+    'latestWeightKg devuelve el más reciente y salta días sin peso',
+    () async {
+      await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 82);
+      await repo.upsert(
+        date: DateTime(2026, 10, 3),
+        measures: const {'chest': 100},
+      );
+      await repo.upsert(date: DateTime(2026, 10, 5), weightKg: 81);
 
-    expect(await repo.latestWeightKg(), 81);
-  });
+      expect(await repo.latestWeightKg(), 81);
+    },
+  );
 
   test('latestWeightKg es null sin mediciones de peso', () async {
     expect(await repo.latestWeightKg(), isNull);
-    await repo.upsert(date: DateTime(2026, 10, 3), measures: const {'waist': 80});
+    await repo.upsert(
+      date: DateTime(2026, 10, 3),
+      measures: const {'waist': 80},
+    );
     expect(await repo.latestWeightKg(), isNull);
   });
 
-  test('watchRecords emite los registros de más reciente a más antiguo',
-      () async {
-    await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 82);
-    await repo.upsert(date: DateTime(2026, 10, 5), weightKg: 81);
+  test(
+    'watchRecords emite los registros de más reciente a más antiguo',
+    () async {
+      await repo.upsert(date: DateTime(2026, 10, 1), weightKg: 82);
+      await repo.upsert(date: DateTime(2026, 10, 5), weightKg: 81);
 
-    final stream = repo.watchRecords();
-    final records = await stream.first;
-    expect(records.map((r) => r.date).toList(), [
-      DateTime(2026, 10, 5),
-      DateTime(2026, 10, 1),
-    ]);
-  });
+      final stream = repo.watchRecords();
+      final records = await stream.first;
+      expect(records.map((r) => r.date).toList(), [
+        DateTime(2026, 10, 5),
+        DateTime(2026, 10, 1),
+      ]);
+    },
+  );
 
   test('un registro nuevo no elimina ni altera los de otros días', () async {
     await repo.upsert(

@@ -17,35 +17,46 @@ void main() {
     (muscle: 'hamstrings', weeklyVolume: 1800.0, sets: 2, fatigue: 0.1),
   ];
 
-  testWidgets('render con datos no lanza excepción', (WidgetTester tester) async {
+  testWidgets('render con datos no lanza excepción', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: ZoneVolumeChart(zones: stats))),
+      MaterialApp(
+        home: Scaffold(body: ZoneVolumeChart(zones: stats)),
+      ),
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('render con lista vacía no lanza excepción', (WidgetTester tester) async {
+  testWidgets('render con lista vacía no lanza excepción', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: ZoneVolumeChart(zones: const []))),
+      MaterialApp(
+        home: Scaffold(body: ZoneVolumeChart(zones: const [])),
+      ),
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('render con un solo punto no lanza excepción', (WidgetTester tester) async {
+  testWidgets('render con un solo punto no lanza excepción', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: ZoneVolumeChart(zones: [stats.first]))),
+      MaterialApp(
+        home: Scaffold(body: ZoneVolumeChart(zones: [stats.first])),
+      ),
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('etiqueta no contiene el formato viejo kg×series', (WidgetTester tester) async {
+  testWidgets('etiqueta no contiene el formato viejo kg×series', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ZoneVolumeChart(
-            zones: stats,
-            unitSystem: 'metric',
-          ),
+          body: ZoneVolumeChart(zones: stats, unitSystem: 'metric'),
         ),
       ),
     );
@@ -55,31 +66,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('etiqueta cambia con unitSystem imperial', (WidgetTester tester) async {
+  testWidgets('etiqueta cambia con unitSystem imperial', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ZoneVolumeChart(
-            zones: stats,
-            unitSystem: 'imperial',
-          ),
+          body: ZoneVolumeChart(zones: stats, unitSystem: 'imperial'),
         ),
       ),
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('zoneVolumeLabel muestra métrico con ≤ 2 decimales', (WidgetTester tester) async {
+  testWidgets('zoneVolumeLabel muestra métrico con ≤ 2 decimales', (
+    WidgetTester tester,
+  ) async {
     final metricStats = [
-      (muscle: 'pectorals', weeklyVolume: 80.50000000000001, sets: 3, fatigue: 0.8),
+      (
+        muscle: 'pectorals',
+        weeklyVolume: 80.50000000000001,
+        sets: 3,
+        fatigue: 0.8,
+      ),
     ];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ZoneVolumeChart(
-            zones: metricStats,
-            unitSystem: 'metric',
-          ),
+          body: ZoneVolumeChart(zones: metricStats, unitSystem: 'metric'),
         ),
       ),
     );
@@ -87,18 +101,21 @@ void main() {
     // La etiqueta debe tener máximo 2 decimales y no contener el ruido floating-point
   });
 
-  testWidgets('zoneVolumeLabel muestra imperial con lb y ≤ 2 decimales',
-      (WidgetTester tester) async {
+  testWidgets('zoneVolumeLabel muestra imperial con lb y ≤ 2 decimales', (
+    WidgetTester tester,
+  ) async {
     final imperialStats = [
-      (muscle: 'pectorals', weeklyVolume: 80.50000000000001, sets: 3, fatigue: 0.8),
+      (
+        muscle: 'pectorals',
+        weeklyVolume: 80.50000000000001,
+        sets: 3,
+        fatigue: 0.8,
+      ),
     ];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ZoneVolumeChart(
-            zones: imperialStats,
-            unitSystem: 'imperial',
-          ),
+          body: ZoneVolumeChart(zones: imperialStats, unitSystem: 'imperial'),
         ),
       ),
     );

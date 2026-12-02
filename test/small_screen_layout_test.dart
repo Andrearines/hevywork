@@ -42,7 +42,7 @@ void main() {
   tearDownAll(() {
     syncEngine.stop();
     localDb.close();
-});
+  });
 
   Future<void> pumpTab(
     WidgetTester tester,
@@ -61,10 +61,8 @@ void main() {
         theme: buildAppTheme(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            textScaler: MediaQuery.of(context).textScaler.clamp(
-              minScaleFactor: 1.0,
-              maxScaleFactor: 1.3,
-            ),
+            textScaler: MediaQuery.of(context).textScaler
+                .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
           ),
           child: child ?? const SizedBox.shrink(),
         ),
@@ -82,10 +80,7 @@ void main() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: HevyBottomNav(
-                  currentIndex: 0,
-                  onTap: (_) {},
-                ),
+                child: HevyBottomNav(currentIndex: 0, onTap: (_) {}),
               ),
             ],
           ),

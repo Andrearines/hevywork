@@ -78,104 +78,76 @@ void main() {
     });
 
     test('antebrazos y gemelos aparecen en ambas vistas', () {
-      expect(
-        musclesForCanonical('forearms', AnatomyView.front),
-        isNotEmpty,
-      );
-      expect(
-        musclesForCanonical('forearms', AnatomyView.back),
-        isNotEmpty,
-      );
-      expect(
-        musclesForCanonical('calves', AnatomyView.front),
-        isNotEmpty,
-      );
-      expect(
-        musclesForCanonical('calves', AnatomyView.back),
-        isNotEmpty,
-      );
+      expect(musclesForCanonical('forearms', AnatomyView.front), isNotEmpty);
+      expect(musclesForCanonical('forearms', AnatomyView.back), isNotEmpty);
+      expect(musclesForCanonical('calves', AnatomyView.front), isNotEmpty);
+      expect(musclesForCanonical('calves', AnatomyView.back), isNotEmpty);
     });
 
     test('los pies solo van en la frente y las manos en ambas vistas', () {
-      expect(
-        musclesForCanonical('feet', AnatomyView.front),
-        isNotEmpty,
-      );
-      expect(
-        musclesForCanonical('feet', AnatomyView.back),
-        isEmpty,
-      );
-      expect(
-        musclesForCanonical('hands', AnatomyView.front),
-        isNotEmpty,
-      );
-      expect(
-        musclesForCanonical('hands', AnatomyView.back),
-        isNotEmpty,
-      );
+      expect(musclesForCanonical('feet', AnatomyView.front), isNotEmpty);
+      expect(musclesForCanonical('feet', AnatomyView.back), isEmpty);
+      expect(musclesForCanonical('hands', AnatomyView.front), isNotEmpty);
+      expect(musclesForCanonical('hands', AnatomyView.back), isNotEmpty);
     });
   });
 
   group('buildMuscleColors (RF-33)', () {
     test('asigna a cada músculo el color de su canónico', () {
-      final colors = buildMuscleColors(
-        {'pectoralis_major': 1.0},
-        view: AnatomyView.front,
-      );
+      final colors = buildMuscleColors({
+        'pectoralis_major': 1.0,
+      }, view: AnatomyView.front);
 
       expect(colors, isNotEmpty);
       expect(colors.values.toSet(), {kFatigueHot});
     });
 
     test('con vacío no hay colores y la base se ve en gris neutro', () {
-      expect(
-        buildMuscleColors(const {}, view: AnatomyView.front),
-        isEmpty,
-      );
+      expect(buildMuscleColors(const {}, view: AnatomyView.front), isEmpty);
     });
 
     test('cada canónico recibe su color en la vista donde pinta', () {
       // Dorsales (solo espalda) y pecho (solo frente): cada uno tiñe su
       // vista con su color, sin mezclarse entre vistas.
-      final front = buildMuscleColors(
-        {'pectoralis_major': 1.0, 'latissimus_dorsi': 0.0},
-        view: AnatomyView.front,
-      );
+      final front = buildMuscleColors({
+        'pectoralis_major': 1.0,
+        'latissimus_dorsi': 0.0,
+      }, view: AnatomyView.front);
       expect(front.values.toSet(), {kFatigueHot});
 
-      final back = buildMuscleColors(
-        {'pectoralis_major': 1.0, 'latissimus_dorsi': 0.0},
-        view: AnatomyView.back,
-      );
+      final back = buildMuscleColors({
+        'pectoralis_major': 1.0,
+        'latissimus_dorsi': 0.0,
+      }, view: AnatomyView.back);
       expect(back.values.toSet(), {kFatigueCold});
     });
 
     test('los canónicos comparten su color en las dos vistas donde pintan', () {
       // Dorsales (espalda) + pecho (frente): ambos con la máxima fatiga
       // deben cubrir cada vista con su color sin dejar huecos.
-      final colors = buildMuscleColors(
-        {'latissimus_dorsi': 1.0, 'pectoralis_major': 1.0},
-        view: AnatomyView.back,
-      );
+      final colors = buildMuscleColors({
+        'latissimus_dorsi': 1.0,
+        'pectoralis_major': 1.0,
+      }, view: AnatomyView.back);
       expect(colors.values.toSet(), {kFatigueHot});
     });
 
     test('una región compartida la pinta el canónico más cargado', () {
       // Romboides y trapecio comparten la espalda media: con trapecio en
       // 0.9 y romboides en 0.1 la región no puede enfriarse.
-      final colors = buildMuscleColors(
-        {'trapezius': 0.9, 'rhomboids': 0.1},
-        view: AnatomyView.back,
-      );
+      final colors = buildMuscleColors({
+        'trapezius': 0.9,
+        'rhomboids': 0.1,
+      }, view: AnatomyView.back);
       expect(colors[Muscle.trapsMiddle], fatigueColor(0.9));
       expect(colors[Muscle.upperTrapezius], fatigueColor(0.9));
     });
 
     test('los romboides no pisan la región de los dorsales', () {
-      final colors = buildMuscleColors(
-        {'latissimus_dorsi': 1.0, 'rhomboids': 0.0},
-        view: AnatomyView.back,
-      );
+      final colors = buildMuscleColors({
+        'latissimus_dorsi': 1.0,
+        'rhomboids': 0.0,
+      }, view: AnatomyView.back);
       expect(colors[Muscle.lats], fatigueColor(1.0));
     });
   });
@@ -229,8 +201,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('pinta el widget muscle_mapper con color y toque',
-        (tester) async {
+    testWidgets('pinta el widget muscle_mapper con color y toque', (
+      tester,
+    ) async {
       String? tapped;
       await tester.pumpWidget(
         MaterialApp(
@@ -255,14 +228,8 @@ void main() {
       expect(tapped, isNull);
     });
 
-    testWidgets('golden: vista frontal con fatiga repartida',
-        (tester) async {
-      await pumpMap(
-        tester,
-        _sampleFront,
-        false,
-        const Key('map-front'),
-      );
+    testWidgets('golden: vista frontal con fatiga repartida', (tester) async {
+      await pumpMap(tester, _sampleFront, false, const Key('map-front'));
       await expectLater(
         find.byKey(const Key('map-front')),
         matchesGoldenFile('goldens/muscle_map_front.png'),
@@ -270,20 +237,16 @@ void main() {
     }, tags: ['golden']);
 
     testWidgets('golden: vista trasera con fatiga repartida', (tester) async {
-      await pumpMap(
-        tester,
-        _sampleBack,
-        true,
-        const Key('map-back'),
-      );
+      await pumpMap(tester, _sampleBack, true, const Key('map-back'));
       await expectLater(
         find.byKey(const Key('map-back')),
         matchesGoldenFile('goldens/muscle_map_back.png'),
       );
     }, tags: ['golden']);
 
-    testWidgets('sin datos el mapa completo se dibuja en gris neutro (RF-5)',
-        (tester) async {
+    testWidgets('sin datos el mapa completo se dibuja en gris neutro (RF-5)', (
+      tester,
+    ) async {
       await pumpMap(tester, const {}, false, const Key('map-empty'));
       await expectLater(
         find.byKey(const Key('map-empty')),

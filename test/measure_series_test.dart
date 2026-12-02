@@ -4,12 +4,12 @@ import 'package:hevywork/domain/body_metrics.dart';
 import 'package:hevywork/domain/measure_series.dart';
 
 BodyMetric record(DateTime date, Map<String, double> measures) => BodyMetric(
-      localUserId: '1',
-      date: date,
-      measuresJson: measures.isEmpty ? null : encodeMeasures(measures),
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-    );
+  localUserId: '1',
+  date: date,
+  measuresJson: measures.isEmpty ? null : encodeMeasures(measures),
+  createdAt: DateTime(2026),
+  updatedAt: DateTime(2026),
+);
 
 void main() {
   final now = DateTime(2026, 10, 13, 9);
@@ -18,7 +18,15 @@ void main() {
 
   group('kEvolutionMeasures y etiquetas', () {
     test('las siete series en orden de los pills del mockup', () {
-      expect(kEvolutionMeasures, ['chest', 'waist', 'arm', 'thigh', 'neck', 'calf', 'hip']);
+      expect(kEvolutionMeasures, [
+        'chest',
+        'waist',
+        'arm',
+        'thigh',
+        'neck',
+        'calf',
+        'hip',
+      ]);
     });
 
     test('cada serie tiene etiqueta corta en español', () {
@@ -61,10 +69,7 @@ void main() {
         measureId: 'chest',
         now: now,
       );
-      expect(
-        [for (final p in series) p.value],
-        [101, 102, 103],
-      );
+      expect([for (final p in series) p.value], [101, 102, 103]);
     });
 
     test('una ventana más corta descarta registros antiguos', () {
@@ -125,7 +130,9 @@ void main() {
     });
 
     test('null si ninguna serie tiene al menos dos puntos', () {
-      final records = [record(today, {'chest': 100})];
+      final records = [
+        record(today, {'chest': 100}),
+      ];
       expect(cumulativeMeasureGrowth(records: records, now: now), isNull);
     });
 
@@ -174,9 +181,7 @@ void main() {
       );
       expect(delta, closeTo(-0.04, 1e-9));
       expect(
-        waistToChestRatioDelta(
-          current: {'waist': 80, 'chest': 100},
-        ),
+        waistToChestRatioDelta(current: {'waist': 80, 'chest': 100}),
         isNull,
       );
     });

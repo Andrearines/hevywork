@@ -184,8 +184,7 @@ ThemeData buildAppTheme() {
       fillColor: kSurfaceContainerHighest,
       hintStyle: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
       labelStyle: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
-      floatingLabelStyle:
-          textTheme.bodyMedium?.copyWith(color: kOnSurface),
+      floatingLabelStyle: textTheme.bodyMedium?.copyWith(color: kOnSurface),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
@@ -223,10 +222,7 @@ ThemeData buildAppTheme() {
 /// Uso: `Theme.of(context).extension<HevyColors>()!.oliveAccent`.
 @immutable
 class HevyColors extends ThemeExtension<HevyColors> {
-  const HevyColors({
-    required this.oliveAccent,
-    required this.surfaceBright,
-  });
+  const HevyColors({required this.oliveAccent, required this.surfaceBright});
 
   final Color oliveAccent;
   final Color surfaceBright;

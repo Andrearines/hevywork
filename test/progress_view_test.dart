@@ -40,7 +40,9 @@ void main() {
     profileRepository = ProfileRepository(localDb);
     photoRepository = PhotoRepository(localDb);
 
-    await localDb.into(localDb.exercises).insert(
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -63,13 +65,10 @@ void main() {
     await localDb.delete(localDb.workoutExercises).go();
     await localDb.delete(localDb.workouts).go();
     // La composición estimada depende del perfil: sin datos entre tests.
-    await (localDb.update(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .write(
-      const LocalProfilesCompanion(
-        sex: Value(null),
-        heightCm: Value(null),
-      ),
+    await (localDb.update(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).write(
+      const LocalProfilesCompanion(sex: Value(null), heightCm: Value(null)),
     );
   });
 
@@ -115,12 +114,14 @@ void main() {
 
   Future<void> seedFinishedWorkouts(int count) async {
     final now = DateTime.now();
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
     for (var i = 1; i <= count; i++) {
       final ended = now.subtract(Duration(days: i));
-      await localDb.into(localDb.workouts).insert(
+      await localDb
+          .into(localDb.workouts)
+          .insert(
             WorkoutsCompanion.insert(
               id: 'w-$i',
               localUserId: profile.localUserId,
@@ -145,14 +146,16 @@ void main() {
     int hamstringsDaysAgo = 0,
   }) async {
     final now = DateTime.now();
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
     for (final entry in const [
       ('lat-pulldown', 'lats'),
       ('roman-deadlift', 'hamstrings'),
     ]) {
-      await localDb.into(localDb.exercises).insert(
+      await localDb
+          .into(localDb.exercises)
+          .insert(
             ExercisesCompanion.insert(
               id: entry.$1,
               name: entry.$1,
@@ -172,7 +175,9 @@ void main() {
       required int daysAgo,
     }) async {
       final ended = now.subtract(Duration(days: daysAgo, hours: 1));
-      await localDb.into(localDb.workouts).insert(
+      await localDb
+          .into(localDb.workouts)
+          .insert(
             WorkoutsCompanion.insert(
               id: workoutId,
               localUserId: profile.localUserId,
@@ -182,7 +187,9 @@ void main() {
             ),
           );
       final workoutExerciseId = 'we-$exerciseId';
-      await localDb.into(localDb.workoutExercises).insert(
+      await localDb
+          .into(localDb.workoutExercises)
+          .insert(
             WorkoutExercisesCompanion.insert(
               id: workoutExerciseId,
               workoutId: workoutId,
@@ -190,7 +197,9 @@ void main() {
               orderIndex: 0,
             ),
           );
-      await localDb.into(localDb.workoutSets).insert(
+      await localDb
+          .into(localDb.workoutSets)
+          .insert(
             WorkoutSetsCompanion.insert(
               id: 'ws-$exerciseId',
               workoutExerciseId: workoutExerciseId,
@@ -218,25 +227,27 @@ void main() {
 
   /// Fila de la tabla de zonas con el fondo de selección.
   Finder selectedZoneRow(String title) => find.ancestor(
-        of: find.text(title),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is AnimatedContainer &&
-              widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).color ==
-                  kSurfaceContainerHigh,
-        ),
-      );
+    of: find.text(title),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is AnimatedContainer &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == kSurfaceContainerHigh,
+    ),
+  );
 
-  testWidgets('sin metas ni registros muestra estado vacío ProgressView',
-      (tester) async {
+  testWidgets('sin metas ni registros muestra estado vacío ProgressView', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     expect(find.text('Peso y medidas'), findsOneWidget);
     expect(find.text('Nueva Medida'), findsOneWidget);
     expect(
-      find.text('Pésate cada mañana y guarda tus medidas para ver la '
-          'tendencia aquí.'),
+      find.text(
+        'Pésate cada mañana y guarda tus medidas para ver la '
+        'tendencia aquí.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Registra tu peso para ver la tendencia'), findsOneWidget);
@@ -247,43 +258,47 @@ void main() {
   });
 
   testWidgets(
-      'la sección de distribución muscular abre con mapa, toggle y leyenda '
-      '(RF-24)', (tester) async {
-    await pumpView(tester);
+    'la sección de distribución muscular abre con mapa, toggle y leyenda '
+    '(RF-24)',
+    (tester) async {
+      await pumpView(tester);
 
-    expect(find.text('Distribución Muscular'), findsOneWidget);
-    expect(
-      find.text('Volumen semanal y estado de fatiga'),
-      findsOneWidget,
-    );
-    expect(find.text('Frente'), findsOneWidget);
-    expect(find.text('Espalda'), findsOneWidget);
-    expect(find.textContaining('Alto'), findsOneWidget);
-    expect(find.textContaining('Óptimo'), findsOneWidget);
-    expect(find.textContaining('Recuperado'), findsOneWidget);
-    expect(find.text('Interactivo'), findsOneWidget);
-    expect(find.textContaining('ZONAS'), findsOneWidget);
-    // Sin sesiones el cache está vacío: aviso en lugar de datos.
-    expect(
-      find.text('Termina sesiones de entrenamiento para ver qué '
-          'músculos están fatigados y cuáles están frescos.'),
-      findsOneWidget,
-    );
+      expect(find.text('Distribución Muscular'), findsOneWidget);
+      expect(find.text('Volumen semanal y estado de fatiga'), findsOneWidget);
+      expect(find.text('Frente'), findsOneWidget);
+      expect(find.text('Espalda'), findsOneWidget);
+      expect(find.textContaining('Alto'), findsOneWidget);
+      expect(find.textContaining('Óptimo'), findsOneWidget);
+      expect(find.textContaining('Recuperado'), findsOneWidget);
+      expect(find.text('Interactivo'), findsOneWidget);
+      expect(find.textContaining('ZONAS'), findsOneWidget);
+      // Sin sesiones el cache está vacío: aviso en lugar de datos.
+      expect(
+        find.text(
+          'Termina sesiones de entrenamiento para ver qué '
+          'músculos están fatigados y cuáles están frescos.',
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Espalda'));
-    await tester.pump();
-    expect(find.byType(MuscleMap), findsOneWidget);
+      await tester.tap(find.text('Espalda'));
+      await tester.pump();
+      expect(find.byType(MuscleMap), findsOneWidget);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
-  testWidgets('con sesiones muestra los músculos más fatigados (RF-6)',
-      (tester) async {
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+  testWidgets('con sesiones muestra los músculos más fatigados (RF-6)', (
+    tester,
+  ) async {
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
     final now = DateTime.now();
-    await localDb.into(localDb.workouts).insert(
+    await localDb
+        .into(localDb.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: 'w-fat',
             localUserId: profile.localUserId,
@@ -292,7 +307,9 @@ void main() {
             endedAt: Value(now),
           ),
         );
-    await localDb.into(localDb.workoutExercises).insert(
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: 'we-fat',
             workoutId: 'w-fat',
@@ -300,7 +317,9 @@ void main() {
             orderIndex: 0,
           ),
         );
-    await localDb.into(localDb.workoutSets).insert(
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: 'set-fat',
             workoutExerciseId: 'we-fat',
@@ -324,7 +343,9 @@ void main() {
     // Réplica del bug: el puente de glúteos trae `target: glutes` pero
     // `muscle_group: hamstrings` (el primer secundario). El mapa debe
     // encender los glúteos en rojo, no los isquios.
-    await localDb.into(localDb.exercises).insert(
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'glute-bridge',
             name: 'Puente de glúteos',
@@ -334,11 +355,13 @@ void main() {
             muscleGroup: 'hamstrings',
           ),
         );
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
     final now = DateTime.now();
-    await localDb.into(localDb.workouts).insert(
+    await localDb
+        .into(localDb.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: 'w-glutes',
             localUserId: profile.localUserId,
@@ -347,7 +370,9 @@ void main() {
             endedAt: Value(now),
           ),
         );
-    await localDb.into(localDb.workoutExercises).insert(
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: 'we-glutes',
             workoutId: 'w-glutes',
@@ -355,7 +380,9 @@ void main() {
             orderIndex: 0,
           ),
         );
-    await localDb.into(localDb.workoutSets).insert(
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: 'set-glutes',
             workoutExerciseId: 'we-glutes',
@@ -392,8 +419,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('una meta activa muestra su % de cumplimiento (H3)',
-      (tester) async {
+  testWidgets('una meta activa muestra su % de cumplimiento (H3)', (
+    tester,
+  ) async {
     await goalRepository.createGoal(type: 'consistency', targetValue: 4);
     await seedFinishedWorkouts(2);
     await pumpView(tester);
@@ -405,72 +433,78 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('los objetivos se limitan a 3 tarjetas con scroll interno (RF-13)',
-      (tester) async {
-    await goalRepository.createGoal(type: 'bodyweight', targetValue: 85);
-    await goalRepository.createGoal(type: 'consistency', targetValue: 4);
-    await goalRepository.createGoal(
-      type: 'strength',
-      targetValue: 100,
-      metricRef: 'bench-press',
-    );
-    await pumpView(tester);
-
-    expect(
-      find.descendant(
-        of: find.byType(CappedScroll),
-        matching: find.byType(SingleChildScrollView),
-      ),
-      findsNothing,
-    );
-
-    await goalRepository.createGoal(
-      type: 'volume',
-      targetValue: 1000,
-      period: 'weekly',
-      metricRef: 'bench-press',
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.pump();
-
-    final capped = find.byType(CappedScroll);
-    expect(capped, findsOneWidget);
-    expect(
-      find.descendant(of: capped, matching: find.byType(SingleChildScrollView)),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(capped);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final section = tester.getRect(capped);
-    final titles = const ['Peso corporal', 'Constancia', 'Fuerza', 'Volumen'];
-
-    bool visible(String title) {
-      final rect = tester.getRect(
-        find.descendant(of: capped, matching: find.text(title)),
+  testWidgets(
+    'los objetivos se limitan a 3 tarjetas con scroll interno (RF-13)',
+    (tester) async {
+      await goalRepository.createGoal(type: 'bodyweight', targetValue: 85);
+      await goalRepository.createGoal(type: 'consistency', targetValue: 4);
+      await goalRepository.createGoal(
+        type: 'strength',
+        targetValue: 100,
+        metricRef: 'bench-press',
       );
-      return rect.top >= section.top && rect.bottom <= section.bottom;
-    }
+      await pumpView(tester);
 
-    final hidden = titles.where((title) => !visible(title)).toList();
-    expect(hidden, hasLength(1));
+      expect(
+        find.descendant(
+          of: find.byType(CappedScroll),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsNothing,
+      );
 
-    await tester.drag(capped, const Offset(0, -260));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+      await goalRepository.createGoal(
+        type: 'volume',
+        targetValue: 1000,
+        period: 'weekly',
+        metricRef: 'bench-press',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump();
 
-    expect(tester.getRect(capped).top, closeTo(section.top, 2.0));
-    expect(visible(hidden.single), isTrue);
+      final capped = find.byType(CappedScroll);
+      expect(capped, findsOneWidget);
+      expect(
+        find.descendant(
+          of: capped,
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(capped);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
 
-    await unmount(tester);
-  });
+      final section = tester.getRect(capped);
+      final titles = const ['Peso corporal', 'Constancia', 'Fuerza', 'Volumen'];
 
-  testWidgets('añadir registro guarda y dispara el logro de la meta',
-      (tester) async {
+      bool visible(String title) {
+        final rect = tester.getRect(
+          find.descendant(of: capped, matching: find.text(title)),
+        );
+        return rect.top >= section.top && rect.bottom <= section.bottom;
+      }
+
+      final hidden = titles.where((title) => !visible(title)).toList();
+      expect(hidden, hasLength(1));
+
+      await tester.drag(capped, const Offset(0, -260));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tester.getRect(capped).top, closeTo(section.top, 2.0));
+      expect(visible(hidden.single), isTrue);
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets('añadir registro guarda y dispara el logro de la meta', (
+    tester,
+  ) async {
     await bodyMetricRepository.upsert(
       date: BodyMetricRepository.dayOf(DateTime.now())
           .subtract(const Duration(days: 3)),
@@ -484,10 +518,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Nuevo registro'), findsOneWidget);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Peso (kg)'),
-      '84',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Peso (kg)'), '84');
     await tester.tap(find.text('Guardar registro'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -524,8 +555,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('los registros muestran medidas y deltas frente al anterior',
-      (tester) async {
+  testWidgets('los registros muestran medidas y deltas frente al anterior', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(
       date: today.subtract(const Duration(days: 2)),
@@ -567,10 +599,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Editar registro'), findsOneWidget);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Peso (kg)'),
-      '79.5',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Peso (kg)'), '79.5');
     await tester.tap(find.text('Guardar registro'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -584,8 +613,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('borrar un registro pide confirmación y lo elimina (RF-2)',
-      (tester) async {
+  testWidgets('borrar un registro pide confirmación y lo elimina (RF-2)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(date: today, weightKg: 80);
     await pumpView(tester);
@@ -598,10 +628,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(
-      find.textContaining('¿Borrar el registro del'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('¿Borrar el registro del'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(TextButton, 'Borrar'));
     await tester.pump();
@@ -639,8 +666,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('editar abre el editor con los valores cargados (RF-2)',
-      (tester) async {
+  testWidgets('editar abre el editor con los valores cargados (RF-2)', (
+    tester,
+  ) async {
     await goalRepository.createGoal(
       type: 'strength',
       targetValue: 80,
@@ -657,42 +685,48 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Editar meta'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'Press de banca'), findsOneWidget);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Press de banca'),
+      findsOneWidget,
+    );
 
     await unmount(tester);
   });
 
-  testWidgets('la tarjeta de peso muestra valor, ritmo del mes y meta (RF-23)',
-      (tester) async {
-    final today = BodyMetricRepository.dayOf(DateTime.now());
-    await bodyMetricRepository.upsert(
-      date: today.subtract(const Duration(days: 20)),
-      weightKg: 79.6,
-    );
-    await bodyMetricRepository.upsert(
-      date: today.subtract(const Duration(days: 10)),
-      weightKg: 79,
-    );
-    await bodyMetricRepository.upsert(date: today, weightKg: 78.4);
-    await goalRepository.createGoal(
-      type: 'bodyweight',
-      targetValue: 76,
-      deadline: today.add(const Duration(days: 30)),
-    );
-    await pumpView(tester);
+  testWidgets(
+    'la tarjeta de peso muestra valor, ritmo del mes y meta (RF-23)',
+    (tester) async {
+      final today = BodyMetricRepository.dayOf(DateTime.now());
+      await bodyMetricRepository.upsert(
+        date: today.subtract(const Duration(days: 20)),
+        weightKg: 79.6,
+      );
+      await bodyMetricRepository.upsert(
+        date: today.subtract(const Duration(days: 10)),
+        weightKg: 79,
+      );
+      await bodyMetricRepository.upsert(date: today, weightKg: 78.4);
+      await goalRepository.createGoal(
+        type: 'bodyweight',
+        targetValue: 76,
+        deadline: today.add(const Duration(days: 30)),
+      );
+      await pumpView(tester);
 
-    expect(find.text('PESO CORPORAL'), findsOneWidget);
-    expect(find.text('78.40'), findsOneWidget);
-    expect(find.text('-1.20 kg este mes'), findsOneWidget);
-    expect(find.textContaining('Meta:', findRichText: true), findsOneWidget);
-    expect(find.text('Hoy (78.40)'), findsOneWidget);
-    expect(find.textContaining('79.60)'), findsOneWidget);
+      expect(find.text('PESO CORPORAL'), findsOneWidget);
+      expect(find.text('78.40'), findsOneWidget);
+      expect(find.text('-1.20 kg este mes'), findsOneWidget);
+      expect(find.textContaining('Meta:', findRichText: true), findsOneWidget);
+      expect(find.text('Hoy (78.40)'), findsOneWidget);
+      expect(find.textContaining('79.60)'), findsOneWidget);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
-  testWidgets('en imperial la tarjeta de peso presenta lb (RF-4)',
-      (tester) async {
+  testWidgets('en imperial la tarjeta de peso presenta lb (RF-4)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(
       date: today.subtract(const Duration(days: 10)),
@@ -720,8 +754,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('sin meta activa la tarjeta no muestra la meta (RF-23)',
-      (tester) async {
+  testWidgets('sin meta activa la tarjeta no muestra la meta (RF-23)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(date: today, weightKg: 80);
     await pumpView(tester);
@@ -747,8 +782,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('con un solo registro la tendencia muestra el aviso (RF-3)',
-      (tester) async {
+  testWidgets('con un solo registro la tendencia muestra el aviso (RF-3)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(date: today, weightKg: 80);
     await pumpView(tester);
@@ -757,7 +793,6 @@ void main() {
 
     await unmount(tester);
   });
-
 
   testWidgets('sin medidas las secciones nuevas muestran su estado vacío '
       '(RF-37)', (tester) async {
@@ -804,8 +839,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('021/T-002 CA-16: dispositivos convierten el peso, no la grasa',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: dispositivos convierten el peso, no la grasa', (
+    tester,
+  ) async {
     Future<void> pumpDevices(String unitSystem) async {
       await tester.pumpWidget(
         UnitSystemScope(
@@ -838,8 +874,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('composición: grasa, masa magra y Δ (spec 009, RF-3)',
-      (tester) async {
+  testWidgets('composición: grasa, masa magra y Δ (spec 009, RF-3)', (
+    tester,
+  ) async {
     final now = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(
       date: now.subtract(const Duration(days: 30)),
@@ -902,8 +939,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('composición y dispositivos enlazan a sus specs (009/011)',
-      (tester) async {
+  testWidgets('composición y dispositivos enlazan a sus specs (009/011)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(date: today, weightKg: 80);
     await pumpView(tester);
@@ -921,96 +959,101 @@ void main() {
   });
 
   testWidgets(
-      'tocar el mapa en una región resalta su fila de la tabla (viceversa)',
-      (tester) async {
-    await seedZoneData();
-    await pumpView(tester);
-    await tester.pumpAndSettle();
+    'tocar el mapa en una región resalta su fila de la tabla (viceversa)',
+    (tester) async {
+      await seedZoneData();
+      await pumpView(tester);
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Espalda'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Espalda'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Espalda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Espalda'));
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byType(MuscleMap));
-    await tester.pumpAndSettle();
-    final mapRect = tester.getRect(find.byType(MuscleMap));
+      await tester.ensureVisible(find.byType(MuscleMap));
+      await tester.pumpAndSettle();
+      final mapRect = tester.getRect(find.byType(MuscleMap));
 
-    // El SVG se pinta con `BoxFit.contain`: el barrido va por el espacio del
-    // viewBox para que los toques caigan sobre la silueta, no al lado.
-    const viewBox = Size(676.49, 1203.49);
-    final scale = math.min(
-      mapRect.width / viewBox.width,
-      mapRect.height / viewBox.height,
-    );
-    final offsetX = (mapRect.width - viewBox.width * scale) / 2;
-    final offsetY = (mapRect.height - viewBox.height * scale) / 2;
-    Offset svgPoint(double x, double y) => Offset(
-          mapRect.left + offsetX + x * scale,
-          mapRect.top + offsetY + y * scale,
-        );
+      // El SVG se pinta con `BoxFit.contain`: el barrido va por el espacio del
+      // viewBox para que los toques caigan sobre la silueta, no al lado.
+      const viewBox = Size(676.49, 1203.49);
+      final scale = math.min(
+        mapRect.width / viewBox.width,
+        mapRect.height / viewBox.height,
+      );
+      final offsetX = (mapRect.width - viewBox.width * scale) / 2;
+      final offsetY = (mapRect.height - viewBox.height * scale) / 2;
+      Offset svgPoint(double x, double y) => Offset(
+        mapRect.left + offsetX + x * scale,
+        mapRect.top + offsetY + y * scale,
+      );
 
-    Offset? latsPoint;
-    Offset? hamstringsPoint;
-    for (var y = 20.0;
-        y < viewBox.height &&
-            (latsPoint == null || hamstringsPoint == null);
-        y += 40) {
-      for (var x = 20.0;
-          x < viewBox.width &&
-              (latsPoint == null || hamstringsPoint == null);
-          x += 40) {
-        final point = svgPoint(x, y);
-        await tester.tapAt(point);
-        await tester.pump();
-        final mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
-        if (mapper.activeMuscles.contains(Muscle.lats)) latsPoint ??= point;
-        if (mapper.activeMuscles.contains(Muscle.lateralHamstrings)) {
-          hamstringsPoint ??= point;
+      Offset? latsPoint;
+      Offset? hamstringsPoint;
+      for (
+        var y = 20.0;
+        y < viewBox.height && (latsPoint == null || hamstringsPoint == null);
+        y += 40
+      ) {
+        for (
+          var x = 20.0;
+          x < viewBox.width && (latsPoint == null || hamstringsPoint == null);
+          x += 40
+        ) {
+          final point = svgPoint(x, y);
+          await tester.tapAt(point);
+          await tester.pump();
+          final mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
+          if (mapper.activeMuscles.contains(Muscle.lats)) latsPoint ??= point;
+          if (mapper.activeMuscles.contains(Muscle.lateralHamstrings)) {
+            hamstringsPoint ??= point;
+          }
         }
       }
-    }
 
-    expect(
-      latsPoint,
-      isNotNull,
-      reason: 'la silueta de espalda tiene una región que selecciona dorsales',
-    );
-    expect(
-      hamstringsPoint,
-      isNotNull,
-      reason: 'la silueta de espalda tiene una región que selecciona isquios',
-    );
+      expect(
+        latsPoint,
+        isNotNull,
+        reason:
+            'la silueta de espalda tiene una región que selecciona dorsales',
+      );
+      expect(
+        hamstringsPoint,
+        isNotNull,
+        reason: 'la silueta de espalda tiene una región que selecciona isquios',
+      );
 
-    var mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
-    if (!mapper.activeMuscles.contains(Muscle.lats)) {
-      await tester.tapAt(latsPoint!);
-      await tester.pump();
-    }
-    await tester.pumpAndSettle();
+      var mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
+      if (!mapper.activeMuscles.contains(Muscle.lats)) {
+        await tester.tapAt(latsPoint!);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
 
-    mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
-    expect(mapper.activeMuscles, contains(Muscle.lats));
-    expect(
-      mapper.activeMuscles,
-      isNot(contains(Muscle.lateralHamstrings)),
-      reason: 'al marcar dorsales no deben quedar marcados los isquios',
-    );
+      mapper = tester.widget<MuscleMapper>(find.byType(MuscleMapper));
+      expect(mapper.activeMuscles, contains(Muscle.lats));
+      expect(
+        mapper.activeMuscles,
+        isNot(contains(Muscle.lateralHamstrings)),
+        reason: 'al marcar dorsales no deben quedar marcados los isquios',
+      );
 
-    await tester.dragUntilVisible(
-      find.text('Dorsales'),
-      find.byType(ListView).first,
-      const Offset(0, -400),
-    );
-    await tester.pumpAndSettle();
-    expect(selectedZoneRow('Dorsales'), findsOneWidget);
-    expect(selectedZoneRow('Isquios'), findsNothing);
+      await tester.dragUntilVisible(
+        find.text('Dorsales'),
+        find.byType(ListView).first,
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      expect(selectedZoneRow('Dorsales'), findsOneWidget);
+      expect(selectedZoneRow('Isquios'), findsNothing);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
-  testWidgets('el estado de la fila acompaña al color del mapa (RF-24)',
-      (tester) async {
+  testWidgets('el estado de la fila acompaña al color del mapa (RF-24)', (
+    tester,
+  ) async {
     // Cache limpio: la fila tiene que releerse tras el recálculo de apertura.
     await localDb.delete(localDb.muscleFatigue).go();
     // Dorsales hoy (primario → «Alto») e isquios hace 4 días (ya recuperado):
@@ -1026,10 +1069,7 @@ void main() {
     // Isquios entrenados hace 4 días: chip «Recuperado» en azul dentro
     // de su propia fila (la lista muestra las 17 zonas del mapa).
     final isquiosRow = find
-        .ancestor(
-          of: find.text('Isquios'),
-          matching: find.byType(Row),
-        )
+        .ancestor(of: find.text('Isquios'), matching: find.byType(Row))
         .first;
     final recuperado = tester.widget<Text>(
       find.descendant(of: isquiosRow, matching: find.text('Recuperado')),
@@ -1048,8 +1088,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('la cabecera cambia el rango de la tendencia (RF-22)',
-      (tester) async {
+  testWidgets('la cabecera cambia el rango de la tendencia (RF-22)', (
+    tester,
+  ) async {
     await pumpView(tester);
     expect(find.text('Últimos 30 días'), findsOneWidget);
 

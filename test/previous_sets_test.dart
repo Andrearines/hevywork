@@ -11,41 +11,44 @@ void main() {
     double weightKg = 60,
     int reps = 8,
     int rir = 2,
-  }) =>
-      HistorySet(
-        exerciseId: exerciseId,
-        sessionEndedAt: endedAt ?? DateTime(2026, 10, 1, 10),
-        setOrderIndex: order,
-        completed: completed,
-        setType: setType,
-        weightKg: weightKg,
-        reps: reps,
-        rir: rir,
-      );
+  }) => HistorySet(
+    exerciseId: exerciseId,
+    sessionEndedAt: endedAt ?? DateTime(2026, 10, 1, 10),
+    setOrderIndex: order,
+    completed: completed,
+    setType: setType,
+    weightKg: weightKg,
+    reps: reps,
+    rir: rir,
+  );
 
   group('previousSessionSets', () {
     test('usa solo la sesión anterior más reciente y conserva el orden', () {
       final result = previousSessionSets([
         historySet(
-            endedAt: DateTime(2026, 10, 1, 10),
-            order: 1,
-            weightKg: 60,
-            reps: 8),
+          endedAt: DateTime(2026, 10, 1, 10),
+          order: 1,
+          weightKg: 60,
+          reps: 8,
+        ),
         historySet(
-            endedAt: DateTime(2026, 10, 1, 10),
-            order: 2,
-            weightKg: 70,
-            reps: 6),
+          endedAt: DateTime(2026, 10, 1, 10),
+          order: 2,
+          weightKg: 70,
+          reps: 6,
+        ),
         historySet(
-            endedAt: DateTime(2026, 10, 3, 10),
-            order: 1,
-            weightKg: 80,
-            reps: 5),
+          endedAt: DateTime(2026, 10, 3, 10),
+          order: 1,
+          weightKg: 80,
+          reps: 5,
+        ),
         historySet(
-            endedAt: DateTime(2026, 10, 3, 10),
-            order: 2,
-            weightKg: 85,
-            reps: 4),
+          endedAt: DateTime(2026, 10, 3, 10),
+          order: 2,
+          weightKg: 85,
+          reps: 4,
+        ),
       ], before: DateTime(2026, 10, 5));
 
       expect(result['bench'], isNotNull);
@@ -68,10 +71,8 @@ void main() {
 
     test('excluye sesiones que no terminan antes de `before`', () {
       final result = previousSessionSets([
-        historySet(
-            endedAt: DateTime(2026, 10, 5, 9), weightKg: 60, reps: 8),
-        historySet(
-            endedAt: DateTime(2026, 10, 5, 10), weightKg: 70, reps: 6),
+        historySet(endedAt: DateTime(2026, 10, 5, 9), weightKg: 60, reps: 8),
+        historySet(endedAt: DateTime(2026, 10, 5, 10), weightKg: 70, reps: 6),
       ], before: DateTime(2026, 10, 5, 10));
 
       expect(result['bench'], hasLength(1));

@@ -223,6 +223,11 @@ delete queda protegido por la misma política. No se crea una tabla remota gener
 - Quitar/reemplazar imagen no elimina el ejercicio ni su historial. El borrado del
   objeto usa la última clave remota conocida; un fallo deja `pending_delete` y no
   pierde la intención.
+- **Control efectivo (D-181, §17):** la 022 no altera grants de tabla de
+  `storage.objects`. `anon` conserva los grants de la plataforma, pero RLS es el
+  control: no hay políticas anónimas de escritura y la lectura pública se limita a
+  los buckets públicos de 014/GIFs. `has_table_privilege` no se usa como prueba de
+  denegación.
 
 ## 6. Estado de sincronización — T-006/v21
 
@@ -626,3 +631,31 @@ planificación.
 - **Fuera del cierre:** observación chart textScaler diferida; MapLibre investigación
   independiente, no implementación. Registro documental sin código/tests/MapLibre/
   pubspec/PNG, suite, Git ni hosted.
+
+## 17. Enmienda D-181 — grants de tabla vs acceso efectivo en Storage (2026-12-02)
+
+- **Estado:** **IMPLEMENTADA LOCAL, PENDIENTE DE REVISIÓN**. Sustituye a
+  D-179/D-180, que quedan como registro histórico.
+- **Decisión:** la 022 elimina `SET ROLE supabase_storage_admin`,
+  `REVOKE ALL ON TABLE storage.objects FROM anon`, `RESET ROLE` y el
+  `GRANT SELECT, INSERT, UPDATE, DELETE ... TO authenticated`. Conserva bucket,
+  cuatro policies, tablas, claim y el resto. 022 = **52 sentencias**, SHA-256
+  `c7ac9cf78a8d013e2c4ad9a22d510287932263df9e32444fcebf7ac61cfc7a7b`; 014 sigue en 6.
+- **Grants reales:** `storage.objects` pertenece a `supabase_storage_admin`;
+  `anon=arwd` y `authenticated=arwd` tienen ese grantor. `authenticated` ya dispone de
+  lo necesario para upload/upsert; el `GRANT` de la 022 era redundante. `anon` conserva
+  SELECT/INSERT/UPDATE/DELETE de tabla.
+- **Control efectivo:** RLS sobre `storage.objects`. `anon` no tiene políticas de
+  INSERT/UPDATE/DELETE; `custom-exercise-images` no tiene política anónima de lectura;
+  `profile-photos` (014) mantiene su política pública de SELECT y se verifica que
+  `exercise-media` (GIFs) sea público. La diferencia es deliberada: **tener un grant no
+  equivale a poder acceder a filas**; RLS filtra. `has_table_privilege` no demuestra
+  denegación mientras el grant exista.
+- **Verificación:** `preflight` bloquea si `storage.objects` no tiene RLS o si existe
+  una política permisiva `anon`/`public` de escritura. `verify` repite esas
+  comprobaciones, comprueba la política pública de 014, mide como rol `anon` que el
+  bucket privado devuelve 0 filas y hace `GET` público a muestras de
+  `profile-photos`/`exercise-media` (200). Sin `service_role` para medir RLS.
+- **Riesgo aceptado R-022-02:** `anon` conserva grants de tabla; una política futura
+  permisiva `TO anon/public` de escritura abriría escritura anónima. Se acepta con los
+  checks anteriores; si RLS no está habilitado, la estrategia no es válida y se aborta.

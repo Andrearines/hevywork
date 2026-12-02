@@ -22,8 +22,8 @@ class MeasuresView extends StatefulWidget {
 }
 
 class _MeasuresViewState extends State<MeasuresView> {
-  late final Stream<List<BodyMetric>> _records =
-      bodyMetricRepository.watchRecords();
+  late final Stream<List<BodyMetric>> _records = bodyMetricRepository
+      .watchRecords();
 
   Future<void> _addRecord() async {
     await Navigator.of(context).push(
@@ -132,17 +132,11 @@ class MeasuresSection extends StatelessWidget {
             ),
             child: rows.isEmpty
                 ? const Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 16,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                     child: Text(
                       'Añade medidas a un registro para verlas aquí',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: kOnSurfaceVariant,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: kOnSurfaceVariant, fontSize: 12),
                     ),
                   )
                 : Column(
@@ -177,15 +171,17 @@ class _MeasureRowItem extends StatelessWidget {
     final deltaColor = delta == null
         ? kOnSurfaceVariant
         : delta > 0
-            ? kOnSurface
-            : delta < 0
-                ? kTertiaryContainer
-                : kOnSurfaceVariant;
-    final deltaValue = delta == null ? null : displayLengthCm(delta, unitSystem);
+        ? kOnSurface
+        : delta < 0
+        ? kTertiaryContainer
+        : kOnSurfaceVariant;
+    final deltaValue = delta == null
+        ? null
+        : displayLengthCm(delta, unitSystem);
     final deltaText = deltaValue == null
         ? '—'
         : '${deltaValue > 0 ? '+' : ''}${_fmtValue(deltaValue)} '
-            '$lengthUnit';
+              '$lengthUnit';
 
     final textTheme = Theme.of(context).textTheme;
 
@@ -260,8 +256,10 @@ class _MeasureRowItem extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: kSurfaceContainerHighest,
                     borderRadius: BorderRadius.circular(4),
@@ -302,12 +300,12 @@ String _checkpointLabel(DateTime date) =>
 
 /// Icono Material Symbols de una medida según su nombre del mockup.
 IconData _measureIcon(String id) => switch (measureIconName(id)) {
-      'sports_gymnastics' => Icons.sports_gymnastics,
-      'adjust' => Icons.adjust,
-      'directions_run' => Icons.directions_run,
-      'accessibility_new' => Icons.accessibility_new,
-      _ => Icons.straighten,
-    };
+  'sports_gymnastics' => Icons.sports_gymnastics,
+  'adjust' => Icons.adjust,
+  'directions_run' => Icons.directions_run,
+  'accessibility_new' => Icons.accessibility_new,
+  _ => Icons.straighten,
+};
 
 String _fmtValue(double value) => _thousands(formatDisplay(value));
 

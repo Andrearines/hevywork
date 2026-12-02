@@ -25,7 +25,9 @@ void main() {
       ('bench-press', 'Press de banca'),
       ('squat', 'Sentadilla'),
     ]) {
-      await db.into(db.exercises).insert(
+      await db
+          .into(db.exercises)
+          .insert(
             ExercisesCompanion.insert(
               id: exercise.$1,
               name: exercise.$2,
@@ -47,7 +49,9 @@ void main() {
     required List<SeedSet> sets,
   }) async {
     final itemId = '$workoutId-item-$orderIndex';
-    await db.into(db.workoutExercises).insert(
+    await db
+        .into(db.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: itemId,
             workoutId: workoutId,
@@ -57,7 +61,9 @@ void main() {
         );
     for (var i = 0; i < sets.length; i++) {
       final set = sets[i];
-      await db.into(db.workoutSets).insert(
+      await db
+          .into(db.workoutSets)
+          .insert(
             WorkoutSetsCompanion.insert(
               id: '$itemId-set-${i + 1}',
               workoutExerciseId: itemId,
@@ -82,12 +88,15 @@ void main() {
     String? secondExerciseId,
     List<SeedSet> secondSets = const [],
   }) async {
-    await db.into(db.workouts).insert(
+    await db
+        .into(db.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: workoutId,
             localUserId: localUserId,
             name: Value(name),
-            startedAt: endedAt?.subtract(const Duration(hours: 1)) ??
+            startedAt:
+                endedAt?.subtract(const Duration(hours: 1)) ??
                 DateTime(2026, 10, 1),
             endedAt: Value(endedAt),
             status: Value(status),
@@ -109,18 +118,13 @@ void main() {
     }
   }
 
-  SeedSet workingSet({
-    double weightKg = 100,
-    int reps = 5,
-    int? rir = 2,
-  }) =>
-      (
-        setType: 'normal',
-        weightKg: weightKg,
-        reps: reps,
-        rir: rir,
-        completed: true,
-      );
+  SeedSet workingSet({double weightKg = 100, int reps = 5, int? rir = 2}) => (
+    setType: 'normal',
+    weightKg: weightKg,
+    reps: reps,
+    rir: rir,
+    completed: true,
+  );
 
   group('exerciseHistory', () {
     test('pagina sesiones fin de más reciente a más antigua', () async {
@@ -139,10 +143,7 @@ void main() {
       );
       expect(firstPage.map((s) => s.workoutId), ['w3', 'w2']);
       expect(firstPage.map((s) => s.name), ['Sesión 3', 'Sesión 2']);
-      expect(
-        firstPage.first.endedAt.isAfter(firstPage.last.endedAt),
-        isTrue,
-      );
+      expect(firstPage.first.endedAt.isAfter(firstPage.last.endedAt), isTrue);
 
       final secondPage = await repo.exerciseHistory(
         exerciseId: 'bench-press',
@@ -191,55 +192,61 @@ void main() {
       expect(history.map((s) => s.workoutId), ['finished']);
     });
 
-    test('devuelve solo las series del ejercicio pedido con sus marcas',
-        () async {
-      await seedWorkout(
-        workoutId: 'w1',
-        endedAt: DateTime(2026, 10, 1),
-        name: 'Push',
-        sets: [
-          (
-            setType: 'warmup',
-            weightKg: 60,
-            reps: 10,
-            rir: null,
-            completed: true,
-          ),
-          workingSet(weightKg: 100, reps: 5, rir: 2),
-          (
-            setType: 'normal',
-            weightKg: 105,
-            reps: 3,
-            rir: 1,
-            completed: false,
-          ),
-        ],
-        secondExerciseId: 'squat',
-        secondSets: [workingSet(weightKg: 140, reps: 5)],
-      );
+    test(
+      'devuelve solo las series del ejercicio pedido con sus marcas',
+      () async {
+        await seedWorkout(
+          workoutId: 'w1',
+          endedAt: DateTime(2026, 10, 1),
+          name: 'Push',
+          sets: [
+            (
+              setType: 'warmup',
+              weightKg: 60,
+              reps: 10,
+              rir: null,
+              completed: true,
+            ),
+            workingSet(weightKg: 100, reps: 5, rir: 2),
+            (
+              setType: 'normal',
+              weightKg: 105,
+              reps: 3,
+              rir: 1,
+              completed: false,
+            ),
+          ],
+          secondExerciseId: 'squat',
+          secondSets: [workingSet(weightKg: 140, reps: 5)],
+        );
 
-      final history = await repo.exerciseHistory(
-        exerciseId: 'bench-press',
-        limit: 10,
-      );
+        final history = await repo.exerciseHistory(
+          exerciseId: 'bench-press',
+          limit: 10,
+        );
 
-      expect(history, hasLength(1));
-      final session = history.single;
-      expect(session.name, 'Push');
-      expect(session.sets.map((s) => s.setType), ['warmup', 'normal', 'normal']);
-      expect(session.sets.map((s) => s.weightKg), [60, 100, 105]);
-      expect(session.sets.map((s) => s.reps), [10, 5, 3]);
-      expect(session.sets.map((s) => s.rir), [null, 2, 1]);
-      expect(session.sets.map((s) => s.completed), [true, true, false]);
-      expect(session.completedSetCount, 1);
-      expect(session.volumeKg, 500);
+        expect(history, hasLength(1));
+        final session = history.single;
+        expect(session.name, 'Push');
+        expect(session.sets.map((s) => s.setType), [
+          'warmup',
+          'normal',
+          'normal',
+        ]);
+        expect(session.sets.map((s) => s.weightKg), [60, 100, 105]);
+        expect(session.sets.map((s) => s.reps), [10, 5, 3]);
+        expect(session.sets.map((s) => s.rir), [null, 2, 1]);
+        expect(session.sets.map((s) => s.completed), [true, true, false]);
+        expect(session.completedSetCount, 1);
+        expect(session.volumeKg, 500);
 
-      final squats = await repo.exerciseHistory(
-        exerciseId: 'squat',
-        limit: 10,
-      );
-      expect(squats.single.sets.single.weightKg, 140);
-    });
+        final squats = await repo.exerciseHistory(
+          exerciseId: 'squat',
+          limit: 10,
+        );
+        expect(squats.single.sets.single.weightKg, 140);
+      },
+    );
 
     test('la paginación cuenta sesiones, no filas de series', () async {
       await seedWorkout(

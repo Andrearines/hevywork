@@ -50,12 +50,7 @@ void main() {
 
     test('sin sexo no estima', () {
       expect(
-        navyBodyFatPercent(
-          sex: null,
-          heightCm: 180,
-          neckCm: 40,
-          waistCm: 90,
-        ),
+        navyBodyFatPercent(sex: null, heightCm: 180, neckCm: 40, waistCm: 90),
         isNull,
       );
     });
@@ -121,11 +116,7 @@ void main() {
         bodyFatPct: 18.5,
         measures: const {'neck': 40, 'waist': 90},
       );
-      final composition = compositionOf(
-        record,
-        sex: kSexMale,
-        heightCm: 180,
-      );
+      final composition = compositionOf(record, sex: kSexMale, heightCm: 180);
       expect(composition.bodyFatPct, 18.5);
       expect(composition.estimatedBodyFat, isFalse);
       expect(composition.leanMassKg, closeTo(65.2, 1e-9));
@@ -137,11 +128,7 @@ void main() {
         weightKg: 80,
         measures: const {'neck': 40, 'waist': 90},
       );
-      final composition = compositionOf(
-        record,
-        sex: kSexMale,
-        heightCm: 180,
-      );
+      final composition = compositionOf(record, sex: kSexMale, heightCm: 180);
       expect(composition.estimatedBodyFat, isTrue);
       expect(composition.bodyFatPct, closeTo(18.4, 0.2));
       expect(composition.leanMassKg, closeTo(80 * (1 - 18.4 / 100), 0.2));
@@ -162,25 +149,14 @@ void main() {
 
   group('historial de composición', () {
     final records = [
-      _record(
-        date: DateTime(2026, 1, 1),
-        weightKg: 84,
-        bodyFatPct: 20,
-      ),
-      _record(
-        date: DateTime(2026, 2, 1),
-        weightKg: 80,
-        bodyFatPct: 18,
-      ),
+      _record(date: DateTime(2026, 1, 1), weightKg: 84, bodyFatPct: 20),
+      _record(date: DateTime(2026, 2, 1), weightKg: 80, bodyFatPct: 18),
       // Solo peso: no aporta composición y no entra en el historial.
       _record(date: DateTime(2026, 3, 1), weightKg: 79),
     ];
 
     test('sin datos devuelve null', () {
-      expect(
-        latestComposition(const [], sex: kSexMale, heightCm: 180),
-        isNull,
-      );
+      expect(latestComposition(const [], sex: kSexMale, heightCm: 180), isNull);
       expect(
         previousComposition(const [], sex: kSexMale, heightCm: 180),
         isNull,

@@ -128,8 +128,11 @@ List<PersonalRecord> personalRecords(Iterable<LoggedSet> sets) {
 bool isWithinMonth(DateTime? date, DateTime now) {
   if (date == null) return false;
   final startOfMonth = DateTime(now.year, now.month, 1);
-  final endOfMonth =
-      DateTime(now.year, now.month + 1, 1).subtract(const Duration(microseconds: 1));
+  final endOfMonth = DateTime(
+    now.year,
+    now.month + 1,
+    1,
+  ).subtract(const Duration(microseconds: 1));
   return !date.isBefore(startOfMonth) && !date.isAfter(endOfMonth);
 }
 

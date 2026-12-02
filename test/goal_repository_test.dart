@@ -27,16 +27,15 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     enqueued = [];
-    Future<void> enqueue(
-      String operation,
-      String table,
-      String payload,
-    ) async {
+    Future<void> enqueue(String operation, String table, String payload) async {
       enqueued.add((operation: operation, table: table, payload: payload));
     }
+
     repo = GoalRepository(db, enqueue: enqueue);
     metrics = BodyMetricRepository(db, enqueue: enqueue);
-    await db.into(db.exercises).insert(
+    await db
+        .into(db.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -55,7 +54,9 @@ void main() {
     required DateTime endedAt,
     required List<ItemSeed> items,
   }) async {
-    await db.into(db.workouts).insert(
+    await db
+        .into(db.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: id,
             localUserId: 'perfil-1',
@@ -67,7 +68,9 @@ void main() {
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
       final itemId = '$id-item-$i';
-      await db.into(db.workoutExercises).insert(
+      await db
+          .into(db.workoutExercises)
+          .insert(
             WorkoutExercisesCompanion.insert(
               id: itemId,
               workoutId: id,
@@ -77,7 +80,9 @@ void main() {
           );
       for (var s = 0; s < item.sets.length; s++) {
         final set = item.sets[s];
-        await db.into(db.workoutSets).insert(
+        await db
+            .into(db.workoutSets)
+            .insert(
               WorkoutSetsCompanion.insert(
                 id: '$itemId-set-$s',
                 workoutExerciseId: itemId,
@@ -100,15 +105,14 @@ void main() {
     int reps = 10,
     int? rir,
     bool completed = true,
-  }) =>
-      (
-        order: order,
-        setType: setType,
-        weight: weight,
-        reps: reps,
-        rir: rir,
-        completed: completed,
-      );
+  }) => (
+    order: order,
+    setType: setType,
+    weight: weight,
+    reps: reps,
+    rir: rir,
+    completed: completed,
+  );
 
   group('CRUD y cola (RF-2/RF-11)', () {
     test('crear una meta la guarda active y encola un upsert', () async {
@@ -125,7 +129,10 @@ void main() {
 
       final stored = (await db.select(db.goals).get()).single;
       expect(stored.id, goal.id);
-      expect(stored.localUserId, (await db.select(db.localProfiles).getSingle()).localUserId);
+      expect(
+        stored.localUserId,
+        (await db.select(db.localProfiles).getSingle()).localUserId,
+      );
 
       final last = enqueued.last;
       expect(last.operation, 'upsert');
@@ -140,32 +147,27 @@ void main() {
       expect(payload.containsKey('baselineValue'), isFalse);
     });
 
-    test('una meta de peso fija su punto de partida con el último registro',
-        () async {
-      await metrics.upsert(date: DateTime(2026, 10, 1), weightKg: 90);
-      enqueued.clear();
+    test(
+      'una meta de peso fija su punto de partida con el último registro',
+      () async {
+        await metrics.upsert(date: DateTime(2026, 10, 1), weightKg: 90);
+        enqueued.clear();
 
-      final goal = await repo.createGoal(
-        type: 'bodyweight',
-        targetValue: 85,
-      );
+        final goal = await repo.createGoal(type: 'bodyweight', targetValue: 85);
 
-      final stored = (await db.select(db.goals).get()).single;
-      expect(stored.baselineValue, 90);
-      expect(goal.baselineValue, 90);
-    });
+        final stored = (await db.select(db.goals).get()).single;
+        expect(stored.baselineValue, 90);
+        expect(goal.baselineValue, 90);
+      },
+    );
 
     test('editar reactiva la meta y refresca el punto de partida', () async {
       await metrics.upsert(date: DateTime(2026, 10, 1), weightKg: 90);
-      final goal = await repo.createGoal(
-        type: 'bodyweight',
-        targetValue: 85,
-      );
-      await db.update(db.goals).replace(
-            goal.copyWith(
-              status: 'achieved',
-              currentValue: const Value(84),
-            ),
+      final goal = await repo.createGoal(type: 'bodyweight', targetValue: 85);
+      await db
+          .update(db.goals)
+          .replace(
+            goal.copyWith(status: 'achieved', currentValue: const Value(84)),
           );
       enqueued.clear();
 
@@ -183,10 +185,7 @@ void main() {
     });
 
     test('borrar elimina la meta y encola el delete', () async {
-      final goal = await repo.createGoal(
-        type: 'consistency',
-        targetValue: 4,
-      );
+      final goal = await repo.createGoal(type: 'consistency', targetValue: 4);
       enqueued.clear();
 
       await repo.deleteGoal(goal.id);
@@ -198,55 +197,59 @@ void main() {
       expect(jsonDecode(last.payload), {'id': goal.id});
     });
 
-    test('consistencia y peso no admiten metric_ref; volumen sí lo exige',
-        () async {
-      await expectLater(
-        repo.createGoal(
-          type: 'consistency',
-          targetValue: 4,
-          metricRef: 'bench-press',
-        ),
-        throwsArgumentError,
-      );
-      await expectLater(
-        repo.createGoal(type: 'volume', targetValue: 1000),
-        throwsArgumentError,
-      );
-      await expectLater(
-        repo.createGoal(type: 'volume', targetValue: 1000, period: 'weekly'),
-        throwsArgumentError,
-      );
-      await expectLater(
-        repo.createGoal(
-          type: 'volume',
-          targetValue: 1000,
-          period: 'weekly',
-          metricRef: 'chest',
-        ),
-        isA<Future<Goal>>(),
-      );
-    });
+    test(
+      'consistencia y peso no admiten metric_ref; volumen sí lo exige',
+      () async {
+        await expectLater(
+          repo.createGoal(
+            type: 'consistency',
+            targetValue: 4,
+            metricRef: 'bench-press',
+          ),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.createGoal(type: 'volume', targetValue: 1000),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.createGoal(type: 'volume', targetValue: 1000, period: 'weekly'),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.createGoal(
+            type: 'volume',
+            targetValue: 1000,
+            period: 'weekly',
+            metricRef: 'chest',
+          ),
+          isA<Future<Goal>>(),
+        );
+      },
+    );
 
-    test('tipo desconocido, objetivo inválido o plazo pasado se rechazan',
-        () async {
-      await expectLater(
-        repo.createGoal(type: 'medallas', targetValue: 10),
-        throwsArgumentError,
-      );
-      await expectLater(
-        repo.createGoal(type: 'strength', targetValue: 0, metricRef: 'bench'),
-        throwsArgumentError,
-      );
-      await expectLater(
-        repo.createGoal(
-          type: 'strength',
-          targetValue: 80,
-          metricRef: 'bench',
-          deadline: DateTime(2020, 1, 1),
-        ),
-        throwsArgumentError,
-      );
-    });
+    test(
+      'tipo desconocido, objetivo inválido o plazo pasado se rechazan',
+      () async {
+        await expectLater(
+          repo.createGoal(type: 'medallas', targetValue: 10),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.createGoal(type: 'strength', targetValue: 0, metricRef: 'bench'),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.createGoal(
+            type: 'strength',
+            targetValue: 80,
+            metricRef: 'bench',
+            deadline: DateTime(2020, 1, 1),
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 
   group('Recálculo (RF-3)', () {
@@ -294,10 +297,7 @@ void main() {
         id: 'w-old',
         endedAt: now.subtract(const Duration(days: 40)),
         items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [set(weight: 95, reps: 1, rir: 2)],
-          ),
+          (exerciseId: 'bench-press', sets: [set(weight: 95, reps: 1, rir: 2)]),
         ],
       );
 
@@ -308,47 +308,46 @@ void main() {
       expect(stored.currentValue, closeTo(95 * (1 + 3 / 30), 1e-9));
     });
 
-    test('volumen semanal por músculo: sin calentamientos, drops al 50 %',
-        () async {
-      await repo.createGoal(
-        type: 'volume',
-        targetValue: 2000,
-        period: 'weekly',
-        metricRef: 'chest',
-      );
-      await seedFinishedWorkout(
-        id: 'w1',
-        endedAt: now.subtract(const Duration(hours: 3)),
-        items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [
-              set(weight: 60, reps: 10),
-              set(weight: 60, reps: 8),
-              set(weight: 60, reps: 10, setType: 'warmup'),
-              set(weight: 60, reps: 10, setType: 'drop'),
-            ],
-          ),
-        ],
-      );
-      // Fuera de la ventana semanal: no cuenta.
-      await seedFinishedWorkout(
-        id: 'w-old',
-        endedAt: now.subtract(const Duration(days: 10)),
-        items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [set(weight: 60, reps: 10)],
-          ),
-        ],
-      );
+    test(
+      'volumen semanal por músculo: sin calentamientos, drops al 50 %',
+      () async {
+        await repo.createGoal(
+          type: 'volume',
+          targetValue: 2000,
+          period: 'weekly',
+          metricRef: 'chest',
+        );
+        await seedFinishedWorkout(
+          id: 'w1',
+          endedAt: now.subtract(const Duration(hours: 3)),
+          items: [
+            (
+              exerciseId: 'bench-press',
+              sets: [
+                set(weight: 60, reps: 10),
+                set(weight: 60, reps: 8),
+                set(weight: 60, reps: 10, setType: 'warmup'),
+                set(weight: 60, reps: 10, setType: 'drop'),
+              ],
+            ),
+          ],
+        );
+        // Fuera de la ventana semanal: no cuenta.
+        await seedFinishedWorkout(
+          id: 'w-old',
+          endedAt: now.subtract(const Duration(days: 10)),
+          items: [
+            (exerciseId: 'bench-press', sets: [set(weight: 60, reps: 10)]),
+          ],
+        );
 
-      await repo.recalculate(now: now);
+        await repo.recalculate(now: now);
 
-      final stored = (await db.select(db.goals).get()).single;
-      expect(stored.status, 'active');
-      expect(stored.currentValue, 600 + 480 + 300);
-    });
+        final stored = (await db.select(db.goals).get()).single;
+        expect(stored.status, 'active');
+        expect(stored.currentValue, 600 + 480 + 300);
+      },
+    );
 
     test('volumen mensual: cuenta la ventana de 30 días', () async {
       await repo.createGoal(
@@ -371,10 +370,7 @@ void main() {
         id: 'w-old',
         endedAt: now.subtract(const Duration(days: 40)),
         items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [set(weight: 60, reps: 10)],
-          ),
+          (exerciseId: 'bench-press', sets: [set(weight: 60, reps: 10)]),
         ],
       );
 
@@ -385,10 +381,7 @@ void main() {
     });
 
     test('constancia: sesiones completadas en los últimos 7 días', () async {
-      await repo.createGoal(
-        type: 'consistency',
-        targetValue: 4,
-      );
+      await repo.createGoal(type: 'consistency', targetValue: 4);
       for (var i = 1; i <= 3; i++) {
         await seedFinishedWorkout(
           id: 'w$i',
@@ -418,22 +411,21 @@ void main() {
       expect((await db.select(db.goals).get()).single.status, 'achieved');
     });
 
-    test('peso corporal: la pérdida se logra por debajo del objetivo',
-        () async {
-      await metrics.upsert(date: DateTime(2026, 10, 1), weightKg: 90);
-      final goal = await repo.createGoal(
-        type: 'bodyweight',
-        targetValue: 85,
-      );
-      await metrics.upsert(date: DateTime(2026, 10, 7), weightKg: 84.5);
+    test(
+      'peso corporal: la pérdida se logra por debajo del objetivo',
+      () async {
+        await metrics.upsert(date: DateTime(2026, 10, 1), weightKg: 90);
+        final goal = await repo.createGoal(type: 'bodyweight', targetValue: 85);
+        await metrics.upsert(date: DateTime(2026, 10, 7), weightKg: 84.5);
 
-      final achieved = await repo.recalculate(now: now);
+        final achieved = await repo.recalculate(now: now);
 
-      expect(achieved.single.id, goal.id);
-      final stored = (await db.select(db.goals).get()).single;
-      expect(stored.status, 'achieved');
-      expect(stored.currentValue, 84.5);
-    });
+        expect(achieved.single.id, goal.id);
+        final stored = (await db.select(db.goals).get()).single;
+        expect(stored.status, 'achieved');
+        expect(stored.currentValue, 84.5);
+      },
+    );
 
     test('plazo pasado sin lograr abandona la meta', () async {
       final deadline = now.add(const Duration(days: 2));
@@ -445,8 +437,9 @@ void main() {
       );
       enqueued.clear();
 
-      final achieved =
-          await repo.recalculate(now: now.add(const Duration(days: 3)));
+      final achieved = await repo.recalculate(
+        now: now.add(const Duration(days: 3)),
+      );
 
       expect(achieved, isEmpty);
       final stored = (await db.select(db.goals).get()).single;
@@ -474,10 +467,7 @@ void main() {
         id: 'w1',
         endedAt: now.subtract(const Duration(hours: 2)),
         items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [set(weight: 90, reps: 1, rir: 2)],
-          ),
+          (exerciseId: 'bench-press', sets: [set(weight: 90, reps: 1, rir: 2)]),
         ],
       );
       await repo.recalculate(now: now);
@@ -486,10 +476,7 @@ void main() {
         id: 'w2',
         endedAt: now.subtract(const Duration(minutes: 30)),
         items: [
-          (
-            exerciseId: 'bench-press',
-            sets: [set(weight: 50, reps: 5, rir: 4)],
-          ),
+          (exerciseId: 'bench-press', sets: [set(weight: 50, reps: 5, rir: 4)]),
         ],
       );
 

@@ -27,10 +27,12 @@ class MetricCluster extends StatelessWidget {
     final perRow = columns ?? metrics.length;
     final rows = <List<({String label, String value})>>[];
     for (var i = 0; i < metrics.length; i += perRow) {
-      rows.add(metrics.sublist(
-        i,
-        i + perRow > metrics.length ? metrics.length : i + perRow,
-      ));
+      rows.add(
+        metrics.sublist(
+          i,
+          i + perRow > metrics.length ? metrics.length : i + perRow,
+        ),
+      );
     }
 
     return Column(
@@ -64,11 +66,7 @@ class _MetricTile extends StatelessWidget {
   final String value;
   final double? progress;
 
-  const _MetricTile({
-    required this.label,
-    required this.value,
-    this.progress,
-  });
+  const _MetricTile({required this.label, required this.value, this.progress});
 
   @override
   Widget build(BuildContext context) {

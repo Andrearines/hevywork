@@ -35,8 +35,8 @@ class FatigueNotifier {
     required List<Stream<void>> sources,
     required Future<void> Function() recalculate,
     this.delay = defaultDelay,
-  })  : _eventSources = sources,
-        _recalc = recalculate {
+  }) : _eventSources = sources,
+       _recalc = recalculate {
     for (final source in _eventSources) {
       _subscriptions.add(source.listen((_) => markDirty()));
     }

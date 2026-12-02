@@ -25,7 +25,9 @@ void main() {
     goalRepository = GoalRepository(localDb);
     bodyMetricRepository = BodyMetricRepository(localDb);
 
-    await localDb.into(localDb.exercises).insert(
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -66,8 +68,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('crear una meta de fuerza pide ejercicio y objetivo (RF-2)',
-      (tester) async {
+  testWidgets('crear una meta de fuerza pide ejercicio y objetivo (RF-2)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     await pickExercise(tester);
@@ -146,7 +149,9 @@ void main() {
     expect(goal.targetValue, 1500);
   });
 
-  testWidgets('editar una meta cargada trae sus valores (RF-2)', (tester) async {
+  testWidgets('editar una meta cargada trae sus valores (RF-2)', (
+    tester,
+  ) async {
     final goal = await goalRepository.createGoal(
       type: 'strength',
       targetValue: 61.25,
@@ -170,8 +175,9 @@ void main() {
     expect(find.text('Plazo: 31/12/2026'), findsOneWidget);
   });
 
-  testWidgets('021/T-002 CA-16: peso actual y objetivo conservan 61.25',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: peso actual y objetivo conservan 61.25', (
+    tester,
+  ) async {
     await bodyMetricRepository.upsert(
       date: DateTime(2026, 10, 3),
       weightKg: 61.25,
@@ -195,8 +201,9 @@ void main() {
     expect(find.text('Tu peso actual: 61.25 kg'), findsOneWidget);
   });
 
-  testWidgets('021/T-002 CA-16: una meta imperial presenta 88.18 lb',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: una meta imperial presenta 88.18 lb', (
+    tester,
+  ) async {
     await bodyMetricRepository.upsert(
       date: DateTime(2026, 10, 3),
       weightKg: 40,

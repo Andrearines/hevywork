@@ -7,7 +7,7 @@ class WorkoutManager {
   double? calculateE1RM(double weightKg, int reps, int rir) {
     if (reps > 12 || weightKg <= 0 || reps <= 0) return null;
     if (reps == 1 && rir == 0) return weightKg;
-    
+
     return weightKg * (1 + (reps + rir) / 30);
   }
 
@@ -18,7 +18,7 @@ class WorkoutManager {
     double totalVolume = 0.0;
     for (final s in sets) {
       if (s.setType == 'warmup' || !s.completed) continue;
-      
+
       double volume = s.weightKg * s.reps;
       if (s.setType == 'drop') {
         volume = volume * 0.5;

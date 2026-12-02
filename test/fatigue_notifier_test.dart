@@ -20,7 +20,8 @@ void main() {
     var seq = 0;
     return FatigueNotifier(
       sources: [for (final source in sources) source.stream],
-      recalculate: recalculate ??
+      recalculate:
+          recalculate ??
           () {
             calls.add(++seq);
             return gate?.future ?? Future<void>.value();
@@ -29,9 +30,8 @@ void main() {
     );
   }
 
-  Future<void> settle() => Future<void>.delayed(
-        const Duration(milliseconds: 60),
-      );
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 60));
 
   group('FatigueNotifier', () {
     test('una ráfaga de N eventos coalesce en un solo recálculo', () async {
@@ -130,29 +130,32 @@ void main() {
       expect(calls, hasLength(1));
     });
 
-    test('dispose() cancela temporizador y suscripciones (sin fugas)', () async {
-      final sources = [StreamController<void>(), StreamController<void>()];
-      final calls = <int>[];
-      final notifier = buildNotifier(sources, calls);
+    test(
+      'dispose() cancela temporizador y suscripciones (sin fugas)',
+      () async {
+        final sources = [StreamController<void>(), StreamController<void>()];
+        final calls = <int>[];
+        final notifier = buildNotifier(sources, calls);
 
-      sources[0].add(null);
-      notifier.dispose();
+        sources[0].add(null);
+        notifier.dispose();
 
-      await settle();
-      expect(calls, isEmpty, reason: 'el temporizador pendiente no corre');
+        await settle();
+        expect(calls, isEmpty, reason: 'el temporizador pendiente no corre');
 
-      sources[0].add(null);
-      await settle();
-      expect(calls, isEmpty, reason: 'las fuentes quedaron desuscritas');
-      expect(sources[0].hasListener, isFalse);
-      expect(sources[1].hasListener, isFalse);
+        sources[0].add(null);
+        await settle();
+        expect(calls, isEmpty, reason: 'las fuentes quedaron desuscritas');
+        expect(sources[0].hasListener, isFalse);
+        expect(sources[1].hasListener, isFalse);
 
-      await notifier.flush();
-      expect(calls, isEmpty, reason: 'flush tras dispose es un no-op');
+        await notifier.flush();
+        expect(calls, isEmpty, reason: 'flush tras dispose es un no-op');
 
-      await sources[0].close();
-      await sources[1].close();
-    });
+        await sources[0].close();
+        await sources[1].close();
+      },
+    );
 
     test('un cambio en la tabla de series dispara el recálculo (BD en '
         'memoria)', () async {
@@ -172,7 +175,9 @@ void main() {
 
       final profile = await (db.select(db.localProfiles).getSingle());
 
-      await db.into(db.workouts).insert(
+      await db
+          .into(db.workouts)
+          .insert(
             WorkoutsCompanion.insert(
               id: 'w-live',
               localUserId: profile.localUserId,
@@ -183,7 +188,9 @@ void main() {
 
       expect(calls, hasLength(1), reason: 'workouts es una fuente');
 
-      await db.into(db.workoutExercises).insert(
+      await db
+          .into(db.workoutExercises)
+          .insert(
             WorkoutExercisesCompanion.insert(
               id: 'we-1',
               workoutId: 'w-live',
@@ -191,7 +198,9 @@ void main() {
               orderIndex: 0,
             ),
           );
-      await db.into(db.workoutSets).insert(
+      await db
+          .into(db.workoutSets)
+          .insert(
             WorkoutSetsCompanion.insert(
               id: 'set-1',
               workoutExerciseId: 'we-1',

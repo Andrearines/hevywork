@@ -25,10 +25,7 @@ void main() {
 
     test('con puntos del mismo día el ritmo es 0', () {
       final day = DateTime(2026, 3, 1);
-      final points = [
-        (date: day, weightKg: 80.0),
-        (date: day, weightKg: 82.0),
-      ];
+      final points = [(date: day, weightKg: 80.0), (date: day, weightKg: 82.0)];
 
       expect(weeklyRateKg(points), 0);
     });
@@ -51,9 +48,9 @@ void main() {
   group('projectToGoal (RF-23)', () {
     final day = DateTime(2026, 3, 1);
     List<({DateTime date, double weightKg})> series(double last) => [
-          (date: day, weightKg: 80.0),
-          (date: day.add(const Duration(days: 14)), weightKg: last),
-        ];
+      (date: day, weightKg: 80.0),
+      (date: day.add(const Duration(days: 14)), weightKg: last),
+    ];
 
     test('sigue el ritmo hasta el plazo y se acota en la meta', () {
       final projection = projectToGoal(
@@ -65,10 +62,7 @@ void main() {
 
       expect(projection, isNotNull);
       expect(projection!.weightKg, 76);
-      expect(
-        projection.date,
-        day.add(const Duration(days: 42)),
-      );
+      expect(projection.date, day.add(const Duration(days: 42)));
     });
 
     test('sin cruce devuelve el valor proyectado sin acotar', () {
@@ -102,11 +96,7 @@ void main() {
         isNull,
       );
       expect(
-        projectToGoal(
-          points: series(78),
-          goalKg: 76,
-          deadline: null,
-        ),
+        projectToGoal(points: series(78), goalKg: 76, deadline: null),
         isNull,
       );
     });
@@ -123,27 +113,26 @@ void main() {
   group('WeightTrend', () {
     final day = DateTime(2026, 3, 1);
     List<({DateTime date, double weightKg})> series() => [
-          for (var i = 0; i < 4; i++)
-            (date: day.add(Duration(days: i * 7)), weightKg: 80.0 - i),
-        ];
+      for (var i = 0; i < 4; i++)
+        (date: day.add(Duration(days: i * 7)), weightKg: 80.0 - i),
+    ];
 
-    Future<void> pumpView(
-      WidgetTester tester,
-      WeightTrend trend,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: trend)),
-      );
+    Future<void> pumpView(WidgetTester tester, WeightTrend trend) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: trend)));
     }
 
     testWidgets('con menos de dos puntos muestra el aviso', (tester) async {
       await pumpView(tester, WeightTrend(points: series().take(1).toList()));
 
-      expect(find.text('Registra tu peso para ver la tendencia'), findsOneWidget);
+      expect(
+        find.text('Registra tu peso para ver la tendencia'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('con meta y proyección pinta el gráfico sin errores',
-        (tester) async {
+    testWidgets('con meta y proyección pinta el gráfico sin errores', (
+      tester,
+    ) async {
       await pumpView(
         tester,
         WeightTrend(

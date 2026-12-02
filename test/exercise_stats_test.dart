@@ -8,28 +8,26 @@ void main() {
     int? rir = 2,
     String setType = 'normal',
     bool completed = true,
-  }) =>
-      ExerciseSetRow(
-        orderIndex: 1,
-        setType: setType,
-        weightKg: weightKg,
-        reps: reps,
-        rir: rir,
-        completed: completed,
-      );
+  }) => ExerciseSetRow(
+    orderIndex: 1,
+    setType: setType,
+    weightKg: weightKg,
+    reps: reps,
+    rir: rir,
+    completed: completed,
+  );
 
   ExerciseSessionSummary session({
     String workoutId = 'w1',
     String? name,
     DateTime? endedAt,
     List<ExerciseSetRow>? sets,
-  }) =>
-      ExerciseSessionSummary(
-        workoutId: workoutId,
-        name: name,
-        endedAt: endedAt ?? DateTime(2026, 10, 1),
-        sets: sets ?? [set()],
-      );
+  }) => ExerciseSessionSummary(
+    workoutId: workoutId,
+    name: name,
+    endedAt: endedAt ?? DateTime(2026, 10, 1),
+    sets: sets ?? [set()],
+  );
 
   group('exerciseKpis', () {
     test('sin sesiones devuelve nulls y contadores a cero', () {
@@ -154,10 +152,7 @@ void main() {
         session(
           workoutId: 'w2',
           endedAt: DateTime(2026, 10, 3),
-          sets: [
-            set(weightKg: 60, reps: 10),
-            set(weightKg: 60, reps: 10),
-          ],
+          sets: [set(weightKg: 60, reps: 10), set(weightKg: 60, reps: 10)],
         ),
       ]);
 
@@ -234,10 +229,7 @@ void main() {
       );
 
       for (final metric in ExerciseProgressMetric.values) {
-        expect(
-          exerciseProgressPoints([onlyWarmup], metric: metric),
-          isEmpty,
-        );
+        expect(exerciseProgressPoints([onlyWarmup], metric: metric), isEmpty);
       }
     });
   });
@@ -245,10 +237,7 @@ void main() {
   group('periodDelta', () {
     test('menos de dos puntos devuelve null', () {
       expect(periodDelta(const []), isNull);
-      expect(
-        periodDelta([(date: DateTime(2026, 10, 1), value: 100)]),
-        isNull,
-      );
+      expect(periodDelta([(date: DateTime(2026, 10, 1), value: 100)]), isNull);
     });
 
     test('calcula delta absoluto y porcentaje entre primero y último', () {

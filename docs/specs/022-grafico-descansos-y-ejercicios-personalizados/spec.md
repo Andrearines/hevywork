@@ -198,6 +198,11 @@ spec.
 | NFR-06 | Se preservan la 021, el trabajo ajeno y los archivos no relacionados; no se hacen commits/push nuevos sin permiso expreso. Las únicas excepciones son conservar los commits/push ya existentes/publicados delimitados por D-119, D-135 y D-139, sin reescribir historial. | Revisión de estado/diff al inicio y cierre de cada tarea; D-119 nombra exactamente `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` para T-001, D-135 `9c2ec8a2c6f019177996658009d85a7260e098eb` para T-004 y D-139 `ccdaf2637c188ed0be677136c24c8f38bebd1f76` para T-005; cualquier commit/push nuevo exige permiso independiente. |
 | NFR-07 | Los contadores se calculan contra `DateTime`, no contra ticks, y la UI no se bloquea por sincronización. | Tests con reloj fijo, pausa/reanudación y latencia/fallo de red. |
 | NFR-08 | Una réplica nunca sobrescribe una mutación local pendiente; el servidor resuelve el orden final con `updated_at`. | Tests de dos réplicas, cola pendiente y conflictos de subida/descarga. |
+| NFR-09 | El acceso anónimo a Storage se controla por RLS sobre `storage.objects`; la 022 no altera grants de tabla (se conservan los de la plataforma) y no se usa `has_table_privilege` como prueba de denegación. | Preflight/verify: RLS habilitado, sin políticas anon/public de escritura, lectura pública 014/GIFs por URL y medición efectiva como rol `anon` con 0 filas en el bucket privado. |
+
+> NFR-09 se añade por D-181 (2026-12-02): `anon` conserva los grants de tabla de
+> `storage.objects`, pero RLS impide escritura y lectura privada. La enmienda no cambia
+> FR-01…FR-17 ni el alcance funcional.
 
 ## 8. Fuera de alcance
 

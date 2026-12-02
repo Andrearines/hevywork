@@ -61,9 +61,9 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/image_picker'),
-      null,
-    );
+          const MethodChannel('plugins.flutter.io/image_picker'),
+          null,
+        );
   });
 
   Future<void> pumpView(WidgetTester tester) async {
@@ -114,16 +114,17 @@ void main() {
   void mockPicker({required String pickedPath}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/image_picker'),
-      (call) async {
-        if (call.method == 'pickImage') return pickedPath;
-        return null;
-      },
-    );
+          const MethodChannel('plugins.flutter.io/image_picker'),
+          (call) async {
+            if (call.method == 'pickImage') return pickedPath;
+            return null;
+          },
+        );
   }
 
-  testWidgets('vacío: placeholders por vista, pill sin comparación y CTA',
-      (tester) async {
+  testWidgets('vacío: placeholders por vista, pill sin comparación y CTA', (
+    tester,
+  ) async {
     await pumpView(tester);
     await scrollToPhotos(tester);
 
@@ -139,39 +140,41 @@ void main() {
   });
 
   testWidgets(
-      'con fotos: última por vista, pie con fecha y píldora de comparación',
-      (tester) async {
-    await tester.runAsync(() async {
-      await photoRepository.addPhoto(
-        date: DateTime(2026, 1, 1),
-        view: 'front',
-        bytes: _tinyPng,
-      );
-      await photoRepository.addPhoto(
-        date: DateTime(2026, 1, 1),
-        view: 'side',
-        bytes: _tinyPng,
-      );
-      await photoRepository.addPhoto(
-        date: DateTime(2026, 2, 1),
-        view: 'front',
-        bytes: _tinyPng,
-      );
-    });
+    'con fotos: última por vista, pie con fecha y píldora de comparación',
+    (tester) async {
+      await tester.runAsync(() async {
+        await photoRepository.addPhoto(
+          date: DateTime(2026, 1, 1),
+          view: 'front',
+          bytes: _tinyPng,
+        );
+        await photoRepository.addPhoto(
+          date: DateTime(2026, 1, 1),
+          view: 'side',
+          bytes: _tinyPng,
+        );
+        await photoRepository.addPhoto(
+          date: DateTime(2026, 2, 1),
+          view: 'front',
+          bytes: _tinyPng,
+        );
+      });
 
-    await pumpView(tester);
-    await scrollToPhotos(tester);
+      await pumpView(tester);
+      await scrollToPhotos(tester);
 
-    expect(find.text('1 ene vs 1 feb'), findsOneWidget);
-    expect(find.text('1 feb'), findsWidgets);
-    expect(find.text('1 ene'), findsOneWidget);
-    expect(find.text('Sin foto'), findsOneWidget);
+      expect(find.text('1 ene vs 1 feb'), findsOneWidget);
+      expect(find.text('1 feb'), findsWidgets);
+      expect(find.text('1 ene'), findsOneWidget);
+      expect(find.text('Sin foto'), findsOneWidget);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
-  testWidgets('añadir foto desde la cámara guarda la fila (RF-7)',
-      (tester) async {
+  testWidgets('añadir foto desde la cámara guarda la fila (RF-7)', (
+    tester,
+  ) async {
     final pickedFile = File('${tempDir.path}/picked.jpg')
       ..writeAsBytesSync(_tinyPng);
     mockPicker(pickedPath: pickedFile.path);
@@ -219,8 +222,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('tocar una tarjeta vacía abre la captura para esa vista',
-      (tester) async {
+  testWidgets('tocar una tarjeta vacía abre la captura para esa vista', (
+    tester,
+  ) async {
     await pumpView(tester);
     await scrollToPhotos(tester);
 
@@ -243,8 +247,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('la píldora abre el comparador con antes y después (RF-8)',
-      (tester) async {
+  testWidgets('la píldora abre el comparador con antes y después (RF-8)', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       await photoRepository.addPhoto(
         date: DateTime(2026, 1, 1),
@@ -308,8 +313,9 @@ void main() {
     });
   }
 
-  testWidgets('eliminar una foto desde el menú de la tarjeta (RF-10)',
-      (tester) async {
+  testWidgets('eliminar una foto desde el menú de la tarjeta (RF-10)', (
+    tester,
+  ) async {
     await seedTwoPhotos(tester);
 
     await pumpView(tester);
@@ -341,8 +347,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('eliminar todas las fotos pide confirmación (RF-11)',
-      (tester) async {
+  testWidgets('eliminar todas las fotos pide confirmación (RF-11)', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       await photoRepository.addPhoto(
         date: DateTime(2026, 1, 1),
@@ -382,44 +389,46 @@ void main() {
   });
 
   testWidgets(
-      'el visor abre en la foto tocada, el contador avanza y permite borrar '
-      '(RF-10 y RF-14)', (tester) async {
-    await seedTwoPhotos(tester);
+    'el visor abre en la foto tocada, el contador avanza y permite borrar '
+    '(RF-10 y RF-14)',
+    (tester) async {
+      await seedTwoPhotos(tester);
 
-    await pumpView(tester);
-    await scrollToPhotos(tester);
+      await pumpView(tester);
+      await scrollToPhotos(tester);
 
-    await tester.tap(find.byTooltip('Opciones de la foto').first);
-    await settle(tester);
-    await tester.tap(find.text('Ver foto'));
-    await settle(tester);
-    await settle(tester);
+      await tester.tap(find.byTooltip('Opciones de la foto').first);
+      await settle(tester);
+      await tester.tap(find.text('Ver foto'));
+      await settle(tester);
+      await settle(tester);
 
-    expect(find.text('1 / 2'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
 
-    await tester.drag(find.byType(PageView), const Offset(-700, 0));
-    await settle(tester);
+      await tester.drag(find.byType(PageView), const Offset(-700, 0));
+      await settle(tester);
 
-    expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Eliminar foto'));
-    await settle(tester);
-    expect(find.text('¿Eliminar esta foto?'), findsOneWidget);
+      await tester.tap(find.byTooltip('Eliminar foto'));
+      await settle(tester);
+      expect(find.text('¿Eliminar esta foto?'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(TextButton, 'Eliminar'),
-      ),
-    );
-    final rows = await rowsAfter(tester, 1);
-    expect(rows, hasLength(1));
-    await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(TextButton, 'Eliminar'),
+        ),
+      );
+      final rows = await rowsAfter(tester, 1);
+      expect(rows, hasLength(1));
+      await settle(tester);
 
-    expect(find.text('1 / 2'), findsNothing);
-    expect(find.text('2 / 2'), findsNothing);
-    expect(find.text('Foto eliminada'), findsOneWidget);
+      expect(find.text('1 / 2'), findsNothing);
+      expect(find.text('2 / 2'), findsNothing);
+      expect(find.text('Foto eliminada'), findsOneWidget);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 }

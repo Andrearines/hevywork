@@ -11,8 +11,9 @@ class Goals extends Table {
   TextColumn get period => text().nullable()();
   // exercise_id (strength/volume) o muscle_group (volume).
   TextColumn get metricRef => text().nullable()();
-  TextColumn get status =>
-      text().withDefault(const Constant('active'))(); // active, achieved, abandoned
+  TextColumn get status => text().withDefault(
+    const Constant('active'),
+  )(); // active, achieved, abandoned
   // Progreso recalculado al cerrar sesión y al sincronizar (RF-3).
   RealColumn get currentValue => real().nullable()();
   // Punto de partida de una meta de peso (pérdida): solo local, se descarta

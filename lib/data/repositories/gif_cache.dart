@@ -15,10 +15,7 @@ class GifCache {
   final GifDownloader? download;
   final Future<Directory> Function() cacheDir;
 
-  GifCache({
-    this.download,
-    this.cacheDir = getApplicationSupportDirectory,
-  });
+  GifCache({this.download, this.cacheDir = getApplicationSupportDirectory});
 
   /// Ruta absoluta del fichero en caché de un ejercicio: `<gifs>/<id>.gif`.
   static String _pathOf(Directory base, String exerciseId) =>

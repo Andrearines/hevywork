@@ -54,25 +54,25 @@ Color fatigueColor(double value) {
 
 /// Etiqueta en español de un músculo canónico (solo presentación).
 String muscleLabel(String muscle) => switch (muscle) {
-      'abdominals' => 'Abdominales',
-      'biceps' => 'Bíceps',
-      'calves' => 'Gemelos',
-      'deltoids' => 'Hombros',
-      'feet' => 'Pies',
-      'forearms' => 'Antebrazos',
-      'glutes' => 'Glúteos',
-      'hands' => 'Manos',
-      'hamstrings' => 'Isquios',
-      'latissimus_dorsi' => 'Dorsales',
-      'lower_back' => 'Lumbar',
-      'obliques' => 'Oblicuos',
-      'pectoralis_major' => 'Pecho',
-      'quadriceps' => 'Cuádriceps',
-      'rhomboids' => 'Romboides',
-      'trapezius' => 'Trapecio',
-      'triceps' => 'Tríceps',
-      _ => muscle,
-    };
+  'abdominals' => 'Abdominales',
+  'biceps' => 'Bíceps',
+  'calves' => 'Gemelos',
+  'deltoids' => 'Hombros',
+  'feet' => 'Pies',
+  'forearms' => 'Antebrazos',
+  'glutes' => 'Glúteos',
+  'hands' => 'Manos',
+  'hamstrings' => 'Isquios',
+  'latissimus_dorsi' => 'Dorsales',
+  'lower_back' => 'Lumbar',
+  'obliques' => 'Oblicuos',
+  'pectoralis_major' => 'Pecho',
+  'quadriceps' => 'Cuádriceps',
+  'rhomboids' => 'Romboides',
+  'trapezius' => 'Trapecio',
+  'triceps' => 'Tríceps',
+  _ => muscle,
+};
 
 /// Teñe cada `Muscle` del paquete con el color de fatiga de su músculo
 /// canónico (RF-33). Un canónico compartido entre vistas (p. ej. hombros)
@@ -141,9 +141,7 @@ class MuscleMap extends StatelessWidget {
     // así que el músculo elegido se retira del color de fatiga para que se
     // pinte con `highlightColor` (blanco) sobre cualquier estado.
     final allColors = buildMuscleColors(fatigue, view: view);
-    final intensities = {
-      for (final muscle in allColors.keys) muscle: 1.0,
-    };
+    final intensities = {for (final muscle in allColors.keys) muscle: 1.0};
     final colors = {...allColors}
       ..removeWhere((muscle, _) => selectedMuscles.contains(muscle));
 
@@ -154,8 +152,9 @@ class MuscleMap extends StatelessWidget {
         child: MuscleMapper(
           view: view,
           gender: AnatomyGender.male,
-          assetProvider:
-              const DefaultAnatomyProvider(style: AnatomyStyle.minimal),
+          assetProvider: const DefaultAnatomyProvider(
+            style: AnatomyStyle.minimal,
+          ),
           baseColor: kMuscleBase,
           highlightColor: kOnSurface,
           muscleColors: colors,
@@ -165,9 +164,7 @@ class MuscleMap extends StatelessWidget {
           loadingWidget: const SizedBox(height: 300),
           onMuscleTapped: onMuscleTapped == null
               ? null
-              : (muscle) => onMuscleTapped!(
-                    canonicalOfMuscle(muscle, view),
-                  ),
+              : (muscle) => onMuscleTapped!(canonicalOfMuscle(muscle, view)),
         ),
       ),
     );

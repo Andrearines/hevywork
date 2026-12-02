@@ -1,23 +1,41 @@
 # Tareas — Spec 022
 
-**Estado global: T-001…T-006 APROBADAS; SPEC 022 CERRADA EN ALCANCE LOCAL/SEAMS
-(2026-12-01). `tarea_actual: ninguna/spec022 cerrada`.** La revisión independiente de
-T-006 iter5 devolvió **APROBADO**, sin hallazgos bloqueantes/mayores/menores. Confirmó
-validador T004 real en sink/refresh, async anti-solape, D-169/D-170 y **1050=1188−138**.
-Se conservan iteraciones y D-140…D-172, sin nuevas decisiones/preguntas. Tests/analyze
-son evidencia declarada no reejecutada por el revisor y `/tmp` fue inaccesible; hosted/
-RLS/Storage siguen sin verificar (D-144), con despliegue/validación pendiente antes de
-producción. HEAD/origin `ccdaf263…` sin cambios. Chart textScaler queda diferido y
-MapLibre independiente. **No se afirma Supabase aplicado ni production readiness.**
+**Estado operativo vigente: `tarea_actual: T-OPS-022-03/04` **APLICADA Y VERIFICADA ESTRUCTURALMENTE (2026-12-02)**; D-179/D-180/D-181 superadas; CA-OPS-05 NO EJECUTADA.**
+Migraciones 014 y 022 aplicadas en transacción única con COMMIT. `verify` PASS 15/15.
+**CA-OPS-05: NO EJECUTADA** — Sin Auth Admin para crear/limpiar dos usuarios sintéticos de forma segura. El usuario eligió opción 3: cerrar sin Auth Admin / usuarios sintéticos. No se crearon usuarios ni datos de prueba. No se declara *production readiness* ni validación RLS/Storage completa con dos usuarios.
+El usuario autorizó expresamente **014 → 022 en una única transacción**, con copia lógica previa y
+registro de ambas. La regla vinculante es D-177 en `memory.md` y las secciones
+T-OPS-022-03/04 de este archivo. **Migraciones aplicadas y verificadas estructuralmente; no se autorizan
+nuevos commits/push ni cambios en código/tests/SQL.**
 
-Orden recomendado: T-001 → T-002 → T-003 → T-004 → T-005 → T-006.
+> **Enmienda 2026-12-02 (D-181):** se elimina de la 022 el bloque de grants de
+> `storage.objects`; RLS pasa a ser el control efectivo y `anon` conserva sus grants
+> de tabla. §14 (D-179) queda como registro histórico superado. `T-OPS-022-04`
+> **VERIFICACIÓN ESTRUCTURAL COMPLETADA (15/15 checks PASS)**. **Estado real: APLICADA Y VERIFICADA ESTRUCTURALMENTE (2026-12-02).**
+> **CA-OPS-05: NO EJECUTADA — Limitación explícita documentada en memory.md.**
+
+**Contexto previo conservado:** T-OPS-022-01 está implementada local/estáticamente y su
+incidencia Git quedó resuelta por D-176. La autorización actual declara la 022 aprobada
+localmente con el guarda de `claim_local_data`; no se inventa un veredicto independiente
+adicional. D-173…D-176 permanecen intactos.
+
+**Estado histórico local/seams: T-001…T-006 APROBADAS; SPEC 022 CERRADA en ese alcance.**
+La revisión independiente de T-006 iter5 devolvió **APROBADO**, sin hallazgos
+bloqueantes/mayores/menores, y confirmó **1050=1188−138**. Se conservan íntegramente las
+iteraciones y D-140…D-172. Tests/analyze son evidencia declarada no reejecutada por el
+revisor y `/tmp` fue inaccesible; hosted/RLS/Storage siguen sin verificar (D-144).
+HEAD/origin de referencia `ccdaf263…`. Chart textScaler queda diferido y MapLibre
+independiente. La nueva tarea operativa no reabre ni invalida ese cierre histórico, pero
+bloquea el despliegue hasta su revisión y posterior validación hosted.
+
+Orden histórico local: T-001 → T-002 → T-003 → T-004 → T-005 → T-006.
 T-002 es técnicamente independiente de T-001; las demás dependencias son
 obligatorias. Los contratos congelados están en `docs/db.md`. Cada tarea exige sus
 CA, revisión independiente y la puerta completa `flutter test --exclude-tags
 golden` + `flutter analyze`, sin PNG, dependencias ni commits/push nuevos sin
 permiso. Las únicas excepciones son conservar los commits/push ya existentes
-expresamente delimitados por D-119, D-135 y D-139; ninguna habilita nuevas operaciones
-Git ni reescritura.
+expresamente delimitados por D-119, D-135, D-139 y D-176; ninguna habilita nuevas
+operaciones Git ni reescritura.
 
 ## T-001 — Diagnosticar y corregir la sincronización actual con evidencia
 
@@ -1883,12 +1901,469 @@ T-006 ni cerrar la spec.
   production readiness.** Registro final sin código/tests/MapLibre/pubspec/PNG, suite,
   Git ni hosted.
 
+## T-OPS-022-01 — Blindar `claim_local_data` antes del despliegue 022
+
+- **Estado:** **IMPLEMENTADA — INCIDENCIA GIT RESUELTA POR D-176.** El guarda y sus
+  regresiones estáticas ya están implementados. La autorización T-OPS-022-03/04 declara
+  la 022 aprobada localmente, sin inventar otro veredicto independiente; la migración
+  continúa sin aplicar y CA-OPS-05 sigue pendiente.
+- **Trazabilidad:** US-05, FR-07/FR-16, CA-23, NFR-03/NFR-05/NFR-06/NFR-08;
+  despliegue hosted pendiente de D-144.
+- **Dependencias:** D-173…D-176. T-001…T-006 permanecen aprobadas solo en su
+  alcance histórico local/seams. Esta tarea no autoriza hosted, instalación,
+  dependencias ni operaciones Git.
+- **Resultado de la tarea:** corrección y evidencia estática/local revisada. La
+  aplicación y validación hosted son una puerta operativa posterior, no un
+  resultado que el implementador pueda marcar como completado aquí.
+
+### Regla mínima obligatoria — D-173
+
+1. `auth.uid()` NULL falla con `42501`; no se ejecuta DML.
+2. `p_local_user_id` NULL falla con `22023`; ya no es un no-op.
+3. `p_local_user_id = auth.uid()` devuelve éxito sin efectos.
+4. Para cualquier otro UUID, una fila coincidente en `auth.users` prueba que la
+   fuente es una identidad Auth existente: fallar con `42501` antes de cualquier
+   DML. La regla incluye identidades anónimas y no admite bypass por email,
+   proveedor, `is_anonymous` o metadata.
+5. Solo un UUID ausente de `auth.users` puede continuar por el cuerpo legacy.
+   `auth.users` es la fuente necesaria y suficiente. No consultar `profiles`:
+   también tiene FK a Auth, es mutada por el claim y no aporta una prueba mejor.
+6. No se afirma propiedad criptográfica del UUID local: un UUID inventado y
+   ausente solo recibe un no-op en el esquema válido. La adopción real ocurre
+   después, cuando el cliente inyecta el `auth.uid()` actual en cada upsert.
+
+### SQL exacto que debe sustituir solo al guarda inicial
+
+El `declare`, la firma, `SECURITY DEFINER`, `SET search_path TO ''`, los DML
+posteriores y los `REVOKE`/`GRANT` se conservan. Inmediatamente después del
+`begin`, y antes de todos los `update`/`delete`, el contrato es:
+
+```sql
+  if v_uid is null then
+    raise exception 'claim_local_data requiere sesion iniciada'
+      using errcode = '42501';
+  end if;
+
+  if p_local_user_id is null then
+    raise exception 'claim_local_data requiere un identificador local'
+      using errcode = '22023';
+  end if;
+
+  if p_local_user_id = v_uid then
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from auth.users u
+    where u.id = p_local_user_id
+  ) then
+    raise exception 'claim_local_data no puede reclamar una identidad Auth existente'
+      using errcode = '42501';
+  end if;
+```
+
+Después continúa, sin reordenar ni reescribir, el primer `update public.workouts`
+y el resto del cuerpo existente. Cualquier excepción debe propagarse: no capturarla
+ni devolver éxito parcial. Los mensajes no incluyen UUID, tokens ni datos de filas.
+
+### Invariantes quirúrgicos
+
+- Se edita **la misma** `20261123000000_spec022_custom_exercises_rest_sync.sql`
+  porque sigue sin aplicar; nombre/versión y total de 15 archivos no cambian.
+  Las 14 migraciones anteriores permanecen byte a byte intactas. No crear una 16.
+- El diff SQL queda limitado al guarda anterior. No cambiar tablas, constraints,
+  índices, triggers, RLS, grants, bucket, policies, validador muscular ni las
+  reasignaciones/colisión de preferencias existentes.
+- No modificar `auth_service.dart`, `sync_engine.dart`, `supabase_gateways.dart`,
+  payloads, firma/parámetros del RPC, drift ni `database.g.dart`. Sin `build_runner`.
+- Conservar los `update` de workouts/items/sets, rutinas/hijos, goals,
+  body_metrics, progress_photos, custom_exercises, exercise_preferences y
+  profiles, y los dos `delete` de colisión de preferencias. Todos quedan detrás
+  del guarda; ninguno puede ejecutarse para una fuente Auth distinta del llamante.
+- No introducir una excepción para cuentas anónimas: sin una relación de
+  propiedad verificable, permitiría a B reclamar el UID anónimo de A.
+
+### Límite de la prueba positiva que no debe ocultarse — D-174
+
+El flujo vigente es `claim → adopción/push`, y `buildRemoteRow` ya inyecta el Auth
+UID. Por eso un UUID local ausente de `auth.users` puede completar el RPC como
+no-op y el push posterior adopta correctamente los datos locales.
+
+Todas las tablas reasignadas tienen FK a `auth.users`. En consecuencia, **no es
+posible sembrar hosted filas válidas cuya fuente carezca de identidad Auth**.
+No desactivar FK/RLS, no usar `session_replication_role`, no alterar tablas para
+crear ese fixture y no registrar un usuario anónimo como si fuera «sin Auth».
+La conservación de los DML legacy se verifica estáticamente; la prueba positiva
+hosted del flujo real es RPC no-op + push completo del cliente. La prueba con una
+fuente Auth existente es negativa y debe demostrar cero reasignaciones. Si se
+exigiera además una reasignación positiva desde otra identidad Auth, haría falta
+una nueva decisión de producto/autenticación con prueba de propiedad del
+_dispositivo_; no se improvisa en esta tarea.
+
+### Archivos autorizados para el implementador
+
+- `supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql`:
+  únicamente el guarda indicado.
+- `test/t006_sql_contract_test.dart`: regresiones estáticas rojo→verde del guarda
+  y conservación del resto del contrato.
+- `memory.md` y este `tasks.md`: resultados reales y revisión.
+- Ningún otro archivo. Las pruebas hosted se documentan como evidencia operativa
+  posterior, sin incorporar credenciales ni artefactos al repositorio.
+
+### Criterios de aceptación
+
+- **CA-OPS-01:** **Given** una sesión de B y filas pertenecientes a A, **When** B
+  invoca el RPC con el UID Auth de A, **Then** falla con `42501` antes del primer
+  DML y todas las filas, preferencias, claves y objetos de A/B quedan intactos.
+- **CA-OPS-02:** **Given** una sesión de A, **When** invoca su propio UID, un NULL
+  o un UUID local ausente de Auth, **Then** respectivamente obtiene no-op exitoso,
+  error `22023` o continuación sin apropiación cruzada; sin sesión, la llamada es
+  denegada y no toca datos.
+- **CA-OPS-03:** **Given** la migración previa, **When** se revisa el diff final,
+  **Then** solo cambia el guarda, se conservan todas las reasignaciones y la
+  colisión de preferencias, RLS/Storage no cambian y sigue habiendo 15 migraciones.
+- **CA-OPS-04:** **Given** el SQL vulnerable actual, **When** se ejecutan las nuevas
+  regresiones estáticas, **Then** primero fallan por ausencia/orden del guarda y
+  después pasan sin relajar aserciones; las suites existentes y la puerta completa
+  no golden + `flutter analyze` terminan en verde.
+- **CA-OPS-05:** **Given** dos usuarios sintéticos y un UUID local inexistente en
+  Auth, **When** se ejecute posteriormente la matriz hosted, **Then** se archivan
+  resultados de rechazo cruzado, no-op, NULL/anon, adopción mediante push, RLS y
+  Storage. Hasta obtener esa evidencia, el despliegue permanece pendiente y esta
+  tarea no declara producción ni SQL aplicada.
+
+### Matriz mínima de pruebas
+
+| Capa | Casos obligatorios | Evidencia/límite |
+|---|---|---|
+| Estática roja | Extraer el cuerpo del RPC y comprobar que el SQL actual no contiene el guarda `auth.users`, acepta NULL como no-op y permite DML tras solo comprobar sesión | Rojo conservado en `/tmp/opencode/hevywork-t-ops-022-01/`; no modificar la expectativa para aceptar el SQL vulnerable |
+| Estática verde | Orden sesión → NULL → propio UID → existencia Auth → DML; `22023`/`42501`; ningún bypass `is_anonymous`/metadata; todos los `update`/`delete` y grants conservados | Comparar cuerpo completo y diff, no solo `contains` aislados; hash nuevo de SQL y hashes de las 14 previas |
+| Regresión local | `t006_sql_contract_test`, sync/auth/ciclo/réplica; después selección completa `flutter test --exclude-tags golden --reporter json`, `flutter analyze` y formato del test tocado | Resultados exactos, sin skips, dependencias, `build_runner`, PNG o Git; no equivale a Postgres hosted |
+| Hosted anti-claim | Con grafos completos sintéticos de A y B, B→A y A→B fallan; comprobar antes/después todas las tablas, unicidad de preferencias, FK, Storage y que B no recibe filas de A | Dos usuarios sintéticos; cero filas cambiadas. No registrar JWT, secretos ni datos reales |
+| Hosted límites | Propio UID no-op; NULL autenticado `22023`; anon denegado; UUID aleatorio ausente no-op; error sin fuga de UUID | Respuestas/códigos y snapshots saneados |
+| Hosted adopción legítima | Datos locales bajo UUID L ausente → RPC como A → push real del cliente → todas las entidades quedan con `user_id=A`, FK/referencias y preferencia íntegras; segunda pasada idempotente | Prueba el flujo vigente claim→push, no una reasignación imposible desde L remoto |
+| Hosted RLS/Storage | A/B sin lectura/escritura/borrado cruzado; UPDATE con `USING`+`WITH CHECK`; upsert propio, carpeta ajena denegada; buckets previos sin regresión | CA-23 sigue siendo una puerta separada antes de producción |
+
+### Resultado de implementación local — 2026-12-01
+
+- **CA-OPS-04, rojo→verde demostrado:** antes de modificar SQL,
+  `flutter test test/t006_sql_contract_test.dart --exclude-tags golden --reporter expanded`
+  terminó con salida 1 y **17 verdes / 3 rojas**: NULL todavía compartía el no-op, faltaba
+  el guarda `auth.users` y el prefijo no era el requerido. El control de conservación de
+  DML/grants ya pasaba. Tras el guarda, la misma selección terminó **20/20**, salida 0.
+  Evidencias: `/tmp/opencode/hevywork-t-ops-022-01/red-targeted.txt`,
+  `red-targeted.exit`, `green-targeted.txt` y `green-targeted.exit`. Un primer intento del
+  harness falló por flags inline de `RegExp`; se corrigió solo esa construcción y se repitió
+  el rojo válido antes del fix, sin alterar expectativas.
+- **Regresiones añadidas, sin relajar las existentes:** cuatro casos extraen la función.
+  Los tres primeros comprueban `NULL → 22023`, propio UID como único no-op, identidad Auth
+  existente → `42501` antes del primer DML y prefijo completo/ordenado sin bypass por
+  anonimato, email, proveedor, metadata/JWT ni captura de excepciones. El cuarto exige byte
+  a byte los 12 `update`, 2 `delete`, su orden, colisión de preferencias, perfil y grants.
+- **Dirigidas/adyacentes:** `t006_sql_contract_test`, `sync_engine_test`,
+  `auth_service_test`, `t006_sync_cycle_test`, `t006_replica_test` y
+  `t006_sync_contract_test` terminaron **80/80**, salida 0 (`directed.txt`).
+- **Puerta no golden:** `flutter test --exclude-tags golden --reporter json` terminó con
+  salida 0, `done.success=true`, **88 suites**, `testStart=testDone=1192`, **138 ocultos**,
+  **1054 pruebas reales/visibles exitosas**, 1192 resultados `success`, **0 errores, 0
+  fallos y 0 skips**. Evidencias: `full-test.json` y `full-test-summary.txt`; SHA-256 JSON
+  `31de94a5ad41f5c4b9840244e88e5925db4942865dc09db542bcac159319f735`.
+- **Análisis y formato:** `flutter analyze` terminó con **0 incidencias**, salida 0;
+  `dart format --output=none --set-exit-if-changed test/t006_sql_contract_test.dart`
+  terminó con **0 cambios**, salida 0; `git diff --check` quedó limpio.
+- **CA-OPS-03, diff quirúrgico:** el diff entre el SQL previo y el corregido se limita al
+  guarda inicial. Se conservan firma, `SECURITY DEFINER`, `search_path`, todo el DML legacy,
+  orden, colisión de preferencias, RLS, Storage y grants. Hash previo
+  `af68fbe8ce7fc815ce88b9caf56c8ed44653d34b9e8fd313315a6c733b22d07e`; hash corregido
+  **`db26f6187a1e92ac9ff369a594901762bcda5318f22fef86239985dc072c1b5f`**. Diff:
+  `migration-guard.diff`; diff de implementación: `implementation.diff`.
+- **Inventario:** hay exactamente **15 migraciones**, sin una número 16. Las **14/14
+  previas están sin cambios**, con estos hashes iniciales = finales:
+
+  | Migración previa, sin cambios | SHA-256 |
+  |---|---|
+  | `20260929194019_0001_esquema.sql` | `c8e3e9a56869061b5b82dd9652c16a11bd67d87f15f49a15c6b88731e8f08e92` |
+  | `20260929194042_0002_rls_y_funciones.sql` | `b72494e50b1af51d1e8bdcd5663be6280f2b8831d8993bf59f2f3a75c3947f99` |
+  | `20261006161609_0003_exercise_media_bucket.sql` | `c8a6a37a6f2b39408328e055ac324458a6d067fa3683f3d2739c99090809b9f5` |
+  | `20261020225452_routines.sql` | `99521d6b68c042f4140e541fb3ea44595afba06f0cf0748ab1cfe3b9184375f2` |
+  | `20261020225453_goals.sql` | `932733c1e5560f48c5536f08a9a3bb319ab8d7aee352e2f4a5bc63b1eaa1f585` |
+  | `20261020225454_routine_sets.sql` | `84304ca0f9c3545829f9b1729f9584d5f17e59edf66589036f78a1f6af437471` |
+  | `20261020225455_body_metrics.sql` | `a56be3ceb955bd7daee3fb69028794c4197a013b8402e57433e42a7763030baa` |
+  | `20261020225456_workout_set_routine_link.sql` | `4518b931819cf599579979ac33906d50e31edf2a6134004d631e9efa59423e94` |
+  | `20261020225457_routine_metadata.sql` | `92160a7ea962496e5208c7d6198d6237e32c25f6260aa17654563354ed8aa6c3` |
+  | `20261020225458_body_composition.sql` | `0ad6cbe6903aec61b18925f7bf14482ad45f61606daf9efe33a0fe33c7846445` |
+  | `20261020225459_progress_photos.sql` | `7242e34555cd635789d299f640e9489e4ae69138c257bcc8cfb385650a35cd10` |
+  | `20261020225460_workouts_name.sql` | `6be3149cc66e2541eb3cfeb4a265ff0d08b7e7ad3b51b8b415238e88d4e80ea3` |
+  | `20261020225461_community_templates.sql` | `788f2f07a5cbfb345e8ca0a8323e0914c3e9c13e699fc9172f946e9e48448604` |
+  | `20261026000000_profile_photos_bucket.sql` | `48267aa1ccfa590edca3196171f5f7619b4848417b4b07775bcb83d1170c9bbe` |
+
+  La comparación automatizada está en `hash-verification.txt` y el manifiesto completo en
+  `final-migration-hashes.txt`.
+- **Archivos modificados:** solamente la migración 022 existente,
+  `test/t006_sql_contract_test.dart`, `memory.md` y este `tasks.md`. Sin cliente,
+  `auth_service`, RLS, Storage, tablas, drift, dependencias, PNG ni migraciones previas.
+  Sin `build_runner`, `supabase`, `psql`, hosted, commits, push ni otras operaciones Git de
+  escritura; las inspecciones Git fueron de solo lectura.
+- **Estado de CA:** la protección y los límites de CA-OPS-01/02 quedan implementados y
+  verificados estáticamente, no ejecutados contra PostgreSQL hosted. CA-OPS-03/04 tienen
+  evidencia local completa y aguardan revisión. **CA-OPS-05 permanece pendiente**, al igual
+  que la matriz anti-claim, adopción claim→push, RLS/Storage y sintaxis PostgreSQL ejecutada.
+  No se marca la migración como aplicada ni se declara producción.
+
+### Resolución de la incidencia Git — D-176
+
+- El usuario declaró **«yo hice un commit»**, confirmando que
+  `ed0bede03e40144e1665bf67d9df163213cf286f` fue creado por el usuario. El commit y
+  el push existente referido por el revisor se conservan sin reescritura, revert ni
+  modificación; HEAD no se toca y no se ejecutan operaciones Git desde este registro.
+- No se atribuye autoría material de cambios concretos ni se afirma que el guard local
+  esté incluido en ese commit; el fix puede seguir sin commit. No se autorizan nuevos
+  commits/push. La incidencia Git queda resuelta, sin convertirla en aprobación hosted.
+
+### Puerta y entrega al revisor
+
+1. Ejecutar primero las regresiones estáticas contra el SQL vigente y conservar el
+   rojo; aplicar solo el guarda y repetir verde.
+2. Ejecutar pruebas dirigidas y luego la puerta completa no golden + analyze.
+3. Recalcular SHA-256 de la SQL y demostrar que las otras 14 migraciones no cambian.
+4. Entregar diff completo, resultados y el límite D-174 al revisor independiente.
+5. Tras aprobación estática, `tarea_actual` pasa a la operación hosted separada;
+   **no ejecutar la migración desde esta tarea ni marcarla aplicada**.
+
+## T-OPS-022-03 — Respaldo lógico y transacción única 014→022
+
+- **Estado:** **APLICADA Y VERIFICADA (2026-12-02).** Transacción única con COMMIT exitosa.
+  `verify` PASS 15/15. `CA-OPS-05` **PENDIENTE** (sin Auth Admin para usuarios sintéticos con limpieza garantizada).
+- **Destino:** `puhxlxraqwwmvawnfscn`. **Migraciones aplicadas:** 014 y 022 en transacción atómica.
+  15 migraciones totales en `supabase_migrations.schema_migrations` (13 previas + 2 nuevas).
+- **Dependencias:** D-173…D-177, D-181; copia lógica completa/legible antes de cualquier
+  escritura; runner temporal auto comprobado; preflight idéntico al contexto autorizado.
+- **Archivos exactos, sin editar:**
+  - 014: `supabase/migrations/20261026000000_profile_photos_bucket.sql`, SHA-256
+    `48267aa1ccfa590edca3196171f5f7619b4848417b4b07775bcb83d1170c9bbe`.
+  - 022: `supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql`, SHA-256
+    `c7ac9cf78a8d013e2c4ad9a22d510287932263df9e32444fcebf7ac61cfc7a7b` (52 sentencias, D-181).
+  - **Runbook previo (histórico):** runbook D-179 (56 sentencias, hash
+    `b730ced1631c56b148ae421ab3dec889c5923eb087fec8cceb1c2bafe678223c`); superado por D-181.
+
+### Criterios de aceptación de la aplicación
+
+- **CA-OPS-06:** **Given** 13 migraciones aplicadas y solo 014/022 pendientes,
+  **When** comienza la operación, **Then** primero existe una copia lógica completa,
+  cifrada y verificada por cobertura, conteos y hashes; sin ella no hay escritura.
+- **CA-OPS-07:** **Given** la copia y el preflight válidos, **When** se ejecuta la
+  transacción, **Then** 014 precede a 022 y ambas entradas de historial se confirman
+  en el único COMMIT; cualquier fallo anterior deja esquema e historial sin cambios.
+
+### A. Artefactos temporales y disponibilidad
+
+El implementador crea/revisa un único `runner.py` temporal con subcomandos
+`selftest`, `backup`, `preflight`, `apply` y `verify`. No se añade al repo ni se instalan
+paquetes. Se usa `pg8000==1.31.7`, ya disponible en
+`/tmp/opencode/hevywork-t-ops-022-02/pyclient`. Si ese path deja de ser importable,
+**abortar**: no instalar ni cambiar dependencias como improvisación.
+
+`runner.py` lee solo `DIRECT_URL` del `.env`, nunca imprime DSN, contraseñas, JWT,
+claves, filas o parámetros sensibles. Usa pooler de **sesión**, TLS `require` (o
+`verify-full` con certificado), `connect_timeout=10`, `application_name` identificable
+y `autocommit=false`. No usar `DATABASE_URL` de pooler transacción, PAT ni MCP.
+
+`selftest` se ejecuta sin red y debe demostrar: hashes exactos de ambos archivos;
+ninguna directiva `pg-delta: transaction=false`; ausencia de operaciones no
+transaccionales; despiece sin comillas/comentarios/dollar quotes abiertos; cada
+statement ejecutable una sola vez y en orden; conversión de `statements` a `text[]`;
+rollback simulado ante fallo en 014, 022 y ambos INSERT; y logs sin secretos.
+
+### B. Respaldo previo obligatorio
+
+1. Crear `OPS_DIR=/tmp/opencode/hevywork-t-ops-022-03/<UTC>` con `umask 077` y
+   subcarpetas `catalog/`, `data/`, `evidence/` y `secure/` a 0700. Archivos a 0600.
+2. En una conexión independiente, abrir `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`.
+   Descubrir todos los esquemas/tablas no internos accesibles, incluidos `public`,
+   `auth`, `storage`, `extensions` y `supabase_migrations`; cualquier omisión o error de
+   permiso invalida la cobertura declarada y aborta.
+3. Exportar, sin imprimir contenido:
+   - `catalog/schema-before.sql` y catálogos JSON: tipos/columnas/defaults,
+     constraints/índices, funciones con `pg_get_functiondef`, triggers, vistas,
+     policies/RLS, grants/ACL, secuencias, extensiones y metadata de roles sin
+     contraseñas. Debe cubrir también el claim anterior y todos los objetos que
+     014/022 crean o reemplazan.
+   - `catalog/schema_migrations.before.json`, buckets/policies/grants previos y
+     conteos de objetos.
+   - `data/<schema>.<table>.jsonl.gz`: todas las filas de todas las tablas
+     descubiertas, incluida metadata Storage e historial. No se exportan binarios
+     de Storage; estas SQL no borran objetos. Cualquier necesidad de restaurar bytes
+     exige otra exportación y detiene la operación.
+4. Cifrar datos/catálogos sensibles con AES-GCM (`cryptography` ya disponible),
+   nonces únicos y clave aleatoria en `secure/backup.key` a 0600, separada de los
+   archivos cifrados y fuera de logs/manifests. No conservar credenciales en el runner.
+5. Generar conteos por tabla y `SHA256SUMS`. Releer/descomprimir/descifrar **todo**,
+   repetir hashes y conteos, contrastarlos con `SELECT count(*)` en el mismo snapshot,
+   verificar cobertura del inventario y del DDL de compensación, y cerrar con `ROLLBACK`.
+   Si falta una tabla/objeto, hay truncado, hash distinto o DDL insuficiente, la copia
+   no es válida y no se aplica.
+6. Guardar límites: es una copia lógica de contingencia, no `pg_dump` físico ni ensayo
+   real de restauración. Sin Postgres desechable no se afirma restore rehearsal.
+   Conservar hasta aceptación; crypto-shredding de clave y borrado posterior, máximo
+   24 h en éxito o 7 días en incidencia, salvo nueva decisión del usuario.
+
+### C. Preflight y transacción única
+
+Antes de `apply`, `preflight` vuelve a comprobar en solo lectura: destino, PostgreSQL,
+13 versiones aplicadas, solo 014/022 ausentes, ausencia parcial de sus objetos,
+`archive_mode`/WAL, y estas columnas del historial:
+
+```sql
+select column_name, data_type, udt_name, is_nullable
+from information_schema.columns
+where table_schema = 'supabase_migrations'
+  and table_name = 'schema_migrations'
+order by ordinal_position;
+```
+
+Se espera `version text` (PK), `name text` y `statements text[]` si existe en el
+esquema remoto. Inspeccionar también PK y nullabilidad de las filas existentes sin
+imprimir statements. Cualquier columna NOT NULL desconocida, divergencia de nombres,
+historial extra o esquema inesperado aborta.
+
+`apply` ejecuta, en una única conexión de sesión:
+
+1. `BEGIN`; `SET LOCAL lock_timeout = '10s'`,
+   `SET LOCAL statement_timeout = '120s'` y
+   `SET LOCAL idle_in_transaction_session_timeout = '60s'`.
+2. `LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE`
+   para impedir otro escritor de historial durante la operación. Repetir la
+   comprobación de 13 versiones y solo 014/022 pendientes dentro de la transacción.
+3. Ejecutar **014 completa**, una sentencia por vez y en orden.
+4. Ejecutar **022 completa**, una sentencia por vez y en orden.
+5. Insertar en orden, sin UPSERT ni `ON CONFLICT` que encubra duplicados:
+
+```sql
+insert into supabase_migrations.schema_migrations(version, name, statements)
+values (%s, %s, ARRAY[/* un parámetro por statement */]::text[]);
+```
+
+   Registros: (`20261026000000`, `profile_photos_bucket`, statements014) y
+   (`20261123000000`, `spec022_custom_exercises_rest_sync`, statements022). El array se
+   construye dinámicamente con placeholders `%s` y parámetros, nunca concatenando SQL.
+   Usa exactamente el despiece validado por `selftest`, sin statements vacíos. Si el
+   esquema remoto no tiene `statements`, insertar solo `(version,name)` tras haberlo
+   comprobado; no inventar columnas. Todo conflicto aborta.
+6. Dentro de la transacción, exigir 15 versiones, nombres correctos, statements
+   idénticos a los archivos, `profiles.avatar_url`, ambos buckets y el nuevo guarda
+   `auth.users`. Después, y solo entonces, `COMMIT` una única vez.
+7. Ante cualquier error: `ROLLBACK`, cierre y comprobación externa de ausencia de
+   014/022 y de objetos nuevos. Si se pierde conexión durante COMMIT, resultado
+   **desconocido**: no reintentar; reconectar en solo lectura y decidir por historial
+   y catálogos. Nunca dejar historial falso ni hacer una segunda aplicación ciega.
+
+Ambas SQL son transaccionales: no contienen `CREATE/DROP INDEX CONCURRENTLY`,
+`CREATE EXTENSION`, `ALTER SYSTEM`, `VACUUM`, `REINDEX`, `LISTEN/NOTIFY`, `COPY` ni
+la directiva de no transacción. El reparto en sentencias no cambia el orden 014→022.
+No usar MCP `apply_migration`, porque dos llamadas no ofrecen esta atomicidad ni
+permiten fijar de forma controlada la versión/historial de los archivos existentes.
+
+### D. Comandos/operaciones previstos
+
+Los artefactos se crean y revisan antes de abrir red. En una misma shell, sin `source
+.env` y sin imprimir secretos:
+
+```bash
+set -euo pipefail
+umask 077
+export PYTHONPATH=/tmp/opencode/hevywork-t-ops-022-02/pyclient
+export OPS_DIR=/tmp/opencode/hevywork-t-ops-022-03/$(date -u +%Y%m%dT%H%M%SZ)
+install -d -m 700 "$OPS_DIR"/{catalog,data,evidence,secure}
+RUNNER=/tmp/opencode/hevywork-t-ops-022-03/runner.py
+
+python3 "$RUNNER" selftest --ops-dir "$OPS_DIR" \
+  --migration supabase/migrations/20261026000000_profile_photos_bucket.sql \
+  --migration supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql
+python3 "$RUNNER" backup --ops-dir "$OPS_DIR" --env-file .env --dsn-name DIRECT_URL
+python3 "$RUNNER" preflight --ops-dir "$OPS_DIR" --env-file .env --dsn-name DIRECT_URL
+# Punto de control humano: revisar evidencia y confirmar destino/orden otra vez.
+python3 "$RUNNER" apply --ops-dir "$OPS_DIR" --env-file .env --dsn-name DIRECT_URL \
+  --migration supabase/migrations/20261026000000_profile_photos_bucket.sql \
+  --migration supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql
+python3 "$RUNNER" verify --ops-dir "$OPS_DIR" --env-file .env --dsn-name DIRECT_URL
+```
+
+Los logs van a `evidence/`, saneados y a 0600. Un código de salida distinto de cero
+detiene la secuencia; `apply` nunca se repite sin inspección de estado.
+
+## T-OPS-022-04 — Verificación posterior, aislamiento y evidencia
+
+- **Estado:** **VERIFICACIÓN ESTRUCTURAL COMPLETADA (2026-12-02).** `verify` PASS 15/15.
+  `CA-OPS-05` **PENDIENTE** (sin Auth Admin para usuarios sintéticos con limpieza garantizada).
+  No se declara production readiness ni validación RLS/Storage con dos usuarios.
+
+### Criterios de aceptación de verificación
+
+- **CA-OPS-08:** **CUMPLIDO (2026-12-02).** Historial: 15 filas exactas; 014/022 con versiones/nombres/statements correctos. `profiles.avatar_url` existe. Bucket `profile-photos`: público, límites MIME, 4 policies. Bucket `custom-exercise-images`: privado, límites MIME, 4 policies. Tablas `custom_exercises`/`exercise_preferences`: columnas, checks, triggers, índices, RLS, 4 policies cada una, grants mínimos. `workout_exercises`: timers + checks. `spec022_muscle_array_valid`: IMMUTABLE STRICT, anon no execute. `claim_local_data`: SECURITY DEFINER, guards, 12 update + 2 delete, grants solo authenticated. Seguridad cruzada: 014 intacta, anon sin escritura en tablas 022, lectura pública profile-photos.
+- **CA-OPS-09:** **PENDIENTE (CA-OPS-05).** Sin Auth Admin disponible para crear/limpiar usuarios sintéticos de forma segura. No se crearon usuarios ni datos. Limitación explícita: no se declara production readiness ni validación RLS/Storage con dos usuarios.
+
+### Verificación post-commit obligatoria
+
+1. **Historial:** exactamente 15 filas; 014/022 con versiones/nombres anteriores;
+   statements iguales al despiece de cada archivo; ninguna versión extra ni duplicada.
+2. **014 intacta:** `profiles.avatar_url text` nullable; bucket `profile-photos`
+   `public=true`, límite `5242880`, MIME JPEG/PNG/WebP; las cuatro policies
+   `Public read access`, `Authenticated users can upload their own avatar`,
+   `Authenticated users can update their own avatar` y
+   `Authenticated users can delete their own avatar`, con sus expresiones originales.
+3. **022 completa:** columnas/tipos/defaults de `custom_exercises` y
+   `exercise_preferences`; timers y checks de `workout_exercises`; PK/FK/UNIQUE/CHECK;
+   índices; triggers `set_updated_at`; validador muscular `IMMUTABLE STRICT`;
+   RLS y cuatro policies por tabla; grants mínimos; bucket `custom-exercise-images`
+   privado, `2097152`, MIME correctos y cuatro policies por carpeta Auth.
+4. **Claim:** `pg_get_functiondef` conserva `SECURITY DEFINER`, search path y los 12
+   `update` + 2 `delete`, y contiene NULL `22023`, propio UID no-op, consulta
+   `auth.users` y rechazo `42501` antes del primer DML; grants solo a authenticated.
+5. **Seguridad cruzada 014+022 (modelo D-181):** 022 no borra ni altera las policies/bucket 014.
+   RLS es el control efectivo; `anon` conserva sus grants de tabla. Verificar:
+   - Lectura pública 014/GIFs por URL pública funcionando.
+   - Ausencia de políticas `TO anon`/`TO public` de escritura en 022 (bucket `custom-exercise-images` privado sin lectura anónima).
+   - Grants de tabla conservados; un grant no equivale a acceso efectivo: RLS filtra filas.
+   - Si RLS no está habilitado, la estrategia no es válida y se aborta.
+   (§13 histórico se conserva intacto como registro de la versión anterior con revocación global).
+6. **Sin regresión:** 001–013 no cambian; no se ejecutó `db reset`, `db push`,
+   `migration repair` general ni otra migración. Guardar resultados de catálogos,
+   counts y hashes en `evidence/post/`, sin volcar filas.
+
+### Prueba sintética condicionada
+
+Solo si existe Auth Admin seguro (por ejemplo, clave secreta ya disponible, sin PAT)
+y es posible crear/eliminar dos usuarios sintéticos sin correos reales ni tocar datos
+de usuarios: crear A/B, ejecutar B→A y A→B con cero reasignaciones, propio UID no-op,
+NULL/anon rechazados, adopción L local→RPC no-op→push, CRUD/RLS cruzado y Storage
+propio/ajeno, incluido upsert y lectura pública 014. Limpiar primero objetos/filas de
+prueba y después A/B, comprobando cero residuos. Nunca usar service role para medir RLS.
+
+Si no se puede garantizar creación/limpieza o Auth Admin, **no improvisar usuarios ni
+sembrar datos**: registrar CA-OPS-05/aislamiento como pendiente y no declarar
+production readiness. T-OPS-022-03 puede constar como aplicada solo tras verificación
+estructural, pero T-OPS-022-04 no se cierra completa sin la evidencia requerida o una
+aceptación explícita del usuario de esa limitación.
+
+### Rollback/compensación y retención
+
+- Un fallo antes de COMMIT revierte esquema, policies, grants e historial 014+022.
+  No hay commit parcial posible en este diseño; comprobarlo antes de cualquier retry.
+- Un fallo post-commit no se arregla reaplicando. Congelar escrituras, conservar
+  evidencia e historial coherente y preparar compensación desde `schema-before.sql`
+  y el backup. No borrar versiones mientras sus efectos existan.
+- La restauración/compensación es una operación separada y requiere autorización.
+  No restaurar toda la base ni borrar tablas/columnas con datos como primera acción.
+- Tras aceptación, destruir la clave para crypto-shredding y eliminar copias/temporales;
+  registrar fecha, hash de evidencia no sensible y retención aplicada.
+
 ## 7. Matriz SCR → tarea
 
 | SCR | Tareas |
 |---|---|
 | SCR-03 | T-003, T-006 |
-| SCR-05 | T-001, T-006 |
+| SCR-05 | T-001, T-006, T-OPS-022-01, T-OPS-022-03/04 (validación hosted) |
 | SCR-06 | T-002, T-003, T-004, T-005, T-006 |
 | SCR-07 | T-004, T-005, T-006 |
 | SCR-08 | T-004, T-006 |
@@ -1901,7 +2376,7 @@ T-006 ni cerrar la spec.
 | FR-01, FR-02, FR-15 | T-002 |
 | FR-03, FR-04, FR-11 | T-003; T-006 para propagación |
 | FR-05, FR-06, FR-13, FR-14 | T-004 |
-| FR-07, FR-12, FR-16 | T-006 |
+| FR-07, FR-12, FR-16 | T-006; T-OPS-022-01 para propiedad del claim; T-OPS-022-03/04 para despliegue/validación |
 | FR-08, FR-09 | T-005; T-006 para propagación |
 | FR-10 | T-001 |
 | FR-17 | T-004, T-005 |
@@ -1912,14 +2387,14 @@ T-006 ni cerrar la spec.
 |---|---|
 | NFR-01 | T-001/CA-01…03, T-003/CA-09…12, T-004/CA-13, T-005/CA-17…19 sin red/cola, T-006/CA-20…22 |
 | NFR-02 | T-004/CA-16 y T-005/T-006 sin dependencias; revisión final de diff/lock |
-| NFR-03 | T-001/CA-04, T-003/migración v19, T-004/CA-16, T-006/CA-23; T-005 sin migración |
+| NFR-03 | T-001/CA-04, T-003/migración v19, T-004/CA-16, T-006/CA-23, T-OPS-022-01/CA-OPS-03…05, T-OPS-022-03/04/CA-OPS-06…09; T-005 sin migración |
 | NFR-04 | T-002/CA-06/08, T-003/CA-12, T-004/CA-13…15, T-005/CA-17…19, T-006/CA-23 |
-| NFR-05 | Puerta obligatoria al cierre de cada tarea; hashes/diff de PNG |
-| NFR-06 | Revisión inicial/final de cada tarea; 021 y trabajo ajeno intactos; sin commits/push nuevos sin permiso ni reescritura. D-119 exceptúa solo `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` en T-001; D-135 solo `9c2ec8a2c6f019177996658009d85a7260e098eb` en T-004; D-139 solo conservar el commit/push existente `ccdaf2637c188ed0be677136c24c8f38bebd1f76` en T-005, hijo del anterior y no cubierto por D-135 |
+| NFR-05 | Puerta obligatoria al cierre de cada tarea, incluida T-OPS-022-01/CA-OPS-04; hashes/diff de PNG |
+| NFR-06 | Revisión inicial/final de cada tarea; 021 y trabajo ajeno intactos; sin commits/push nuevos sin permiso ni reescritura. D-119 exceptúa solo `9d62bac3966bfbab78e8fb0e1f1a53c6fd7c07fd` en T-001; D-135 solo `9c2ec8a2c6f019177996658009d85a7260e098eb` en T-004; D-139 solo conservar el commit/push existente `ccdaf2637c188ed0be677136c24c8f38bebd1f76` en T-005, hijo del anterior y no cubierto por D-135; D-176 solo conserva `ed0bede03e40144e1665bf67d9df163213cf286f`, confirmado por el usuario, sin afirmar su contenido |
 | NFR-07 | T-003/CA-10…12 y T-006/CA-20…22 con reloj/latencia controlados |
-| NFR-08 | T-001/CA-01…03 y T-006/CA-21…22 con dos réplicas/cola pendiente |
+| NFR-08 | T-001/CA-01…03 y T-006/CA-21…22 con dos réplicas/cola pendiente; T-OPS-022-01/CA-OPS-01…02/05 y T-OPS-022-04/CA-OPS-09 para aislamiento del claim |
 
-## 10. Validación documental de esta entrega
+## 10. Validación documental del cierre local/seams histórico
 
 - US-01…US-05, FR-01…FR-17, NFR-01…NFR-08, CA-01…CA-23 y T-001…T-006 son únicos
   y secuenciales dentro de la 022.
@@ -1945,3 +2420,248 @@ T-006 ni cerrar la spec.
   Storage antes de producción (D-144), chart textScaler diferido y MapLibre
   investigación independiente. Este registro no ejecutó producción, suite, analyze,
   build_runner, Git ni hosted.
+
+## 11. Validación documental previa de T-OPS-022-01
+
+- `T-OPS-022-01`, CA-OPS-01…05 y D-173…D-176 son identificadores únicos; la tarea
+  queda trazada a US-05, FR-07/FR-16, CA-23 y NFR-03/05/06/08.
+- La regla tiene criterios Given/When/Then, pruebas negativas de abuso y una prueba
+  positiva limitada por las FK reales. No se presenta una simulación estática como
+  evidencia hosted ni una fuente Auth anónima como identidad local sin Auth.
+- El artefacto sigue siendo una única migración 022 no aplicada y la número 15;
+  no se creó otra migración ni se modificaron las 14 anteriores.
+- **Estado previo:** `T-OPS-022-01`, **IMPLEMENTADA — INCIDENCIA GIT RESUELTA POR
+  D-176**. La autorización T-OPS-022-03/04 declara la 022 aprobada localmente y pasa a
+  primer plano la operación; producción y aplicación no se marcaron aquí.
+- La implementación modificó exclusivamente el guarda de la migración 022, añadió cuatro
+  regresiones a `t006_sql_contract_test.dart` y actualizó `memory.md` y este archivo. El
+  rojo válido fue 17 verdes/3 rojas; el verde final fue 20/20, las dirigidas 80/80 y la
+  puerta completa 1054 pruebas visibles sin fallos, con analyze y formato limpios.
+- El hash corregido es
+  `db26f6187a1e92ac9ff369a594901762bcda5318f22fef86239985dc072c1b5f`; las 14 previas
+  conservan sus hashes. No se ejecutó hosted, `build_runner`, `supabase`, `psql`, commit,
+  push ni otra operación Git de escritura. CA-OPS-05 y la revisión siguen pendientes.
+
+## 12. Validación documental de T-OPS-022-03/04
+
+- D-177 es única y conserva D-173…D-176. La autorización es explícita para 014→022,
+  copia previa y una sola transacción, no para otras migraciones, commits/push o cambios
+  de código/tests/SQL.
+- El runbook separa respaldo/apply de verificación, usa una sola conexión de sesión y
+  registra historial y esquema en la misma transacción. Incluye aborto por divergencia,
+  rollback total, resultado desconocido tras pérdida de conexión y compensación separada.
+- La copia exige cobertura e integridad, pero no se afirma restore rehearsal. La prueba
+  de dos usuarios queda condicionada a Auth Admin y limpieza seguros; sin ella,
+  CA-OPS-05 permanece abierto y no se declara production readiness.
+- **Estado vigente:** `tarea_actual: T-OPS-022-03`, autorizada/pendiente; T-OPS-022-04
+  posterior. Ninguna migración está marcada aplicada. Esta planificación solo actualizó
+  `memory.md` y este archivo; no ejecutó Git, tests, Supabase ni escrituras remotas.
+
+## 13. Ejecución real de la fase B — `ABORTO` sin COMMIT (2026-12-02)
+
+> Este registro sustituye el «Estado vigente» de §12, que queda como planificación
+> histórica. Refleja **lo realmente ejecutado y verificado**, no una intención.
+
+- **Resultado: `ABORTO`.** `apply` se ejecutó **exactamente una vez**. No hubo
+  `COMMIT`; hubo **ROLLBACK total** de esquema, policies, grants e historial. No se
+  ejecutó `verify` (solo procede tras COMMIT) y no existe `evidence/post/`.
+- **Transacción única:** `BEGIN`; `SET LOCAL lock_timeout='10s'`,
+  `statement_timeout='120s'`, `idle_in_transaction_session_timeout='60s'`;
+  `LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE`;
+  recheck en transacción de 13 aplicadas y solo 014/022 ausentes; 014 completa
+  (6 sentencias) antes que 022 completa (54 sentencias); dos inserciones en orden
+  `(version, name, statements)` con `ARRAY[...]::text[]` por parámetro, sin UPSERT ni
+  `ON CONFLICT`; 29 comprobaciones previas al COMMIT. **28/29 pasaron**.
+- **Bloqueo exacto:** `anon_sin_escritura_ni_lectura_directa = False`. Causa en
+  catálogo: `storage.objects` pertenece a `supabase_storage_admin` y los grants de
+  `anon` (`anon=arwd/supabase_storage_admin`) tienen ese grantor; el
+  `REVOKE ALL ON TABLE storage.objects FROM anon` de la 022, ejecutado como
+  `postgres`, no los elimina, de modo que `anon` conserva acceso directo a
+  `storage.objects`, incumpliendo T-OPS-022-04 §5. La comprobación previa impidió el
+  COMMIT. No se relajó la comprobación ni se reintentó `apply`.
+- **Estado externo verificado en solo lectura tras el ROLLBACK:** 13 filas de
+  historial, 0 registros 014/022, 0 objetos parciales (`profiles.avatar_url`,
+  buckets `profile-photos`/`custom-exercise-images`, `custom_exercises`,
+  `exercise_preferences`, `spec022_muscle_array_valid`), `claim_local_data` en versión
+  legacy. Sin commit parcial. Marcador `apply.attempted` activo.
+- **Hashes sin cambios (no se editó SQL del repo):** 014
+  `48267aa1ccfa590edca3196171f5f7619b4848417b4b07775bcb83d1170c9bbe`, 022
+  `db26f6187a1e92ac9ff369a594901762bcda5318f22fef86239985dc072c1b5f`. Las 13 SQL
+  previas conservan sus hashes. Runner fase A `911dc54d…8faf50`; fase B (final,
+  tras `review`) `c8d497cc…ab1a` (la fase A dejó `apply`/`verify` como guardas; la fase B completó
+  el runbook según §C y T-OPS-022-04). `review` offline 20/20; mecánica pg8000 y 13
+  formas de consulta validadas en solo lectura.
+- **Evidencias:** `/tmp/opencode/hevywork-t-ops-022-03/20261202T171509Z/evidence/`
+  (`review.out`, `apply-review.json`, `mechanics-check.out`, `query-shapes.out`,
+  `pre-apply-state.out`, `grants-public.out`, `apply.out`, `apply.json`,
+  `phase-b-VERDICT.txt`, `aborto-diagnostico.out`, `aborto-grantor.out`,
+  `phase-b-final-state.out`). Escaneo de 28 archivos: sin secretos.
+- **Backup/clave:** conservados (59 payloads AES-256-GCM, `SHA256SUMS`,
+  `secure/backup.key` 0600). **Sin crypto-shredding** hasta revisión.
+- **Pendientes:** `CA-OPS-05` **PENDIENTE** (sin Auth Admin ni limpieza segura de dos
+  usuarios sintéticos; la única vía es la conexión `postgres`/service role, que la
+  spec prohíbe para medir RLS; no se crearon usuarios ni datos). **No se declara
+  production readiness**, ni validación RLS/Storage con dos usuarios, ni restore
+  rehearsal. T-OPS-022-03/04 no se marcan aplicadas ni completas. `Q-010` abierta en
+  `memory.md`: requiere decisión explícita para corregir la 022 o ajustar la
+  verificación y reautorizar un único `apply` nuevo tras inspección de estado.
+- **Alcance del registro:** solo `memory.md` y este archivo. Sin Git de escritura,
+  commits/push, golden tests, dependencias nuevas ni cambios en código/tests/SQL
+  del repo. D-178 y Q-010 en `memory.md`; conserva D-173…D-177.
+
+## 14. Replanificación D-179 — corrección mínima de la 022 (SUPERADA por D-181)
+
+- **Estado:** `T-OPS-022-03` **IMPLEMENTADA LOCAL, PENDIENTE DE REVISIÓN, NO
+  APLICADA**; `T-OPS-022-04` **PENDIENTE** y condicionada a un `COMMIT` verificado.
+  No hay migración aplicada, ni reautorización de `apply`, ni cambios en remoto. El
+  `preflight` del `OPS_DIR` nuevo terminó en `ABORTO` porque `postgres` no puede
+  `SET ROLE supabase_storage_admin`; no se ejecutó `apply`.
+- **CA-OPS-10:** **Given** la 022 sin aplicar y el fallo de `anon` en la fase B,
+  **When** se implemente D-179, **Then** el `REVOKE` de `storage.objects` se ejecuta
+  bajo `SET ROLE supabase_storage_admin` con `RESET ROLE` antes del `GRANT` a
+  `authenticated`, la 022 mide 56 sentencias y el check
+  `anon_sin_escritura_ni_lectura_directa` sigue siendo obligatorio y sin cambios.
+- **CA-OPS-11 (verificación diferida):** **Given** un `COMMIT` exitoso con D-179,
+  **When** T-OPS-022-04 ejecute la verificación, **Then** `anon` no tiene privilegios
+  directos sobre `storage.objects` y la lectura pública de 014 (y GIFs) sigue
+  respondiendo por URL pública; si no, se registra incidencia y no se declara
+  production readiness.
+- **D-179 — parche implementado (solo este bloque, sin comentarios nuevos):**
+
+```sql
+SET ROLE supabase_storage_admin;
+REVOKE ALL ON TABLE storage.objects FROM anon;
+RESET ROLE;
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON TABLE storage.objects TO authenticated;
+```
+
+- **Archivos:** `supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql`
+  (solo el bloque), `test/t006_sql_contract_test.dart` (nueva regresión),
+  `/tmp/opencode/hevywork-t-ops-022-03/runner.py` y `verify_query_shapes.py`
+  (temporales, fuera del repo). Sin migración nueva.
+- **Cifras y hashes reales:** 014 = 6 sentencias, SHA-256
+  `48267aa1ccfa590edca3196171f5f7619b4848417b4b07775bcb83d1170c9bbe` sin cambios;
+  022 = 56 sentencias, SHA-256
+  `b730ced1631c56b148ae421ab3dec889c5923eb087fec8cceb1c2bafe678223c`. El objetivo
+  `3160da4c…` correspondía al parche con comentarios; no se añadieron porque AGENTS
+  los prohíbe y el hash se recalculó.
+- **Runner (temporal):** `EXPECTED_STATEMENT_COUNTS = {'014': 6, '022': 56}`; hash
+  022 nuevo; 7 checks de review (orden `SET ROLE`→`REVOKE`→`RESET ROLE`→`GRANT`,
+  sin `SET LOCAL ROLE`, revoke único, conteos exactos); 4 checks de preflight
+  (owner `supabase_storage_admin`, `pg_has_role(current_user, ..., 'SET')`, conteos
+  6/56); una forma de consulta nueva en `verify_query_shapes.py` (13→14). `apply`
+  no se toca ni se ejecuta; el check previo al COMMIT no se relaja.
+- **Comandos (solo lectura de BD):** `OPS_DIR` nuevo
+  `/tmp/opencode/hevywork-t-ops-022-03/<UTC>-d179`; `selftest` → `review` →
+  `backup` → `preflight`; sin `apply`/`verify`. El `backup` es snapshot
+  `REPEATABLE READ READ ONLY` y escribe solo en `/tmp`.
+- **Implementación local (2026-12-02):** parche aplicado solo al bloque de
+  `storage.objects`; regresión estática añadida en `test/t006_sql_contract_test.dart`
+  (orden `SET ROLE`→`REVOKE`→`RESET ROLE`→`GRANT`, una sola ocurrencia y ausencia de
+  `SET LOCAL ROLE`); runner con hash real y conteos 6/56, 7 checks nuevos de review y
+  4 de preflight; `verify_query_shapes.py` con 14 formas. `OPS_DIR` nuevo
+  `/tmp/opencode/hevywork-t-ops-022-03/20261202T185211Z-d179`: `selftest` PASS 19/19,
+  `review` PASS 27/27, `backup` VALID 14/14 (10 esquemas, 56 tablas, 2.303 filas,
+  59 payloads, AES-256-GCM), `verify_query_shapes` 14/14. `preflight` **ABORTO**
+  28/29: `storage.objects` pertenece a `supabase_storage_admin`, pero
+  `pg_has_role(current_user,'supabase_storage_admin','SET') = false` y `postgres`
+  no es miembro; `anon` conserva SELECT/INSERT/UPDATE/DELETE directos. No se ejecutó
+  `apply` ni `verify`.
+- **Pruebas locales:** `flutter test test/t006_sql_contract_test.dart` 21/21;
+  `flutter test --exclude-tags golden` 1055/1055; `flutter analyze` sin incidencias;
+  `dart format --set-exit-if-changed` sin cambios.
+- **Pendiente:** revisión independiente y decisión del coordinador sobre el bloqueo
+  de `SET ROLE` (`postgres` no es miembro de `supabase_storage_admin`). No hay
+  autorización para `apply`; R-022-01 se verifica tras un COMMIT futuro.
+
+## 15. Enmienda D-181 — RLS como control efectivo en `storage.objects` (IMPLEMENTADA LOCAL, PENDIENTE DE REVISIÓN)
+
+> Decisión del usuario (opción 1): no se aporta credencial ni membresía de
+> `supabase_storage_admin`; la 022 deja de alterar grants de tabla de `storage.objects`
+> y RLS queda como control efectivo. Sustituye a D-179/D-180 (§14), que no se borran.
+
+- **Estado:** `T-OPS-022-03` **IMPLEMENTADA LOCAL, PENDIENTE DE REVISIÓN**; `T-OPS-022-04`
+  **PENDIENTE**. `apply` no reautorizado. Se conservan 13 migraciones aplicadas, 0
+  objetos parciales y el backup válido; no hay `COMMIT` de 014/022.
+- **D-181 — parche exacto (solo este bloque, sin comentarios nuevos):** eliminar de la
+  022 los cuatro statements siguientes; conservar bucket, `DROP/CREATE POLICY`,
+  tablas, claim y todo lo demás.
+
+```diff
+@@
+     USING (bucket_id = 'custom-exercise-images'
+         AND (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-SET ROLE supabase_storage_admin;
+-REVOKE ALL ON TABLE storage.objects FROM anon;
+-RESET ROLE;
+-GRANT SELECT, INSERT, UPDATE, DELETE
+-    ON TABLE storage.objects TO authenticated;
+-
+ -- ------------------------------------------------------------------
+ -- 5. CLAIM COMPLETO (docs/db.md §7)
+```
+
+- **Justificación:** `authenticated` ya tiene `arwd` con grantor
+  `supabase_storage_admin` (`authenticated=arwd/supabase_storage_admin` en
+  `aborto-grantor.out`), por lo que el `GRANT` era redundante; `anon` conserva
+  `arwd/supabase_storage_admin` y el `REVOKE` desde `postgres` no era efectivo. No se
+  usa `SET ROLE`, `SET LOCAL ROLE` ni credencial privilegiada. El comentario existente
+  sobre el upsert se conserva tal cual.
+- **Cifras y hash real:** 014 = 6 sentencias, SHA-256
+  `48267aa1ccfa590edca3196171f5f7619b4848417b4b07775bcb83d1170c9bbe` sin cambios;
+  022 = **52 sentencias**, SHA-256
+  **`c7ac9cf78a8d013e2c4ad9a22d510287932263df9e32444fcebf7ac61cfc7a7b`** (prefijo
+  `c7ac9cf7`). El hash se calculó sobre el archivo actual con el bloque eliminado; si
+  el diff no coincide byte a byte, recalcular y actualizar antes del preflight.
+- **CA-OPS-10:** **Given** la 022 sin aplicar y `anon` con grants de tabla conservados,
+  **When** se implemente D-181, **Then** la 022 no contiene `SET ROLE`,
+  `REVOKE`/`GRANT` sobre `storage.objects` ni comentarios nuevos; mide 52 sentencias;
+  conserva bucket, cuatro policies, tablas, claim y `authenticated` mantiene sus
+  grants base. **VERIFICADO LOCALMENTE.**
+- **CA-OPS-11:** **Given** un `COMMIT` exitoso, **When** T-OPS-022-04 verifique,
+  **Then** `storage.objects` tiene RLS habilitado, no existen políticas permisivas
+  `anon`/`public` de INSERT/UPDATE/DELETE, no hay política anónima de lectura para
+  `custom-exercise-images`, la política pública de 014 sigue presente y las URL
+  públicas de `profile-photos`/GIFs responden 200; **Then** la medición efectiva como
+  rol `anon` devuelve 0 filas del bucket privado aunque conserve el grant. Si algo
+  falla, no se declara production readiness.
+- **Runner (temporal, fuera del repo):** `/tmp/opencode/hevywork-t-ops-022-03/runner.py`
+  y `verify_query_shapes.py`; `EXPECTED_STATEMENT_COUNTS = {'014': 6, '022': 52}`;
+  `selftest` 19/19 PASS; `review` 26/26 PASS; `backup` VALID (simulado);
+  `preflight` 29/29 PASS; `verify_query_shapes` 15/15.
+- **`verify` (post-COMMIT):** además del snapshot, comprobar como rol `anon` en
+  conexión de solo lectura (RLS aplica; no se usa `service_role`):
+  `has_table_privilege('storage.objects','SELECT')` y
+  `select count(*) ... where bucket_id='custom-exercise-images' = 0`; comprobar
+  `public=true` en `profile-photos`/`exercise-media`; hacer `GET` sin auth a una
+  muestra de cada bucket y exigir 200. Si un bucket no tiene objetos, registrar
+  `SIN_OBJETO` y dejar CA-OPS-11 en `PARCIAL` (no verde ni rojo). Añadir los checks
+  granulares desde `details.seguridad_efectiva_022` sin alterar el gate de 29.
+- **Matriz de pruebas:** (1) `t006` estático: ausencia de `SET ROLE`/`REVOKE`/`GRANT`
+  sobre `storage.objects`, presencia de 4 `CREATE POLICY` + bucket **21/21 PASS**; (2) `selftest`
+  hash/conteo 6/52 **PASS**; (3) `review` 26/26 offline **PASS**; (4) `preflight` 29/29 en solo lectura
+  **PASS**; (5) `apply` en una transacción 014→022 con 29/29 pre-COMMIT y rollback total ante fallo;
+  (6) `verify` estructural + RLS efectivo + lectura pública; (7) `flutter test
+  test/t006_sql_contract_test.dart` 21/21, `flutter analyze` limpio **PASS**.
+- **Secuencia:** reutilizar el backup validado o crear uno nuevo en un `OPS_DIR`
+  nuevo; `selftest` → `review` → `backup` → `preflight`; solo tras revisión
+  independiente y autorización explícita, `apply` único 014→022; después `verify`.
+  Sin `SET ROLE`, sin credenciales privilegiadas y sin cambios de Storage fuera de la
+  migración. Si falla: ROLLBACK total y no reintento.
+- **Riesgo aceptado R-022-02:** `anon` conserva grants de tabla; una política futura
+  permisiva `TO anon/public` de escritura abriría escritura anónima. Se mitiga con los
+  checks de políticas y RLS; si RLS no está habilitado, la opción 1 no es válida y se
+  aborta. La lectura pública no requiere compensación porque 014/GIFs no cambian.
+- **Archivos:** `supabase/migrations/20261123000000_spec022_custom_exercises_rest_sync.sql`
+  (solo el bloque), `test/t006_sql_contract_test.dart` (regresión ya compatible),
+  `/tmp/opencode/hevywork-t-ops-022-03/runner.py` y `verify_query_shapes.py`
+  (temporales), `memory.md`, este archivo, `docs/db.md` §17, `spec.md` NFR-09 y
+  `plan.md` §20. Sin migración nueva y sin editar código Flutter.
+- **Evidencia de implementación local (2026-12-02):**
+  - `flutter test test/t006_sql_contract_test.dart`: 21/21 PASS
+  - `flutter analyze`: 0 incidencias
+  - `dart format --set-exit-if-changed`: sin cambios
+  - `git diff --check`: limpio
+  - Runner: `selftest` 19/19, `review` 26/26, `preflight` 29/29, `verify_query_shapes` 15/15

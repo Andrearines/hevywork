@@ -39,9 +39,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
-        home: Scaffold(
-          body: BodyMetricEditorView(record: record),
-        ),
+        home: Scaffold(body: BodyMetricEditorView(record: record)),
       ),
     );
     await tester.pump();
@@ -74,15 +72,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
   }
 
-  testWidgets('guardar peso nuevo crea el registro del día (RF-1)',
-      (tester) async {
+  testWidgets('guardar peso nuevo crea el registro del día (RF-1)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     expect(find.text('Nuevo registro'), findsOneWidget);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Peso (kg)'),
-      '84',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Peso (kg)'), '84');
     await tester.tap(find.text('Guardar registro'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -97,8 +93,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('en imperial edita en lb/in y guarda en kg/cm (RF-4)',
-      (tester) async {
+  testWidgets('en imperial edita en lb/in y guarda en kg/cm (RF-4)', (
+    tester,
+  ) async {
     await pumpImperialView(tester);
 
     expect(find.text('Peso (lb)'), findsOneWidget);
@@ -128,8 +125,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('021/T-002 CA-16: precarga imperial sin perder decimales',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: precarga imperial sin perder decimales', (
+    tester,
+  ) async {
     final record = await bodyMetricRepository.upsert(
       date: DateTime(2026, 10, 3),
       weightKg: 40,
@@ -172,10 +170,7 @@ void main() {
   testWidgets('guarda composición corporal (spec 009, RF-1)', (tester) async {
     await pumpView(tester);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Peso (kg)'),
-      '80',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Peso (kg)'), '80');
     await tester.enterText(
       find.widgetWithText(TextField, '% de grasa'),
       '18.5',
@@ -196,14 +191,12 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('rechaza un % de grasa fuera de rango (spec 009)',
-      (tester) async {
+  testWidgets('rechaza un % de grasa fuera de rango (spec 009)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, '% de grasa'),
-      '75',
-    );
+    await tester.enterText(find.widgetWithText(TextField, '% de grasa'), '75');
     await tester.tap(find.text('Guardar registro'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -229,9 +222,7 @@ void main() {
     expect(find.text('Editar registro'), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(
-            find.widgetWithText(TextField, '% de grasa'),
-          )
+          .widget<TextField>(find.widgetWithText(TextField, '% de grasa'))
           .controller
           ?.text,
       '18.50',
@@ -252,10 +243,7 @@ void main() {
   testWidgets('un peso sin sentido muestra aviso (RF-1)', (tester) async {
     await pumpView(tester);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Peso (kg)'),
-      '-2',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Peso (kg)'), '-2');
     await tester.tap(find.text('Guardar registro'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -284,8 +272,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('editar carga los valores y actualiza el registro (RF-2)',
-      (tester) async {
+  testWidgets('editar carga los valores y actualiza el registro (RF-2)', (
+    tester,
+  ) async {
     final record = await bodyMetricRepository.upsert(
       date: DateTime(2026, 10, 3),
       weightKg: 61.25,
@@ -341,16 +330,14 @@ void main() {
     );
     await pumpView(tester, record: record);
 
-    expect(
-      find.widgetWithText(OutlinedButton, '03/10/2026'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(OutlinedButton, '03/10/2026'), findsOneWidget);
 
     await unmount(tester);
   });
 
-  testWidgets('añadir una medida nueva conserva el registro previo del día',
-      (tester) async {
+  testWidgets('añadir una medida nueva conserva el registro previo del día', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(
       date: today,

@@ -58,8 +58,8 @@ List<double> movingAverageKg(
   if (rate == 0) return null;
   final days = deadline.difference(start).inDays;
   final projected = last.weightKg + rate * days / 7;
-  final crosses = (rate < 0 && projected < goalKg) ||
-      (rate > 0 && projected > goalKg);
+  final crosses =
+      (rate < 0 && projected < goalKg) || (rate > 0 && projected > goalKg);
   return (date: deadline, weightKg: crosses ? goalKg : projected);
 }
 

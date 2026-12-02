@@ -21,13 +21,10 @@ void main() {
       expect(records, hasLength(1324));
       expect(records.map((r) => r['target']).toSet(), hasLength(19));
       expect(records.map((r) => r['muscle_group']).toSet(), hasLength(29));
-      expect(
-        {
-          for (final r in records)
-            ...(r['secondary_muscles'] as List<dynamic>).cast<String>(),
-        },
-        hasLength(40),
-      );
+      expect({
+        for (final r in records)
+          ...(r['secondary_muscles'] as List<dynamic>).cast<String>(),
+      }, hasLength(40));
     });
 
     test('muscle_group es siempre el primer secundario', () {
@@ -62,8 +59,8 @@ void main() {
     test('todo secundario del catálogo se puede dibujar en el mapa', () {
       final missing = <String>{};
       for (final r in records) {
-        final secondary =
-            (r['secondary_muscles'] as List<dynamic>).cast<String>();
+        final secondary = (r['secondary_muscles'] as List<dynamic>)
+            .cast<String>();
         for (final muscle in secondary) {
           if (!kMuscleAliases.containsKey(muscle)) missing.add(muscle);
         }

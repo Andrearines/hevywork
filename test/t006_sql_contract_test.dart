@@ -207,13 +207,252 @@ void main() {
         );
         expect(updatePolicy, contains('USING'));
         expect(updatePolicy, contains('WITH CHECK'));
-        expect(sql, contains('REVOKE ALL ON TABLE storage.objects FROM anon'));
-        expect(sql, contains('ON TABLE storage.objects TO authenticated'));
       },
     );
+
+    test('no altera grants de tabla de storage.objects', () {
+      expect(sql, isNot(contains('SET ROLE')));
+      expect(sql, isNot(contains('SET LOCAL ROLE')));
+      expect(sql, isNot(contains('REVOKE ALL ON TABLE storage.objects')));
+      expect(
+        sql,
+        isNot(
+          contains(
+            'GRANT SELECT, INSERT, UPDATE, DELETE\n'
+            '    ON TABLE storage.objects',
+          ),
+        ),
+      );
+      expect(sql, isNot(contains('ON TABLE storage.objects TO authenticated')));
+      expect(
+        'CREATE POLICY custom_exercise_images_'.allMatches(sql),
+        hasLength(4),
+      );
+      expect(sql, contains("'custom-exercise-images'"));
+    });
   });
 
   group('claim_local_data', () {
+    const signature =
+        'CREATE OR REPLACE FUNCTION public.claim_local_data(p_local_user_id uuid)';
+    const requiredGuard = '''  if v_uid is null then
+    raise exception 'claim_local_data requiere sesion iniciada'
+      using errcode = '42501';
+  end if;
+
+  if p_local_user_id is null then
+    raise exception 'claim_local_data requiere un identificador local'
+      using errcode = '22023';
+  end if;
+
+  if p_local_user_id = v_uid then
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from auth.users u
+    where u.id = p_local_user_id
+  ) then
+    raise exception 'claim_local_data no puede reclamar una identidad Auth existente'
+      using errcode = '42501';
+  end if;
+
+''';
+    const expectedLegacyDml = '''  update public.workouts
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.workout_exercises
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.workout_sets
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.routines
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.routine_exercises
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.routine_sets
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.goals
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.body_metrics
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  update public.progress_photos
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  -- Personalizados: la clave canónica de Storage se reescribe con el
+  -- Auth UID real, nunca con el identificador local del payload.
+  update public.custom_exercises
+    set user_id = v_uid,
+        image_path = case
+          when image_path is null then null
+          else v_uid::text || '/' || id
+        end
+    where user_id = p_local_user_id;
+
+  -- Colisión de preferencia (user_id, exercise_id): gana de forma
+  -- determinista la fila con updated_at del servidor más reciente; en
+  -- empate conserva la ya vinculada a v_uid. Nunca viola la unicidad.
+  delete from public.exercise_preferences p
+  where p.user_id = p_local_user_id
+    and exists (
+      select 1 from public.exercise_preferences w
+      where w.user_id = v_uid
+        and w.exercise_id = p.exercise_id
+        and w.updated_at >= p.updated_at
+    );
+
+  delete from public.exercise_preferences w
+  where w.user_id = v_uid
+    and exists (
+      select 1 from public.exercise_preferences p
+      where p.user_id = p_local_user_id
+        and p.exercise_id = w.exercise_id
+        and p.updated_at > w.updated_at
+    );
+
+  update public.exercise_preferences
+    set user_id = v_uid
+    where user_id = p_local_user_id;
+
+  -- La PK de profiles es el id de auth.users, así que si ya existe una fila
+  -- para v_uid el update rompería la clave primaria y se deja como está.
+  update public.profiles p
+    set id = v_uid
+    where p.id = p_local_user_id
+      and not exists (select 1 from public.profiles x where x.id = v_uid);
+end;
+''';
+
+    String claimDefinition() {
+      final start = sql.indexOf(signature);
+      expect(start, greaterThanOrEqualTo(0));
+      final end = sql.indexOf(r'$$;', start);
+      expect(end, greaterThan(start));
+      return sql.substring(start, end);
+    }
+
+    int firstDmlStart(String claim) {
+      final match = RegExp(
+        r'^[ \t]*(?:update|delete)[ \t]+',
+        caseSensitive: false,
+        multiLine: true,
+      ).firstMatch(claim);
+      expect(match, isNotNull);
+      return match!.start;
+    }
+
+    test('NULL exige 22023 y solo el propio UID es no-op', () {
+      final claim = claimDefinition();
+      expect(
+        claim,
+        contains(
+          "  if p_local_user_id is null then\n"
+          "    raise exception 'claim_local_data requiere un identificador local'\n"
+          "      using errcode = '22023';\n"
+          "  end if;",
+        ),
+      );
+      expect(
+        claim,
+        contains(
+          '  if p_local_user_id = v_uid then\n'
+          '    return;\n'
+          '  end if;',
+        ),
+      );
+      expect(
+        claim,
+        isNot(
+          contains(
+            'if p_local_user_id is null or p_local_user_id = v_uid then',
+          ),
+        ),
+      );
+      expect(RegExp(r'\breturn\s*;').allMatches(claim), hasLength(1));
+    });
+
+    test('una identidad Auth existente exige 42501 antes del primer DML', () {
+      final claim = claimDefinition();
+      const authGuard = '''  if exists (
+    select 1
+    from auth.users u
+    where u.id = p_local_user_id
+  ) then
+    raise exception 'claim_local_data no puede reclamar una identidad Auth existente'
+      using errcode = '42501';
+  end if;''';
+      expect(claim, contains(authGuard));
+      final guardStart = claim.indexOf(authGuard);
+      expect(guardStart, greaterThanOrEqualTo(0));
+      expect(guardStart, lessThan(firstDmlStart(claim)));
+    });
+
+    test('el prefijo de guardas es exacto, ordenado y sin bypass', () {
+      final claim = claimDefinition();
+      const bodyMarker = 'begin\n';
+      final bodyStart = claim.indexOf(bodyMarker);
+      expect(bodyStart, greaterThanOrEqualTo(0));
+      final firstDml = firstDmlStart(claim);
+      expect(
+        claim.substring(bodyStart + bodyMarker.length, firstDml),
+        requiredGuard,
+      );
+      final guardPrefix = claim.substring(0, firstDml).toLowerCase();
+      for (final bypass in const [
+        'is_anonymous',
+        'email',
+        'provider',
+        'metadata',
+        'auth.jwt',
+        'service_role',
+        'session_replication_role',
+      ]) {
+        expect(guardPrefix, isNot(contains(bypass)));
+      }
+      expect(
+        RegExp(
+          r'^[ \t]*exception[ \t]+when\b',
+          caseSensitive: false,
+          multiLine: true,
+        ).hasMatch(claim),
+        isFalse,
+      );
+    });
+
+    test('todo el DML legacy y los grants finales permanecen byte a byte', () {
+      final claim = claimDefinition();
+      final firstDml = firstDmlStart(claim);
+      expect(firstDml, claim.indexOf('  update public.workouts'));
+      expect(claim.substring(firstDml), expectedLegacyDml);
+      final functionEnd = sql.indexOf(r'$$;', sql.indexOf(signature));
+      final grantsStart = sql.indexOf(
+        'REVOKE ALL ON FUNCTION public.claim_local_data(uuid)',
+        functionEnd,
+      );
+      expect(grantsStart, greaterThan(functionEnd));
+      expect(
+        sql.substring(grantsStart),
+        'REVOKE ALL ON FUNCTION public.claim_local_data(uuid) FROM PUBLIC, anon;\n'
+        'GRANT EXECUTE ON FUNCTION public.claim_local_data(uuid) TO authenticated;\n',
+      );
+    });
+
     test('conserva todas las reasignaciones vigentes', () {
       expect(
         sql,

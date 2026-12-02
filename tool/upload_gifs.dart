@@ -11,7 +11,9 @@ Future<void> main() async {
   final root = _projectRoot();
   final source = File('$root/exercises-dataset/data/exercises.json');
   if (!source.existsSync()) {
-    stderr.writeln('No se encuentra ${source.path}. Clona el dataset antes de subir.');
+    stderr.writeln(
+      'No se encuentra ${source.path}. Clona el dataset antes de subir.',
+    );
     exitCode = 1;
     return;
   }
@@ -85,10 +87,7 @@ Future<void> main() async {
 
 String _projectRoot() {
   final scriptRoot = File.fromUri(Platform.script).parent.parent.path;
-  return [
-    Directory.current.path,
-    scriptRoot,
-  ].firstWhere(
+  return [Directory.current.path, scriptRoot].firstWhere(
     (path) => File('$path/exercises-dataset/data/exercises.json').existsSync(),
     orElse: () => Directory.current.path,
   );
@@ -125,11 +124,9 @@ Future<Set<String>> _listExisting(
         ..set('Authorization', 'Bearer $key')
         ..set('apikey', key)
         ..set('Content-Type', 'application/json');
-      request.write(jsonEncode({
-        'prefix': 'videos',
-        'limit': 100,
-        'offset': offset,
-      }));
+      request.write(
+        jsonEncode({'prefix': 'videos', 'limit': 100, 'offset': offset}),
+      );
 
       final response = await request.close();
       if (response.statusCode != 200) {

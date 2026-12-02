@@ -36,11 +36,7 @@ void main() {
           targetSets: 3,
           targetReps: 8,
           targetRir: 2,
-          completedSets: [
-            normal,
-            (reps: 6, rir: 2, setType: 'normal'),
-            normal,
-          ],
+          completedSets: [normal, (reps: 6, rir: 2, setType: 'normal'), normal],
         ),
         isFalse,
       );
@@ -52,11 +48,7 @@ void main() {
           targetSets: 3,
           targetReps: 8,
           targetRir: 2,
-          completedSets: [
-            normal,
-            (reps: 8, rir: 4, setType: 'normal'),
-            normal,
-          ],
+          completedSets: [normal, (reps: 8, rir: 4, setType: 'normal'), normal],
         ),
         isFalse,
       );

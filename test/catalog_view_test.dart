@@ -44,8 +44,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('RF-1: con 2+ caracteres filtra los ejercicios por nombre',
-      (tester) async {
+  testWidgets('RF-1: con 2+ caracteres filtra los ejercicios por nombre', (
+    tester,
+  ) async {
     await openCatalog(tester);
     expect(find.text('1324 resultados'), findsOneWidget);
 
@@ -59,8 +60,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('RF-1: con 1 carácter no filtra (solo busca desde 2)',
-      (tester) async {
+  testWidgets('RF-1: con 1 carácter no filtra (solo busca desde 2)', (
+    tester,
+  ) async {
     await openCatalog(tester);
 
     await tester.enterText(find.byType(TextField), 'a');
@@ -72,8 +74,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('RF-3/RF-4: filtrar por equipo y "Limpiar filtros" revierte',
-      (tester) async {
+  testWidgets('RF-3/RF-4: filtrar por equipo y "Limpiar filtros" revierte', (
+    tester,
+  ) async {
     await openCatalog(tester);
     expect(find.text('1324 resultados'), findsOneWidget);
 
@@ -98,8 +101,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('caso límite: 0 resultados muestra "Prueba otros filtros"',
-      (tester) async {
+  testWidgets('caso límite: 0 resultados muestra "Prueba otros filtros"', (
+    tester,
+  ) async {
     await openCatalog(tester);
 
     await tester.enterText(find.byType(TextField), 'zzzz');
@@ -112,8 +116,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('los filtros combinados suman dentro de una dimensión (OR)',
-      (tester) async {
+  testWidgets('los filtros combinados suman dentro de una dimensión (OR)', (
+    tester,
+  ) async {
     await openCatalog(tester);
 
     await tester.tap(find.text('Equipo'));
@@ -126,8 +131,11 @@ void main() {
     await tester.tap(find.text('Listo'));
     await tester.pumpAndSettle();
 
-    expect(find.text('208 resultados'), findsOneWidget,
-        reason: 'band y barbell suman y descartan el resto');
+    expect(
+      find.text('208 resultados'),
+      findsOneWidget,
+      reason: 'band y barbell suman y descartan el resto',
+    );
 
     await unmount(tester);
   });

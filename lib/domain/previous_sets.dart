@@ -56,18 +56,12 @@ Map<String, List<PreviousSet>> previousSessionSets(
     for (final set in entry.value) {
       grouped.putIfAbsent(set.sessionEndedAt, () => []).add(set);
     }
-    final lastEnd = grouped.keys.reduce(
-      (a, b) => a.isAfter(b) ? a : b,
-    );
+    final lastEnd = grouped.keys.reduce((a, b) => a.isAfter(b) ? a : b);
     final lastSession = grouped[lastEnd]!
       ..sort((a, b) => a.setOrderIndex.compareTo(b.setOrderIndex));
     result[entry.key] = [
       for (final set in lastSession)
-        PreviousSet(
-          weightKg: set.weightKg,
-          reps: set.reps,
-          rir: set.rir,
-        ),
+        PreviousSet(weightKg: set.weightKg, reps: set.reps, rir: set.rir),
     ];
   }
   return result;

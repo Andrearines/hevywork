@@ -58,8 +58,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('RF-5: al llegar al 80% del scroll pide la siguiente página',
-      (tester) async {
+  testWidgets('RF-5: al llegar al 80% del scroll pide la siguiente página', (
+    tester,
+  ) async {
     await openCatalog(tester);
 
     // Primera página: 50 filas cargadas, el resto aún no construido.
@@ -73,10 +74,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(find.text('Synthetic Exercise 129'), findsOneWidget,
-        reason: 'la última fila solo existe si el scroll cargo las páginas');
-    expect(find.text('130 resultados'), findsOneWidget,
-        reason: 'el contador total no depende de la página');
+    expect(
+      find.text('Synthetic Exercise 129'),
+      findsOneWidget,
+      reason: 'la última fila solo existe si el scroll cargo las páginas',
+    );
+    expect(
+      find.text('130 resultados'),
+      findsOneWidget,
+      reason: 'el contador total no depende de la página',
+    );
 
     await unmount(tester);
   });

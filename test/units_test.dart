@@ -47,12 +47,15 @@ void main() {
   });
 
   group('formateadores', () {
-    test('formatDisplay: entero sin decimales, el resto con máximo dos decimales', () {
-      expect(formatDisplay(80), '80');
-      expect(formatDisplay(78.4), '78.40');
-      expect(formatDisplay(176.369809744), '176.37');
-      expect(formatDisplay(9.999999999999998), '10');
-    });
+    test(
+      'formatDisplay: entero sin decimales, el resto con máximo dos decimales',
+      () {
+        expect(formatDisplay(80), '80');
+        expect(formatDisplay(78.4), '78.40');
+        expect(formatDisplay(176.369809744), '176.37');
+        expect(formatDisplay(9.999999999999998), '10');
+      },
+    );
 
     test('formatWeightKg y formatLengthCm presentan en la unidad', () {
       expect(formatWeightKg(80, 'metric'), '80');

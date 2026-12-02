@@ -12,24 +12,24 @@ void main() {
     String id,
     DateTime endedAt,
     double weightKg,
-  ) =>
-      ExerciseSessionSummary(
-        workoutId: id,
-        name: id,
-        endedAt: endedAt,
-        sets: [
-          ExerciseSetRow(
-            orderIndex: 1,
-            setType: 'normal',
-            weightKg: weightKg,
-            reps: 5,
-            rir: 2,
-          ),
-        ],
-      );
+  ) => ExerciseSessionSummary(
+    workoutId: id,
+    name: id,
+    endedAt: endedAt,
+    sets: [
+      ExerciseSetRow(
+        orderIndex: 1,
+        setType: 'normal',
+        weightKg: weightKg,
+        reps: 5,
+        rir: 2,
+      ),
+    ],
+  );
 
-  testWidgets('021/T-002 CA-16: delta, frecuencia y unidades del chart',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: delta, frecuencia y unidades del chart', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1000, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

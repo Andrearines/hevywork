@@ -44,7 +44,8 @@ double? navyBodyFatPercent({
     if (hipCm == null || hipCm <= 0) return null;
     final circumference = waistCm + hipCm - neckCm;
     if (circumference <= 0) return null;
-    value = 495 /
+    value =
+        495 /
             (1.29579 -
                 0.35004 * _log10(circumference) +
                 0.22100 * _log10(heightCm)) -
@@ -52,7 +53,8 @@ double? navyBodyFatPercent({
   } else if (sex == kSexMale) {
     final circumference = waistCm - neckCm;
     if (circumference <= 0) return null;
-    value = 495 /
+    value =
+        495 /
             (1.0324 -
                 0.19077 * _log10(circumference) +
                 0.15456 * _log10(heightCm)) -
@@ -71,19 +73,21 @@ double? navyBodyFatFromMeasures({
   required String? sex,
   required double? heightCm,
   required Map<String, double> measures,
-}) =>
-    navyBodyFatPercent(
-      sex: sex,
-      heightCm: heightCm,
-      neckCm: measures['neck'],
-      waistCm: measures['waist'],
-      hipCm: measures['hip'],
-    );
+}) => navyBodyFatPercent(
+  sex: sex,
+  heightCm: heightCm,
+  neckCm: measures['neck'],
+  waistCm: measures['waist'],
+  hipCm: measures['hip'],
+);
 
 /// Masa magra derivada de peso y % de grasa (duda abierta de la spec 009:
 /// `peso × (1 − %grasa/100)`). Null si falta alguno o el resultado no es
 /// positivo.
-double? leanMassKgFor({required double? weightKg, required double? bodyFatPct}) {
+double? leanMassKgFor({
+  required double? weightKg,
+  required double? bodyFatPct,
+}) {
   if (weightKg == null || weightKg <= 0) return null;
   if (bodyFatPct == null) return null;
   final value = weightKg * (1 - bodyFatPct / 100);
@@ -97,11 +101,15 @@ BodyComposition compositionOf(
   double? heightCm,
 }) {
   final measures = decodeMeasures(record.measuresJson);
-  final estimated =
-      navyBodyFatFromMeasures(sex: sex, heightCm: heightCm, measures: measures);
+  final estimated = navyBodyFatFromMeasures(
+    sex: sex,
+    heightCm: heightCm,
+    measures: measures,
+  );
   final manualFat = _validFat(record.bodyFatPct);
   final bodyFatPct = manualFat ?? estimated;
-  final leanMassKg = record.leanMassKg ??
+  final leanMassKg =
+      record.leanMassKg ??
       leanMassKgFor(weightKg: record.weightKg, bodyFatPct: bodyFatPct);
   return (
     bodyFatPct: bodyFatPct,
@@ -131,8 +139,7 @@ BodyComposition? latestComposition(
   String? sex,
   double? heightCm,
 }) {
-  final history =
-      compositionHistory(records, sex: sex, heightCm: heightCm);
+  final history = compositionHistory(records, sex: sex, heightCm: heightCm);
   return history.isEmpty ? null : history.last;
 }
 
@@ -142,8 +149,7 @@ BodyComposition? previousComposition(
   String? sex,
   double? heightCm,
 }) {
-  final history =
-      compositionHistory(records, sex: sex, heightCm: heightCm);
+  final history = compositionHistory(records, sex: sex, heightCm: heightCm);
   return history.length < 2 ? null : history[history.length - 2];
 }
 
@@ -151,11 +157,7 @@ BodyComposition? previousComposition(
 String bodyFatSourceLabel({required bool estimated}) =>
     estimated ? 'Estimado · US Navy' : 'Registro manual';
 
-bool _hasComposition(
-  BodyMetric record, {
-  String? sex,
-  double? heightCm,
-}) {
+bool _hasComposition(BodyMetric record, {String? sex, double? heightCm}) {
   if (record.bodyFatPct != null || record.leanMassKg != null) return true;
   final composition = compositionOf(record, sex: sex, heightCm: heightCm);
   return composition.bodyFatPct != null || composition.leanMassKg != null;

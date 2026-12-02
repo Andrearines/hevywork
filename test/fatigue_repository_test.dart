@@ -12,48 +12,50 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     repo = FatigueRepository(db);
-    await db.batch((b) => b.insertAll(db.exercises, [
-      ExercisesCompanion.insert(
-        id: 'ex-chest',
-        name: 'Press de banca',
-        bodyPart: 'chest',
-        equipment: 'barbell',
-        target: 'pectorals',
-        muscleGroup: 'triceps',
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-lats',
-        name: 'Jalón al pecho',
-        bodyPart: 'back',
-        equipment: 'cable',
-        target: 'lats',
-        muscleGroup: 'biceps',
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-hands',
-        name: 'Agarre',
-        bodyPart: 'hands',
-        equipment: 'none',
-        target: 'grip',
-        muscleGroup: 'cardiovascular system',
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-quads',
-        name: 'Sentadilla',
-        bodyPart: 'legs',
-        equipment: 'barbell',
-        target: 'quads',
-        muscleGroup: 'quadriceps',
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-bridge',
-        name: 'Puente de glúteos',
-        bodyPart: 'legs',
-        equipment: 'barbell',
-        target: 'glutes',
-        muscleGroup: 'hamstrings',
-      ),
-    ]));
+    await db.batch(
+      (b) => b.insertAll(db.exercises, [
+        ExercisesCompanion.insert(
+          id: 'ex-chest',
+          name: 'Press de banca',
+          bodyPart: 'chest',
+          equipment: 'barbell',
+          target: 'pectorals',
+          muscleGroup: 'triceps',
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-lats',
+          name: 'Jalón al pecho',
+          bodyPart: 'back',
+          equipment: 'cable',
+          target: 'lats',
+          muscleGroup: 'biceps',
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-hands',
+          name: 'Agarre',
+          bodyPart: 'hands',
+          equipment: 'none',
+          target: 'grip',
+          muscleGroup: 'cardiovascular system',
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-quads',
+          name: 'Sentadilla',
+          bodyPart: 'legs',
+          equipment: 'barbell',
+          target: 'quads',
+          muscleGroup: 'quadriceps',
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-bridge',
+          name: 'Puente de glúteos',
+          bodyPart: 'legs',
+          equipment: 'barbell',
+          target: 'glutes',
+          muscleGroup: 'hamstrings',
+        ),
+      ]),
+    );
   });
 
   tearDown(() => db.close());
@@ -73,7 +75,9 @@ void main() {
     bool completed = true,
   }) async {
     final workoutExerciseId = 'we-$workoutId';
-    await db.into(db.workouts).insert(
+    await db
+        .into(db.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: workoutId,
             localUserId: await profileId(),
@@ -82,7 +86,9 @@ void main() {
             endedAt: Value(endedAt),
           ),
         );
-    await db.into(db.workoutExercises).insert(
+    await db
+        .into(db.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: workoutExerciseId,
             workoutId: workoutId,
@@ -90,7 +96,9 @@ void main() {
             orderIndex: 0,
           ),
         );
-    await db.into(db.workoutSets).insert(
+    await db
+        .into(db.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: 'set-$workoutId',
             workoutExerciseId: workoutExerciseId,
@@ -108,86 +116,93 @@ void main() {
     return {for (final row in rows) row.muscle: row.fatigue};
   }
 
-  test('el primario sale de `target`, no de `muscle_group` (amenda 2026-10-22)',
-      () async {
-    await seedWorkout(
-      workoutId: 'w-chest',
-      exerciseId: 'ex-chest',
-      endedAt: now,
-      weightKg: 100,
-      reps: 10,
-    );
-    await seedWorkout(
-      workoutId: 'w-lats',
-      exerciseId: 'ex-lats',
-      endedAt: now,
-      weightKg: 50,
-      reps: 10,
-      setType: 'drop',
-    );
+  test(
+    'el primario sale de `target`, no de `muscle_group` (amenda 2026-10-22)',
+    () async {
+      await seedWorkout(
+        workoutId: 'w-chest',
+        exerciseId: 'ex-chest',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+      );
+      await seedWorkout(
+        workoutId: 'w-lats',
+        exerciseId: 'ex-lats',
+        endedAt: now,
+        weightKg: 50,
+        reps: 10,
+        setType: 'drop',
+      );
 
-    await repo.recalculate(now: now);
+      await repo.recalculate(now: now);
 
-    final cache = await readCache();
-    expect(cache.keys, containsAll(['pectoralis_major', 'latissimus_dorsi']));
-    expect(cache['pectoralis_major'], kHighValue);
-    expect(cache['latissimus_dorsi'], kHighValue);
-    // El `muscle_group` del press de banca es `triceps`, pero no es el
-    // primario real: los tríceps no se marcan por ese press.
-    expect(cache.containsKey('triceps'), isFalse);
+      final cache = await readCache();
+      expect(cache.keys, containsAll(['pectoralis_major', 'latissimus_dorsi']));
+      expect(cache['pectoralis_major'], kHighValue);
+      expect(cache['latissimus_dorsi'], kHighValue);
+      // El `muscle_group` del press de banca es `triceps`, pero no es el
+      // primario real: los tríceps no se marcan por ese press.
+      expect(cache.containsKey('triceps'), isFalse);
 
-    final rows = await db.select(db.muscleFatigue).get();
-    final chest = rows.singleWhere((r) => r.muscle == 'pectoralis_major');
-    expect(chest.raw, 1000);
-    expect(chest.computedAt.year, 2026);
-  });
+      final rows = await db.select(db.muscleFatigue).get();
+      final chest = rows.singleWhere((r) => r.muscle == 'pectoralis_major');
+      expect(chest.raw, 1000);
+      expect(chest.computedAt.year, 2026);
+    },
+  );
 
-  test('los glúteos se marcan aunque el dataset los liste como secundarios',
-      () async {
-    await seedWorkout(
-      workoutId: 'w-bridge',
-      exerciseId: 'ex-bridge',
-      endedAt: now,
-      weightKg: 60,
-      reps: 12,
-    );
+  test(
+    'los glúteos se marcan aunque el dataset los liste como secundarios',
+    () async {
+      await seedWorkout(
+        workoutId: 'w-bridge',
+        exerciseId: 'ex-bridge',
+        endedAt: now,
+        weightKg: 60,
+        reps: 12,
+      );
 
-    await repo.recalculate(now: now);
+      await repo.recalculate(now: now);
 
-    final cache = await readCache();
-    expect(cache['glutes'], kHighValue);
-    expect(cache.containsKey('hamstrings'), isFalse);
-  });
+      final cache = await readCache();
+      expect(cache['glutes'], kHighValue);
+      expect(cache.containsKey('hamstrings'), isFalse);
+    },
+  );
 
-  test('warmup, series sin completar y objetivos sin zona no aportan', () async {
-    await seedWorkout(
-      workoutId: 'w-warm',
-      exerciseId: 'ex-chest',
-      endedAt: now,
-      weightKg: 100,
-      reps: 10,
-      setType: 'warmup',
-    );
-    await seedWorkout(
-      workoutId: 'w-inc',
-      exerciseId: 'ex-chest',
-      endedAt: now,
-      weightKg: 150,
-      reps: 10,
-      completed: false,
-    );
-    await seedWorkout(
-      workoutId: 'w-hands',
-      exerciseId: 'ex-hands',
-      endedAt: now,
-      weightKg: 100,
-      reps: 10,
-    );
+  test(
+    'warmup, series sin completar y objetivos sin zona no aportan',
+    () async {
+      await seedWorkout(
+        workoutId: 'w-warm',
+        exerciseId: 'ex-chest',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+        setType: 'warmup',
+      );
+      await seedWorkout(
+        workoutId: 'w-inc',
+        exerciseId: 'ex-chest',
+        endedAt: now,
+        weightKg: 150,
+        reps: 10,
+        completed: false,
+      );
+      await seedWorkout(
+        workoutId: 'w-hands',
+        exerciseId: 'ex-hands',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+      );
 
-    await repo.recalculate(now: now);
+      await repo.recalculate(now: now);
 
-    expect(await readCache(), isEmpty);
-  });
+      expect(await readCache(), isEmpty);
+    },
+  );
 
   test('las series de peso corporal cuentan para el rol aunque su volumen '
       'sea 0 (RF-29)', () async {
@@ -298,71 +313,77 @@ void main() {
     await subscription.cancel();
   });
 
-  test('los secundarios permanecen en Óptimo aunque su volumen sea alto',
-      () async {
-    await db.into(db.exercises).insert(
-          ExercisesCompanion.insert(
-            id: 'ex-bench',
-            name: 'Press inclinado',
-            bodyPart: 'chest',
-            equipment: 'barbell',
-            target: 'pectorals',
-            muscleGroup: 'triceps',
-            secondaryMuscles: const Value('["biceps"]'),
-          ),
-        );
-    await seedWorkout(
-      workoutId: 'w-bench',
-      exerciseId: 'ex-bench',
-      endedAt: now,
-      weightKg: 100,
-      reps: 10,
-    );
-    await seedWorkout(
-      workoutId: 'w-chest2',
-      exerciseId: 'ex-chest',
-      endedAt: now,
-      weightKg: 100,
-      reps: 10,
-    );
+  test(
+    'los secundarios permanecen en Óptimo aunque su volumen sea alto',
+    () async {
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'ex-bench',
+              name: 'Press inclinado',
+              bodyPart: 'chest',
+              equipment: 'barbell',
+              target: 'pectorals',
+              muscleGroup: 'triceps',
+              secondaryMuscles: const Value('["biceps"]'),
+            ),
+          );
+      await seedWorkout(
+        workoutId: 'w-bench',
+        exerciseId: 'ex-bench',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+      );
+      await seedWorkout(
+        workoutId: 'w-chest2',
+        exerciseId: 'ex-chest',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+      );
 
-    await repo.recalculate(now: now);
+      await repo.recalculate(now: now);
 
-    final cache = await readCache();
-    expect(cache['pectoralis_major'], kHighValue);
-    expect(cache['biceps'], kOptimalValue);
-  });
+      final cache = await readCache();
+      expect(cache['pectoralis_major'], kHighValue);
+      expect(cache['biceps'], kOptimalValue);
+    },
+  );
 
   test('un secundario con volumen alto nunca sube a «Alto»', () async {
-    await db.batch((b) => b.insertAll(db.exercises, [
-      ExercisesCompanion.insert(
-        id: 'ex-sec-pec',
-        name: 'Press con bíceps',
-        bodyPart: 'chest',
-        equipment: 'barbell',
-        target: 'pectorals',
-        muscleGroup: 'triceps',
-        secondaryMuscles: const Value('["biceps"]'),
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-sec-lats',
-        name: 'Jalón con bíceps',
-        bodyPart: 'back',
-        equipment: 'cable',
-        target: 'lats',
-        muscleGroup: 'biceps',
-        secondaryMuscles: const Value('["biceps"]'),
-      ),
-      ExercisesCompanion.insert(
-        id: 'ex-sec-tri',
-        name: 'Extensión con bíceps',
-        bodyPart: 'arms',
-        equipment: 'cable',
-        target: 'triceps',
-        muscleGroup: 'shoulders',
-        secondaryMuscles: const Value('["biceps"]'),
-      ),
-    ]));
+    await db.batch(
+      (b) => b.insertAll(db.exercises, [
+        ExercisesCompanion.insert(
+          id: 'ex-sec-pec',
+          name: 'Press con bíceps',
+          bodyPart: 'chest',
+          equipment: 'barbell',
+          target: 'pectorals',
+          muscleGroup: 'triceps',
+          secondaryMuscles: const Value('["biceps"]'),
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-sec-lats',
+          name: 'Jalón con bíceps',
+          bodyPart: 'back',
+          equipment: 'cable',
+          target: 'lats',
+          muscleGroup: 'biceps',
+          secondaryMuscles: const Value('["biceps"]'),
+        ),
+        ExercisesCompanion.insert(
+          id: 'ex-sec-tri',
+          name: 'Extensión con bíceps',
+          bodyPart: 'arms',
+          equipment: 'cable',
+          target: 'triceps',
+          muscleGroup: 'shoulders',
+          secondaryMuscles: const Value('["biceps"]'),
+        ),
+      ]),
+    );
     for (final id in ['ex-sec-pec', 'ex-sec-lats', 'ex-sec-tri']) {
       await seedWorkout(
         workoutId: 'w-$id',
@@ -382,7 +403,9 @@ void main() {
   });
 
   test('un secundario se recupera antes que el primario (RF-25)', () async {
-    await db.into(db.exercises).insert(
+    await db
+        .into(db.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'ex-bench-sec',
             name: 'Press con bíceps secundario',

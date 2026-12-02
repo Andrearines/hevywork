@@ -231,30 +231,18 @@ void main() {
   group('goalProgress', () {
     test('progreso relativo al objetivo en metas de crecimiento', () {
       expect(
-        goalProgress(
-          type: 'strength',
-          currentValue: 80,
-          targetValue: 100,
-        ),
+        goalProgress(type: 'strength', currentValue: 80, targetValue: 100),
         closeTo(0.8, 1e-9),
       );
       expect(
-        goalProgress(
-          type: 'strength',
-          currentValue: 110,
-          targetValue: 100,
-        ),
+        goalProgress(type: 'strength', currentValue: 110, targetValue: 100),
         1,
       );
     });
 
     test('sin valor actual el progreso es cero', () {
       expect(
-        goalProgress(
-          type: 'strength',
-          currentValue: null,
-          targetValue: 100,
-        ),
+        goalProgress(type: 'strength', currentValue: null, targetValue: 100),
         0,
       );
     });
@@ -283,11 +271,7 @@ void main() {
     test('pérdida de peso sin punto de partida asume subir (consistente con '
         'goalMet)', () {
       expect(
-        goalProgress(
-          type: 'bodyweight',
-          currentValue: 85,
-          targetValue: 80,
-        ),
+        goalProgress(type: 'bodyweight', currentValue: 85, targetValue: 80),
         1,
       );
     });

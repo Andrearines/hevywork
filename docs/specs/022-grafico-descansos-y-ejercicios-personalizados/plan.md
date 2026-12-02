@@ -489,3 +489,34 @@ planificación. Cierre con regresiones rojo→verde, puerta completa y revisión
   del alcance cerrado. No se afirma Supabase aplicado.
 - Registro exclusivamente documental, sin código/tests/MapLibre/pubspec/PNG, suite,
   Git ni hosted.
+
+## 20. Enmienda D-181 — RLS como control efectivo en `storage.objects` (2026-12-02)
+
+- **Contexto:** D-179 (`SET ROLE supabase_storage_admin`) no es aplicable: `postgres` no
+  es miembro ni tiene `SET` sobre ese rol (D-180). El usuario elige la opción 1: no
+  aportar credencial privilegiada y dejar que RLS sea el control.
+- **Parche:** en la misma 022 se eliminan los cuatro statements `SET ROLE
+  supabase_storage_admin`, `REVOKE ALL ON TABLE storage.objects FROM anon`, `RESET ROLE`
+  y `GRANT SELECT, INSERT, UPDATE, DELETE ... TO authenticated`. Se conservan bucket,
+  cuatro policies, tablas, claim y el resto; sin comentarios nuevos. 022: 56 → **52
+  sentencias**, SHA-256 `c7ac9cf78a8d013e2c4ad9a22d510287932263df9e32444fcebf7ac61cfc7a7b`.
+- **Por qué es suficiente:** `authenticated` ya tiene `arwd` con grantor
+  `supabase_storage_admin` (el `GRANT` era redundante) y `anon` conserva `arwd`; las
+  cuatro policies de la 022 son `TO authenticated`, no hay política anónima de
+  escritura y `custom-exercise-images` no tiene lectura anónima. 014 mantiene su
+  política pública de SELECT y se verifica que el bucket de GIFs sea público. Un grant
+  no equivale a acceso efectivo: RLS filtra filas.
+- **Seguridad y riesgo aceptado R-022-02:** `anon` conserva grants de tabla; una
+  política futura permisiva `TO anon/public` de escritura abriría escritura anónima.
+  Mitigación: `preflight`/`verify` abortan si falta RLS o si existe esa política, y
+  `verify` mide como rol `anon` (0 filas del bucket privado) y comprueba lectura
+  pública 014/GIFs. No se usa `service_role` para medir RLS. Si RLS no está habilitado,
+  la estrategia no es válida y se aborta.
+- **Runner:** conteos 6/52; `review` 26/26; `preflight` 29/29 (RLS y políticas
+  anónimas); `pre_commit_state` 29/29 con la compuesta `seguridad_efectiva_022`;
+  `verify` añade comprobaciones RLS/HTTP y `verify_query_shapes` 15/15. `apply` sigue
+  siendo una única transacción 014→022 con ROLLBACK total ante fallo y sin `SET ROLE`.
+- **Secuencia y estado:** backup validado (reutilizable o nuevo), `selftest` → `review`
+  → `backup` → `preflight`, revisión independiente, autorización explícita, `apply`
+  único y `verify`. `T-OPS-022-03` **IMPLEMENTADA LOCAL, PENDIENTE DE REVISIÓN**; `T-OPS-022-04`
+  **PENDIENTE**. Nada aplicado; sin Git de escritura.

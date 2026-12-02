@@ -55,9 +55,7 @@ String formatLengthCm(double cm, String unitSystem) =>
     formatDisplay(displayLengthCm(cm, unitSystem));
 
 /// Paso de edición de peso: 1,25 kg en métrico y 2,5 lb en imperial.
-double weightStepOf(String unitSystem) =>
-    unitSystem == 'imperial' ? 2.5 : 1.25;
+double weightStepOf(String unitSystem) => unitSystem == 'imperial' ? 2.5 : 1.25;
 
 /// Paso de edición de longitud: 1 cm en métrico y 0,5 in en imperial.
-double lengthStepOf(String unitSystem) =>
-    unitSystem == 'imperial' ? 0.5 : 1;
+double lengthStepOf(String unitSystem) => unitSystem == 'imperial' ? 0.5 : 1;

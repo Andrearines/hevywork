@@ -27,11 +27,7 @@ class FatigueTrendChart extends StatelessWidget {
   final List<double> points;
   final String? muscle;
 
-  const FatigueTrendChart({
-    super.key,
-    required this.points,
-    this.muscle,
-  });
+  const FatigueTrendChart({super.key, required this.points, this.muscle});
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +43,7 @@ class _FatigueTrendPainter extends CustomPainter {
   final List<double> points;
   final String? muscle;
 
-  _FatigueTrendPainter({
-    required this.points,
-    this.muscle,
-  });
+  _FatigueTrendPainter({required this.points, this.muscle});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -108,7 +101,8 @@ class _FatigueTrendPainter extends CustomPainter {
       colors: [Color(0x334A90E9), Color(0x004A90E9)],
       stops: [0.0, 1.0],
     );
-    final areaPaint = Paint()..shader = areaGradient.createShader(Offset.zero & size);
+    final areaPaint = Paint()
+      ..shader = areaGradient.createShader(Offset.zero & size);
     canvas.drawPath(areaPath, areaPaint);
 
     // Dibujar línea de tendencia
@@ -158,7 +152,13 @@ class _FatigueTrendPainter extends CustomPainter {
       // Punto lleno
       canvas.drawCircle(Offset(x, y), 4, Paint()..color = kOnSurface);
       // Contorno del punto
-      canvas.drawCircle(Offset(x, y), 4, Paint()..color = kSurface..strokeWidth = 2);
+      canvas.drawCircle(
+        Offset(x, y),
+        4,
+        Paint()
+          ..color = kSurface
+          ..strokeWidth = 2,
+      );
     }
 
     // Punto final destacado (RF-9)
@@ -167,7 +167,10 @@ class _FatigueTrendPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(lastX, lastY),
       5,
-      Paint()..color = kSurface..style = PaintingStyle.stroke..strokeWidth = 2,
+      Paint()
+        ..color = kSurface
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
     );
   }
 
@@ -179,7 +182,9 @@ class _FatigueTrendPainter extends CustomPainter {
     required double gap,
     required double width,
   }) {
-    final paint = Paint()..color = kOnSurfaceVariant.withValues(alpha: 0.3)..strokeWidth = width;
+    final paint = Paint()
+      ..color = kOnSurfaceVariant.withValues(alpha: 0.3)
+      ..strokeWidth = width;
     final direction = (to - from) / (to - from).distance;
     var cursor = from;
     var remaining = (to - from).distance;
@@ -193,7 +198,8 @@ class _FatigueTrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FatigueTrendPainter oldDelegate) {
-    return oldDelegate.muscle != muscle || points.length != oldDelegate.points.length ||
+    return oldDelegate.muscle != muscle ||
+        points.length != oldDelegate.points.length ||
         !_pointsEqual(oldDelegate.points, points);
   }
 

@@ -41,14 +41,17 @@ class RoutineExercises extends Table {
   Set<Column> get primaryKey => {id};
 
   @override
-  List<Set<Column>> get uniqueKeys => [{routineId, orderIndex}];
+  List<Set<Column>> get uniqueKeys => [
+    {routineId, orderIndex},
+  ];
 }
 
 /// Serie planificada de un ejercicio de rutina (RF-1 de la 004): tipo, peso,
 /// repeticiones, RIR y descanso, una a una.
 class RoutineSets extends Table {
   TextColumn get id => text()(); // UUID
-  TextColumn get routineExerciseId => text().references(RoutineExercises, #id)();
+  TextColumn get routineExerciseId =>
+      text().references(RoutineExercises, #id)();
   IntColumn get orderIndex => integer()();
   TextColumn get setType => text().withDefault(const Constant('normal'))();
   RealColumn get weightKg => real().withDefault(const Constant(0.0))();
@@ -62,5 +65,7 @@ class RoutineSets extends Table {
   Set<Column> get primaryKey => {id};
 
   @override
-  List<Set<Column>> get uniqueKeys => [{routineExerciseId, orderIndex}];
+  List<Set<Column>> get uniqueKeys => [
+    {routineExerciseId, orderIndex},
+  ];
 }

@@ -1,5 +1,11 @@
 /// Dimensiones de filtro del catálogo (RF-3 de la 003).
-enum ExerciseDimension { bodyPart, equipment, target, muscleGroup, secondaryMuscle }
+enum ExerciseDimension {
+  bodyPart,
+  equipment,
+  target,
+  muscleGroup,
+  secondaryMuscle,
+}
 
 /// Filtro combinado del catálogo (RF-3 de la 003). Varios valores de una
 /// misma dimensión suman (OR); las dimensiones entre sí y con la búsqueda
@@ -31,7 +37,10 @@ class ExerciseFilter {
   bool get isEmpty => activeCount == 0;
 
   /// Copia con la dimensión [dimension] reemplazada por [values].
-  ExerciseFilter withDimension(ExerciseDimension dimension, Set<String> values) {
+  ExerciseFilter withDimension(
+    ExerciseDimension dimension,
+    Set<String> values,
+  ) {
     switch (dimension) {
       case ExerciseDimension.bodyPart:
         return ExerciseFilter(

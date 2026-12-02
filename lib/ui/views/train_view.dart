@@ -30,10 +30,10 @@ class TrainView extends StatefulWidget {
 }
 
 class _TrainViewState extends State<TrainView> {
-  late final Stream<Workout?> _activeWorkout =
-      workoutRepository.watchActiveWorkout();
-  late final Stream<List<WorkoutSummary>> _history =
-      workoutRepository.watchFinishedWorkouts();
+  late final Stream<Workout?> _activeWorkout = workoutRepository
+      .watchActiveWorkout();
+  late final Stream<List<WorkoutSummary>> _history = workoutRepository
+      .watchFinishedWorkouts();
   late final Stream<ProfileStats> _stats = profileRepository.watchStats();
 
   TrainMode _mode = TrainMode.history;
@@ -186,10 +186,9 @@ class _TrainViewState extends State<TrainView> {
       children: [
         _MonthSelector(
           month: _month,
-          sessionCount: sessionsInMonth(
-            [for (final s in history) s.endedAt],
-            _month,
-          ),
+          sessionCount: sessionsInMonth([
+            for (final s in history) s.endedAt,
+          ], _month),
           phaseLabel: _phaseLabel(history, routines),
           routines: routines,
           selectedRoutineId: _routineFilter,
@@ -200,8 +199,7 @@ class _TrainViewState extends State<TrainView> {
         _TrainingCalendar(
           month: _month,
           markers: trainedDayMarkers([
-            for (final s in history)
-              (endedAt: s.endedAt, routineName: s.title),
+            for (final s in history) (endedAt: s.endedAt, routineName: s.title),
           ]),
         ),
         _StreakBanner(history: history),
@@ -302,7 +300,11 @@ class _ActiveSessionCard extends StatelessWidget {
                 color: kSurfaceContainerHigh,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.fitness_center, size: 20, color: kPrimary),
+              child: const Icon(
+                Icons.fitness_center,
+                size: 20,
+                color: kPrimary,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -329,16 +331,17 @@ class _ActiveSessionCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      const Icon(Icons.timer_outlined,
-                          size: 13, color: kPrimary),
+                      const Icon(
+                        Icons.timer_outlined,
+                        size: 13,
+                        color: kPrimary,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         _elapsedLabel(elapsed),
                         style: textTheme.labelSmall?.copyWith(
                           color: kPrimary,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -365,8 +368,7 @@ class _ActiveSessionCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward,
-                      size: 16, color: kOnPrimary),
+                  const Icon(Icons.arrow_forward, size: 16, color: kOnPrimary),
                 ],
               ),
             ),
@@ -561,8 +563,9 @@ class _FilterButton extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     'Filtro',
-                    style: textTheme.labelSmall
-                        ?.copyWith(color: kOnSurfaceVariant),
+                    style: textTheme.labelSmall?.copyWith(
+                      color: kOnSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -631,7 +634,15 @@ class _TrainingCalendar extends StatelessWidget {
 
   const _TrainingCalendar({required this.month, required this.markers});
 
-  static const List<String> _weekDays = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+  static const List<String> _weekDays = [
+    'LUN',
+    'MAR',
+    'MIÉ',
+    'JUE',
+    'VIE',
+    'SÁB',
+    'DOM',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -747,8 +758,8 @@ class _DayCell extends StatelessWidget {
               color: !day.inMonth
                   ? kOutline.withValues(alpha: 0.6)
                   : isToday
-                      ? kPrimary
-                      : kOnSurface,
+                  ? kPrimary
+                  : kOnSurface,
               fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -842,9 +853,7 @@ class _StreakBanner extends StatelessWidget {
                       Text(
                         '$streak',
                         style: textTheme.titleLarge?.copyWith(
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -873,8 +882,7 @@ class _StreakBanner extends StatelessWidget {
             ),
             Flexible(
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: kSurfaceContainerHigh,
                   borderRadius: BorderRadius.circular(4),
@@ -908,13 +916,13 @@ class _MetricsCluster extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final ends = [for (final s in history) s.endedAt];
-    final volume = volumeInMonth(
-      [for (final s in history) (date: s.endedAt, volumeKg: s.volumeKg)],
-      DateTime(now.year, now.month),
-    );
+    final volume = volumeInMonth([
+      for (final s in history) (date: s.endedAt, volumeKg: s.volumeKg),
+    ], DateTime(now.year, now.month));
     final adherence = adherenceRate(ends, now);
-    final latest =
-        ends.isEmpty ? null : ends.reduce((a, b) => a.isAfter(b) ? a : b);
+    final latest = ends.isEmpty
+        ? null
+        : ends.reduce((a, b) => a.isAfter(b) ? a : b);
     final restDays = latest == null ? null : now.difference(latest).inDays;
 
     return Padding(
@@ -922,14 +930,8 @@ class _MetricsCluster extends StatelessWidget {
       child: MetricCluster(
         columns: 2,
         metrics: [
-          (
-            label: 'Sesiones',
-            value: '${history.length}',
-          ),
-          (
-            label: 'Adherencia',
-            value: '${(adherence * 100).round()}%',
-          ),
+          (label: 'Sesiones', value: '${history.length}'),
+          (label: 'Adherencia', value: '${(adherence * 100).round()}%'),
           (
             label: 'Descanso activo',
             value: restDays == null ? '—' : '$restDays d',
@@ -1004,8 +1006,10 @@ class _HistoryCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: kSurfaceContainerHigh,
                       borderRadius: BorderRadius.circular(4),
@@ -1088,9 +1092,7 @@ class _HistoryCard extends StatelessWidget {
                       style: textTheme.bodyMedium?.copyWith(
                         color: kPrimary,
                         fontWeight: FontWeight.w500,
-                        fontFeatures: const [
-                          FontFeature.tabularFigures(),
-                        ],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -1181,8 +1183,10 @@ class _HistoryCard extends StatelessWidget {
                 child: InkWell(
                   onTap: onRepeat,
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1236,7 +1240,11 @@ class _SetsSummarySheet extends StatelessWidget {
               ),
               IconButton(
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, size: 20, color: kOnSurfaceVariant),
+                icon: const Icon(
+                  Icons.close,
+                  size: 20,
+                  color: kOnSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -1276,14 +1284,18 @@ class _SetsSummarySheet extends StatelessWidget {
                               entry.exercise.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: textTheme.labelLarge
-                                  ?.copyWith(color: kPrimary),
+                              style: textTheme.labelLarge?.copyWith(
+                                color: kPrimary,
+                              ),
                             ),
                             const SizedBox(height: 4),
-                            for (final (index, set) in sets
-                                .where((s) =>
-                                    s.workoutExerciseId == entry.item.id)
-                                .indexed)
+                            for (final (index, set)
+                                in sets
+                                    .where(
+                                      (s) =>
+                                          s.workoutExerciseId == entry.item.id,
+                                    )
+                                    .indexed)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 2),
                                 child: Text(
@@ -1331,10 +1343,7 @@ class _FeedMetric extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          Text(
-            label,
-            style: textTheme.labelSmall?.copyWith(color: kOutline),
-          ),
+          Text(label, style: textTheme.labelSmall?.copyWith(color: kOutline)),
           const SizedBox(height: 2),
           Text(
             value,
@@ -1545,8 +1554,18 @@ String _dayLabel(DateTime endedAt) {
   final day = DateTime(endedAt.year, endedAt.month, endedAt.day);
   final diff = today.difference(day).inDays;
   const months = [
-    'ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN',
-    'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC',
+    'ENE',
+    'FEB',
+    'MAR',
+    'ABR',
+    'MAY',
+    'JUN',
+    'JUL',
+    'AGO',
+    'SEP',
+    'OCT',
+    'NOV',
+    'DIC',
   ];
   final date = '${day.day} ${months[day.month - 1]}';
   if (diff <= 0) return 'HOY · $date';

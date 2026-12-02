@@ -24,10 +24,7 @@ const _languages = ['es', 'en'];
 
 void main() {
   final scriptRoot = File.fromUri(Platform.script).parent.parent.path;
-  final root = [
-    Directory.current.path,
-    scriptRoot,
-  ].firstWhere(
+  final root = [Directory.current.path, scriptRoot].firstWhere(
     (path) => File('$path/exercises-dataset/data/exercises.json').existsSync(),
     orElse: () => Directory.current.path,
   );

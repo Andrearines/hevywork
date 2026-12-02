@@ -216,7 +216,9 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
     Navigator.of(context).pop();
     messenger.showSnackBar(
       SnackBar(
-        content: Text(widget.record == null ? 'Registro guardado' : 'Registro actualizado'),
+        content: Text(
+          widget.record == null ? 'Registro guardado' : 'Registro actualizado',
+        ),
       ),
     );
   }
@@ -228,15 +230,18 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
       backgroundColor: kSurface,
       appBar: AppBar(
         backgroundColor: kSurface,
-        title: Text(widget.record == null ? 'Nuevo registro' : 'Editar registro'),
+        title: Text(
+          widget.record == null ? 'Nuevo registro' : 'Editar registro',
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           Text(
             'Fecha',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -254,20 +259,24 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
           const SizedBox(height: 20),
           Text(
             'Peso',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
             controller: _weightCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: 'Peso (${weightUnitOf(_unitSystem)})'),
+            decoration: InputDecoration(
+              labelText: 'Peso (${weightUnitOf(_unitSystem)})',
+            ),
           ),
           const SizedBox(height: 20),
           Text(
             'Composición',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -280,15 +289,15 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
             controller: _leanCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText:
-                  'Masa magra (${weightUnitOf(_unitSystem)}) · opcional',
+              labelText: 'Masa magra (${weightUnitOf(_unitSystem)}) · opcional',
             ),
           ),
           const SizedBox(height: 20),
           Text(
             'Medidas',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -299,8 +308,9 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
           for (final id in kBodyMeasures) ...[
             TextField(
               controller: _measureCtrls[id],
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: '${measureLabel(id)} (${lengthUnitOf(_unitSystem)})',
               ),
@@ -310,8 +320,9 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
           const SizedBox(height: 20),
           Text(
             'Notas',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           TextField(

@@ -65,11 +65,9 @@ class _ProgressViewState extends State<ProgressView> {
   }
 
   Future<void> _openEditor([Goal? goal]) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GoalEditorView(goal: goal),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => GoalEditorView(goal: goal)));
   }
 
   Future<void> _deleteGoal(Goal goal) async {
@@ -83,9 +81,7 @@ class _ProgressViewState extends State<ProgressView> {
 
   Future<void> _addRecord() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const BodyMetricEditorView(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const BodyMetricEditorView()),
     );
   }
 
@@ -100,16 +96,16 @@ class _ProgressViewState extends State<ProgressView> {
   Future<void> _deleteRecord(BodyMetric record) async {
     final confirmed = await _confirm(
       title: 'Borrar registro',
-      message: '¿Borrar el registro del '
+      message:
+          '¿Borrar el registro del '
           '${_formatDate(record.date)}?',
     );
     if (confirmed != true || !mounted) return;
     await bodyMetricRepository.delete(record.date);
     await goalRepository.recalculate();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Registro borrado')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Registro borrado')));
   }
 
   Future<bool?> _confirm({required String title, required String message}) {
@@ -156,8 +152,10 @@ class _ProgressViewState extends State<ProgressView> {
                     return const Center(
                       child: Text(
                         'Cargando...',
-                        style:
-                            TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+                        style: TextStyle(
+                          color: kOnSurfaceVariant,
+                          fontSize: 14,
+                        ),
                       ),
                     );
                   }
@@ -182,11 +180,11 @@ class _ProgressViewState extends State<ProgressView> {
                             stream: _profile,
                             builder: (context, profileSnap) =>
                                 _CompositionSection(
-                              records: records,
-                              onAdd: _addRecord,
-                              sex: profileSnap.data?.sex,
-                              heightCm: profileSnap.data?.heightCm,
-                            ),
+                                  records: records,
+                                  onAdd: _addRecord,
+                                  sex: profileSnap.data?.sex,
+                                  heightCm: profileSnap.data?.heightCm,
+                                ),
                           ),
                           _FatigueSection(fatigue: fatigueSnap.data),
                           if (goals != null) ..._goalSection(goals),
@@ -222,8 +220,9 @@ class _ProgressViewState extends State<ProgressView> {
         children: [
           Text(
             'Mis metas',
-            style:
-                theme.textTheme.labelLarge?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -276,8 +275,7 @@ class _ProgressViewState extends State<ProgressView> {
         if (goal.status == 'achieved') goal,
     ];
     return [
-      if (achieved.isNotEmpty)
-        _AchievementsBanner(goals: achieved),
+      if (achieved.isNotEmpty) _AchievementsBanner(goals: achieved),
       CappedScroll(
         itemCount: goals.length,
         visibleItems: _visibleGoalCards,
@@ -348,8 +346,9 @@ class _ProgressViewState extends State<ProgressView> {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge
-                            ?.copyWith(color: kOnSurface),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: kOnSurface,
+                        ),
                       ),
                     ),
                     const Icon(
@@ -386,8 +385,8 @@ class _ProgressViewState extends State<ProgressView> {
       ),
     );
   }
-
 }
+
 /// Sección «Distribución Muscular» (spec 007 + spec 008, RF-24): mapa
 /// vectorial frente/espalda coloreado con la fatiga normalizada 0–1 por
 /// músculo (RF-2/RF-3), leyenda por rango, contador de zonas, hint
@@ -491,10 +490,7 @@ class _FatigueSectionState extends State<_FatigueSection> {
                       'Volumen semanal y estado de fatiga',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: kOnSurfaceVariant,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: kOnSurfaceVariant, fontSize: 12),
                     ),
                   ],
                 ),
@@ -539,8 +535,7 @@ class _FatigueSectionState extends State<_FatigueSection> {
                         (
                           muscle: canonical,
                           fatigue: fatigue[canonical] ?? 0,
-                          weeklyVolume:
-                              byMuscle[canonical]?.weeklyVolume ?? 0,
+                          weeklyVolume: byMuscle[canonical]?.weeklyVolume ?? 0,
                           sets: byMuscle[canonical]?.sets ?? 0,
                         ),
                     ];
@@ -649,7 +644,11 @@ class _ZoneLegend extends StatelessWidget {
           runSpacing: 4,
           children: [
             _ZoneChip(label: 'Alto', range: '(16-20)', color: zvc.kFatigueHot),
-            _ZoneChip(label: 'Óptimo', range: '(12-15)', color: zvc.kFatigueWarm),
+            _ZoneChip(
+              label: 'Óptimo',
+              range: '(12-15)',
+              color: zvc.kFatigueWarm,
+            ),
             _ZoneChip(
               label: 'Recuperado',
               range: '(≤10)',
@@ -776,7 +775,7 @@ class _ToggleSegment extends StatelessWidget {
 /// series, volumen semanal y chip de estado; la seleccionada resalta.
 class _ZoneList extends StatelessWidget {
   final List<({String muscle, double fatigue, double weeklyVolume, int sets})>
-      rows;
+  rows;
   final String? selected;
   final ValueChanged<String> onSelected;
 
@@ -975,8 +974,7 @@ class _MetricsSectionState extends State<_MetricsSection> {
     final weightUnit = weightUnitOf(unitSystem);
     final now = DateTime.now();
     final today = BodyMetricRepository.dayOf(now);
-    final inRange =
-        today.subtract(Duration(days: widget.range - 1));
+    final inRange = today.subtract(Duration(days: widget.range - 1));
     final weighted = [
       for (final record in widget.records)
         if (record.weightKg != null) record,
@@ -991,7 +989,8 @@ class _MetricsSectionState extends State<_MetricsSection> {
 
     final goalKg = widget.weightGoal?.targetValue;
     final deadline = widget.weightGoal?.deadline;
-    final projection = latest == null ||
+    final projection =
+        latest == null ||
             goalKg == null ||
             deadline == null ||
             !deadline.isAfter(now)
@@ -1029,8 +1028,9 @@ class _MetricsSectionState extends State<_MetricsSection> {
             'Peso y medidas',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: kOnSurfaceVariant),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: kOnSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           Container(
@@ -1065,8 +1065,7 @@ class _MetricsSectionState extends State<_MetricsSection> {
                               alignment: Alignment.centerLeft,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.baseline,
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
                                 textBaseline: TextBaseline.alphabetic,
                                 children: [
                                   Text(
@@ -1260,10 +1259,7 @@ class _MeasuresHistory extends StatelessWidget {
           else
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 4,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: const BoxDecoration(
                 color: kSurfaceContainer,
                 borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -1300,7 +1296,7 @@ class _HistoryRow extends StatelessWidget {
       for (final id in kBodyMeasures)
         if (measures[id] != null)
           '${measureLabel(id)} '
-          '${_fmtValue(displayLengthCm(measures[id]!, unitSystem))}',
+              '${_fmtValue(displayLengthCm(measures[id]!, unitSystem))}',
     ].join(' · ');
     final detail = summary.isEmpty ? (record.notes ?? '') : summary;
 
@@ -1392,8 +1388,8 @@ class _MonthlyDeltaChip extends StatelessWidget {
             flat
                 ? Icons.trending_flat
                 : down
-                    ? Icons.trending_down
-                    : Icons.trending_up,
+                ? Icons.trending_down
+                : Icons.trending_up,
             size: 14,
             color: kTertiaryContainer,
           ),
@@ -1425,9 +1421,9 @@ class _MeasuresEntry extends StatelessWidget {
         label: 'Abrir medidas corporales y evolución',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const MeasuresView()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const MeasuresView())),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -1518,9 +1514,12 @@ class _TimelineLabels extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final unitSystem = UnitSystemScope.of(context);
     final last = points.length - 1;
-    final indexes = <int>{0, last, points.length ~/ 4, (3 * points.length) ~/ 4}
-        .toList()
-      ..sort();
+    final indexes = <int>{
+      0,
+      last,
+      points.length ~/ 4,
+      (3 * points.length) ~/ 4,
+    }.toList()..sort();
     return Row(
       children: [
         for (final index in indexes)
@@ -1528,21 +1527,20 @@ class _TimelineLabels extends StatelessWidget {
             child: Text(
               index == 0
                   ? '${_dayMonth(points.first.date)} '
-                      '(${_fmtValue(displayWeightKg(points.first.weightKg, unitSystem))})'
+                        '(${_fmtValue(displayWeightKg(points.first.weightKg, unitSystem))})'
                   : index == last
-                      ? 'Hoy (${_fmtValue(displayWeightKg(points.last.weightKg, unitSystem))})'
-                      : _dayMonth(points[index].date),
+                  ? 'Hoy (${_fmtValue(displayWeightKg(points.last.weightKg, unitSystem))})'
+                  : _dayMonth(points[index].date),
               textAlign: index == 0
                   ? TextAlign.left
                   : index == last
-                      ? TextAlign.right
-                      : TextAlign.center,
+                  ? TextAlign.right
+                  : TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.labelSmall?.copyWith(
                 color: index == last ? kOnSurface : kOnSurfaceVariant,
-                fontWeight:
-                    index == last ? FontWeight.w500 : FontWeight.normal,
+                fontWeight: index == last ? FontWeight.w500 : FontWeight.normal,
               ),
             ),
           ),
@@ -1571,12 +1569,12 @@ class _RecordCard extends StatelessWidget {
     final weightUnit = weightUnitOf(unitSystem);
     final measures = decodeMeasures(record.measuresJson);
     final previousMeasures = decodeMeasures(previous?.measuresJson);
-    final deltas =
-        measureDeltas(current: measures, previous: previousMeasures);
+    final deltas = measureDeltas(current: measures, previous: previousMeasures);
     final weight = record.weightKg;
     final previousWeight = previous?.weightKg;
-    final weightDelta =
-        weight != null && previousWeight != null ? weight - previousWeight : null;
+    final weightDelta = weight != null && previousWeight != null
+        ? weight - previousWeight
+        : null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -1591,16 +1589,21 @@ class _RecordCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.monitor_weight_outlined,
-                  size: 18, color: kOnSurfaceVariant),
+              Icon(
+                Icons.monitor_weight_outlined,
+                size: 18,
+                color: kOnSurfaceVariant,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   _formatDate(record.date),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(color: kOnSurface, fontSize: 15),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: kOnSurface,
+                    fontSize: 15,
+                  ),
                 ),
               ),
               if (weight != null)
@@ -1671,8 +1674,9 @@ class _RecordCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               record.notes!,
-              style:
-                  theme.textTheme.bodySmall?.copyWith(color: kOnSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -1750,21 +1754,21 @@ class _DeltaBadge extends StatelessWidget {
 }
 
 String _goalTitle(Goal goal) => switch (goal.type) {
-      'bodyweight' => 'Peso corporal',
-      'strength' => 'Fuerza',
-      'volume' => 'Volumen',
-      'consistency' => 'Constancia',
-      _ => goal.type,
-    };
+  'bodyweight' => 'Peso corporal',
+  'strength' => 'Fuerza',
+  'volume' => 'Volumen',
+  'consistency' => 'Constancia',
+  _ => goal.type,
+};
 
 String _goalSubtitle(Goal goal, String? metricLabel) => switch (goal.type) {
-      'bodyweight' => 'Peso actual',
-      'strength' => metricLabel ?? 'Ejercicio no disponible',
-      'volume' =>
-        '${goal.period == 'weekly' ? 'Semanal' : 'Mensual'} · ${metricLabel ?? '—'}',
-      'consistency' => 'Sesiones en los últimos 7 días',
-      _ => '',
-    };
+  'bodyweight' => 'Peso actual',
+  'strength' => metricLabel ?? 'Ejercicio no disponible',
+  'volume' =>
+    '${goal.period == 'weekly' ? 'Semanal' : 'Mensual'} · ${metricLabel ?? '—'}',
+  'consistency' => 'Sesiones en los últimos 7 días',
+  _ => '',
+};
 
 double _goalDisplayValue(Goal goal, double value, String unitSystem) =>
     goal.type == 'consistency' ? value : displayWeightKg(value, unitSystem);
@@ -1860,8 +1864,9 @@ class _AchievementsBanner extends StatelessWidget {
               children: [
                 Text(
                   '¡Metas logradas!',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(color: kOnTertiaryContainer),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: kOnTertiaryContainer,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1911,8 +1916,9 @@ class _GoalCard extends StatelessWidget {
     final currentText = current == null
         ? '—'
         : _fmtValue(_goalDisplayValue(goal, current, unitSystem));
-    final targetText =
-        _fmtValue(_goalDisplayValue(goal, goal.targetValue, unitSystem));
+    final targetText = _fmtValue(
+      _goalDisplayValue(goal, goal.targetValue, unitSystem),
+    );
 
     final Widget status;
     if (achieved) {
@@ -1962,8 +1968,10 @@ class _GoalCard extends StatelessWidget {
                   children: [
                     Text(
                       _goalTitle(goal),
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(color: kOnSurface, fontSize: 16),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: kOnSurface,
+                        fontSize: 16,
+                      ),
                     ),
                     if (metricLabel != null || goal.type == 'consistency') ...[
                       const SizedBox(height: 2),
@@ -1971,8 +1979,9 @@ class _GoalCard extends StatelessWidget {
                         _goalSubtitle(goal, metricLabel),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: kOnSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: kOnSurfaceVariant,
+                        ),
                       ),
                     ],
                   ],
@@ -2019,15 +2028,17 @@ class _GoalCard extends StatelessWidget {
                   current == null
                       ? '— / $targetText $unit'
                       : '$currentText / $targetText $unit',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: kOnSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: kOnSurfaceVariant,
+                  ),
                 ),
               ),
               if (goal.deadline != null)
                 Text(
                   'Plazo ${_formatDate(goal.deadline!)}',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: kOnSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: kOnSurfaceVariant,
+                  ),
                 ),
             ],
           ),
@@ -2037,14 +2048,13 @@ class _GoalCard extends StatelessWidget {
   }
 
   IconData _goalIcon(String type) => switch (type) {
-        'bodyweight' => Icons.monitor_weight_outlined,
-        'strength' => Icons.fitness_center,
-        'volume' => Icons.assessment_outlined,
-        'consistency' => Icons.calendar_month_outlined,
-        _ => Icons.flag_outlined,
-      };
+    'bodyweight' => Icons.monitor_weight_outlined,
+    'strength' => Icons.fitness_center,
+    'volume' => Icons.assessment_outlined,
+    'consistency' => Icons.calendar_month_outlined,
+    _ => Icons.flag_outlined,
+  };
 }
-
 
 /// Abre la vista de reserva (spec sin implementar) con el mensaje dado.
 /// Grid de composición corporal (spec 009, RF-3): % grasa y masa magra con
@@ -2068,8 +2078,7 @@ class _CompositionSection extends StatelessWidget {
     final unitSystem = UnitSystemScope.of(context);
     final weightUnit = weightUnitOf(unitSystem);
     final latest = latestComposition(records, sex: sex, heightCm: heightCm);
-    final previous =
-        previousComposition(records, sex: sex, heightCm: heightCm);
+    final previous = previousComposition(records, sex: sex, heightCm: heightCm);
     final fat = latest?.bodyFatPct;
     final lean = latest?.leanMassKg;
     final fatDelta = _compositionDelta(fat, previous?.bodyFatPct);
@@ -2132,8 +2141,10 @@ class _CompositionSection extends StatelessWidget {
                         'Registra tu % de grasa y masa magra para verlos aquí',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            TextStyle(color: kOnSurfaceVariant, fontSize: 12),
+                        style: TextStyle(
+                          color: kOnSurfaceVariant,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     SizedBox(width: 6),
@@ -2181,8 +2192,7 @@ class _CompositionCard extends StatelessWidget {
     final deltaLabel = delta == null
         ? null
         : '${delta! > 0 ? '+' : ''}${_fmtValue(delta!)} $unit';
-    final footerText =
-        [deltaLabel, footer].whereType<String>().join(' · ');
+    final footerText = [deltaLabel, footer].whereType<String>().join(' · ');
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -2254,8 +2264,18 @@ class _CompositionCard extends StatelessWidget {
 }
 
 const _photoMonthNames = [
-  'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-  'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
 ];
 
 /// Día y mes cortos en español («18 oct») para las fotos de progreso.
@@ -2386,9 +2406,8 @@ Future<bool> _deleteProgressPhoto(
   if (!confirmed || !context.mounted) return false;
   await photoRepository.deletePhoto(photo.id);
   if (!context.mounted) return true;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Foto eliminada')),
-  );
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Foto eliminada')));
   return true;
 }
 
@@ -2404,9 +2423,8 @@ Future<void> _deleteAllProgressPhotos(BuildContext context, int count) async {
   if (!confirmed || !context.mounted) return;
   await photoRepository.deleteAllPhotos();
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Fotos eliminadas')),
-  );
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Fotos eliminadas')));
 }
 
 void _openPhotoViewer(
@@ -2418,10 +2436,11 @@ void _openPhotoViewer(
     MaterialPageRoute<void>(
       builder: (_) => _PhotoViewerPage(
         photos: photos,
-        initialIndex: [
-          for (var i = 0; i < photos.length; i++)
-            if (photos[i].id == photo.id) i,
-        ].firstOrNull ??
+        initialIndex:
+            [
+              for (var i = 0; i < photos.length; i++)
+                if (photos[i].id == photo.id) i,
+            ].firstOrNull ??
             0,
       ),
     ),
@@ -2430,14 +2449,14 @@ void _openPhotoViewer(
 
 /// Fila de 3 columnas del grid de fotos.
 Widget _photosGrid({required List<Widget> children}) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(child: children[i]),
-        ],
-      ],
-    );
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    for (var i = 0; i < children.length; i++) ...[
+      if (i > 0) const SizedBox(width: 4),
+      Expanded(child: children[i]),
+    ],
+  ],
+);
 
 /// Caja informativa de la sección (vacío, error).
 Widget _photosNoteBox(
@@ -2445,32 +2464,28 @@ Widget _photosNoteBox(
   String text, {
   IconData? icon,
   Color? color,
-}) =>
-    Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(
-        color: kSurfaceContainer,
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+}) => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.all(16),
+  decoration: const BoxDecoration(
+    color: kSurfaceContainer,
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+  ),
+  child: Row(
+    children: [
+      if (icon != null) ...[
+        Icon(icon, size: 16, color: color ?? kOnSurfaceVariant),
+        const SizedBox(width: 8),
+      ],
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(color: color ?? kOnSurfaceVariant, fontSize: 12),
+        ),
       ),
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 16, color: color ?? kOnSurfaceVariant),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: color ?? kOnSurfaceVariant,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    ],
+  ),
+);
 
 /// Sección de fotos de progreso (spec 009, RF-7 a RF-10): píldora de
 /// comparación con las dos fechas más recientes, grid de 3 columnas
@@ -2508,9 +2523,7 @@ class _PhotosSection extends StatelessWidget {
             body = _photosGrid(
               children: [
                 for (final view in kPhotoViews)
-                  _PhotoPlaceholder(
-                    label: photoViewLabel(view).toUpperCase(),
-                  ),
+                  _PhotoPlaceholder(label: photoViewLabel(view).toUpperCase()),
               ],
             );
           } else {
@@ -2587,13 +2600,13 @@ class _PhotosSection extends StatelessWidget {
                       behavior: HitTestBehavior.opaque,
                       onTap: canCompare
                           ? () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => _PhotoComparatorPage(
-                                    photos: data,
-                                    dates: dates,
-                                  ),
+                              MaterialPageRoute<void>(
+                                builder: (_) => _PhotoComparatorPage(
+                                  photos: data,
+                                  dates: dates,
                                 ),
-                              )
+                              ),
+                            )
                           : null,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -2607,7 +2620,7 @@ class _PhotosSection extends StatelessWidget {
                         child: Text(
                           canCompare
                               ? '${_photoDayLabel(dates[1])} vs '
-                                  '${_photoDayLabel(dates[0])}'
+                                    '${_photoDayLabel(dates[0])}'
                               : 'Sin comparación',
                           style: const TextStyle(
                             color: kOnSurfaceVariant,
@@ -2669,9 +2682,7 @@ class _PhotoCard extends StatelessWidget {
                 ? () => _pickProgressPhoto(context, view: view)
                 : () => _openPhotoViewer(context, photos, photo),
             child: photo == null
-                ? _PhotoPlaceholder(
-                    label: photoViewLabel(view).toUpperCase(),
-                  )
+                ? _PhotoPlaceholder(label: photoViewLabel(view).toUpperCase())
                 : Stack(
                     fit: StackFit.expand,
                     children: [
@@ -2755,10 +2766,7 @@ class _PhotoCard extends StatelessWidget {
                 photo == null ? 'Sin foto' : _photoDayLabel(photo.date),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: kOnSurfaceVariant,
-                  fontSize: 10,
-                ),
+                style: const TextStyle(color: kOnSurfaceVariant, fontSize: 10),
               ),
             ),
             if (photo != null && photo.uploadStatus == 'pending') ...[
@@ -2779,13 +2787,13 @@ class _PhotoCard extends StatelessWidget {
   }
 
   Widget _photoChip(Widget child) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: const BoxDecoration(
-          color: kSurfaceContainerHighest,
-          borderRadius: BorderRadius.all(Radius.circular(999)),
-        ),
-        child: child,
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: const BoxDecoration(
+      color: kSurfaceContainerHighest,
+      borderRadius: BorderRadius.all(Radius.circular(999)),
+    ),
+    child: child,
+  );
 }
 
 /// Imagen de una foto con caché en disco (spec 009, RF-9): usa el fichero
@@ -3069,10 +3077,7 @@ class _DateChip extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  color: kOnSurfaceVariant,
-                  fontSize: 10,
-                ),
+                style: const TextStyle(color: kOnSurfaceVariant, fontSize: 10),
               ),
               const SizedBox(height: 2),
               Text(
@@ -3108,10 +3113,8 @@ class _CompareCell extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => _PhotoViewerPage(
-                    photos: [photo],
-                    initialIndex: 0,
-                  ),
+                  builder: (_) =>
+                      _PhotoViewerPage(photos: [photo], initialIndex: 0),
                 ),
               ),
               child: ClipRRect(

@@ -89,17 +89,19 @@ const Map<String, String> _muscleFilterLabels = {
 List<DimensionOption> exerciseDimensionOptions(
   ExerciseDimension dimension,
   FilterOptions options,
-) =>
-    switch (dimension) {
-      ExerciseDimension.bodyPart =>
-        [for (final v in options.bodyParts) (label: v, values: {v})],
-      ExerciseDimension.equipment =>
-        [for (final v in options.equipments) (label: v, values: {v})],
-      ExerciseDimension.target => _mergedMuscleOptions(options.targets),
-      ExerciseDimension.muscleGroup => _mergedMuscleOptions(options.muscleGroups),
-      ExerciseDimension.secondaryMuscle =>
-        _mergedMuscleOptions(options.secondaryMuscles),
-    };
+) => switch (dimension) {
+  ExerciseDimension.bodyPart => [
+    for (final v in options.bodyParts) (label: v, values: {v}),
+  ],
+  ExerciseDimension.equipment => [
+    for (final v in options.equipments) (label: v, values: {v}),
+  ],
+  ExerciseDimension.target => _mergedMuscleOptions(options.targets),
+  ExerciseDimension.muscleGroup => _mergedMuscleOptions(options.muscleGroups),
+  ExerciseDimension.secondaryMuscle => _mergedMuscleOptions(
+    options.secondaryMuscles,
+  ),
+};
 
 /// Agrupa los valores musculares por etiqueta en español —los sinónimos
 /// acaban en la misma entrada— y las ordena alfabéticamente por etiqueta.
@@ -258,10 +260,7 @@ class _DimensionSheetState extends State<_DimensionSheet> {
                     dense: true,
                     title: Text(
                       option.label,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: kOnSurface,
-                      ),
+                      style: const TextStyle(fontSize: 14, color: kOnSurface),
                     ),
                   );
                 },

@@ -84,22 +84,25 @@ class ProfileRepository {
   }
 
   Stream<ProfileStats> watchStats() {
-    final query = _db.select(_db.workoutSets).join([
-      innerJoin(
-        _db.workoutExercises,
-        _db.workoutExercises.id.equalsExp(_db.workoutSets.workoutExerciseId),
-      ),
-      innerJoin(
-        _db.workouts,
-        _db.workouts.id.equalsExp(_db.workoutExercises.workoutId),
-      ),
-      innerJoin(
-        _db.exercises,
-        _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
-      ),
-    ])
-      ..where(_db.workouts.status.equals('finished'))
-      ..where(_db.workoutSets.completed.equals(true));
+    final query =
+        _db.select(_db.workoutSets).join([
+            innerJoin(
+              _db.workoutExercises,
+              _db.workoutExercises.id.equalsExp(
+                _db.workoutSets.workoutExerciseId,
+              ),
+            ),
+            innerJoin(
+              _db.workouts,
+              _db.workouts.id.equalsExp(_db.workoutExercises.workoutId),
+            ),
+            innerJoin(
+              _db.exercises,
+              _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
+            ),
+          ])
+          ..where(_db.workouts.status.equals('finished'))
+          ..where(_db.workoutSets.completed.equals(true));
 
     return query.watch().map((rows) {
       final workoutIds = <String>{};

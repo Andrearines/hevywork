@@ -18,9 +18,9 @@ class BodyMetricRepository {
 
   BodyMetricRepository(this._db, {this.enqueue});
 
-  Stream<List<BodyMetric>> watchRecords() => (_db.select(_db.bodyMetrics)
-        ..orderBy([(t) => OrderingTerm.desc(t.date)]))
-      .watch();
+  Stream<List<BodyMetric>> watchRecords() => (_db.select(
+    _db.bodyMetrics,
+  )..orderBy([(t) => OrderingTerm.desc(t.date)])).watch();
 
   /// El día civil (medianoche local) que identifica un registro.
   static DateTime dayOf(DateTime value) =>
@@ -60,15 +60,20 @@ class BodyMetricRepository {
     }
     final now = DateTime.now();
     final profile = await _profile();
-    final existing = await (_db.select(_db.bodyMetrics)
-          ..where((t) =>
-              t.localUserId.equals(profile.localUserId) & t.date.equals(day)))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.bodyMetrics)..where(
+              (t) =>
+                  t.localUserId.equals(profile.localUserId) &
+                  t.date.equals(day),
+            ))
+            .getSingleOrNull();
     final createdAt = existing?.createdAt ?? now;
     final measuresJson = hasMeasures ? encodeMeasures(measures) : null;
     final cleanNotes = trimmedNotes.isEmpty ? null : trimmedNotes;
 
-    await _db.into(_db.bodyMetrics).insertOnConflictUpdate(
+    await _db
+        .into(_db.bodyMetrics)
+        .insertOnConflictUpdate(
           BodyMetricsCompanion(
             localUserId: Value(profile.localUserId),
             date: Value(day),
@@ -81,18 +86,14 @@ class BodyMetricRepository {
             updatedAt: Value(now),
           ),
         );
-    await _enqueueRow(
-      'upsert',
-      'body_metrics',
-      {
-        'date': day.toIso8601String(),
-        'weight_kg': ?weightKg,
-        'body_fat_pct': ?bodyFatPct,
-        'lean_mass_kg': ?leanMassKg,
-        if (hasMeasures) 'measures_json': measures,
-        'notes': ?cleanNotes,
-      },
-    );
+    await _enqueueRow('upsert', 'body_metrics', {
+      'date': day.toIso8601String(),
+      'weight_kg': ?weightKg,
+      'body_fat_pct': ?bodyFatPct,
+      'lean_mass_kg': ?leanMassKg,
+      if (hasMeasures) 'measures_json': measures,
+      'notes': ?cleanNotes,
+    });
     return BodyMetric(
       localUserId: profile.localUserId,
       date: day,
@@ -110,34 +111,33 @@ class BodyMetricRepository {
   Future<void> delete(DateTime date) async {
     final day = dayOf(date);
     final profile = await _profile();
-    await (_db.delete(_db.bodyMetrics)
-          ..where((t) =>
-              t.localUserId.equals(profile.localUserId) & t.date.equals(day)))
+    await (_db.delete(_db.bodyMetrics)..where(
+          (t) => t.localUserId.equals(profile.localUserId) & t.date.equals(day),
+        ))
         .go();
-    await _enqueueRow(
-      'delete',
-      'body_metrics',
-      {'date': day.toIso8601String()},
-    );
+    await _enqueueRow('delete', 'body_metrics', {
+      'date': day.toIso8601String(),
+    });
   }
 
   /// Registro de un día cualquiera, o null si ese día no tiene (RF-2).
   Future<BodyMetric?> findByDate(DateTime date) async {
     final day = dayOf(date);
     final profile = await _profile();
-    return (_db.select(_db.bodyMetrics)
-          ..where((t) =>
-              t.localUserId.equals(profile.localUserId) & t.date.equals(day)))
+    return (_db.select(_db.bodyMetrics)..where(
+          (t) => t.localUserId.equals(profile.localUserId) & t.date.equals(day),
+        ))
         .getSingleOrNull();
   }
 
   /// Último peso registrado, o null sin mediciones de peso.
   Future<double?> latestWeightKg() async {
-    final row = await (_db.select(_db.bodyMetrics)
-          ..where((t) => t.weightKg.isNotNull())
-          ..orderBy([(t) => OrderingTerm.desc(t.date)])
-          ..limit(1))
-        .getSingleOrNull();
+    final row =
+        await (_db.select(_db.bodyMetrics)
+              ..where((t) => t.weightKg.isNotNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.date)])
+              ..limit(1))
+            .getSingleOrNull();
     return row?.weightKg;
   }
 

@@ -5,8 +5,9 @@ import 'package:hevywork/ui/widgets/live_fatigue_section.dart';
 
 void main() {
   group('LiveFatigueSection', () {
-    testWidgets('render con panel y zonas muestra chips de serie',
-        (WidgetTester tester) async {
+    testWidgets('render con panel y zonas muestra chips de serie', (
+      WidgetTester tester,
+    ) async {
       final zoneStats = [
         (muscle: 'pectorals', weeklyVolume: 12000.0, sets: 8, fatigue: 0.8),
         (muscle: 'lats', weeklyVolume: 9500.0, sets: 6, fatigue: 0.6),
@@ -27,27 +28,18 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(
-        find.text('Pecho · 8 series · 12000 kg'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Dorsales · 6 series · 9500 kg'),
-        findsOneWidget,
-      );
+      expect(find.text('Pecho · 8 series · 12000 kg'), findsOneWidget);
+      expect(find.text('Dorsales · 6 series · 9500 kg'), findsOneWidget);
     });
 
-    testWidgets('render con panel vacío muestra "Sin series"',
-        (WidgetTester tester) async {
+    testWidgets('render con panel vacío muestra "Sin series"', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: LiveFatigueSection(
-              panel: (
-                fatigue: {},
-                zones: const [],
-                trend: [],
-              ),
+              panel: (fatigue: {}, zones: const [], trend: []),
             ),
           ),
         ),
@@ -58,8 +50,9 @@ void main() {
       expect(find.text('Sin series'), findsOneWidget);
     });
 
-    testWidgets('render con panel y resumen semanal',
-        (WidgetTester tester) async {
+    testWidgets('render con panel y resumen semanal', (
+      WidgetTester tester,
+    ) async {
       final zoneStats = [
         (muscle: 'pectorals', weeklyVolume: 12000.0, sets: 8, fatigue: 0.8),
       ];
@@ -68,11 +61,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: LiveFatigueSection(
-              panel: (
-                fatigue: {'pectorals': 0.8},
-                zones: zoneStats,
-                trend: [],
-              ),
+              panel: (fatigue: {'pectorals': 0.8}, zones: zoneStats, trend: []),
             ),
           ),
         ),
@@ -83,21 +72,23 @@ void main() {
       expect(find.textContaining('8 series'), findsOneWidget);
     });
 
-    testWidgets('zoneChipLabel formatea correctamente el chip',
-        (WidgetTester tester) async {
+    testWidgets('zoneChipLabel formatea correctamente el chip', (
+      WidgetTester tester,
+    ) async {
       final zoneStats = [
-        (muscle: 'pectorals', weeklyVolume: 80.50000000000001, sets: 3, fatigue: 0.8),
+        (
+          muscle: 'pectorals',
+          weeklyVolume: 80.50000000000001,
+          sets: 3,
+          fatigue: 0.8,
+        ),
       ];
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: LiveFatigueSection(
-              panel: (
-                fatigue: {'pectorals': 0.8},
-                zones: zoneStats,
-                trend: [],
-              ),
+              panel: (fatigue: {'pectorals': 0.8}, zones: zoneStats, trend: []),
             ),
           ),
         ),
@@ -108,42 +99,41 @@ void main() {
       expect(find.text('80.50000000000001'), findsNothing);
     });
 
-    testWidgets('zoneChipLabel muestra 12000 sin decimales para volumen entero',
-        (WidgetTester tester) async {
-      final zoneStats = [
-        (muscle: 'pectorals', weeklyVolume: 12000.0, sets: 8, fatigue: 0.8),
-      ];
+    testWidgets(
+      'zoneChipLabel muestra 12000 sin decimales para volumen entero',
+      (WidgetTester tester) async {
+        final zoneStats = [
+          (muscle: 'pectorals', weeklyVolume: 12000.0, sets: 8, fatigue: 0.8),
+        ];
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: LiveFatigueSection(
-              panel: (
-                fatigue: {'pectorals': 0.8},
-                zones: zoneStats,
-                trend: [],
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: LiveFatigueSection(
+                panel: (
+                  fatigue: {'pectorals': 0.8},
+                  zones: zoneStats,
+                  trend: [],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(tester.takeException(), isNull);
-      // Chip should show "Pecho · 8 series · 12000 kg", sin ".0"
-      expect(find.text('Pecho · 8 series · 12000 kg'), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        // Chip should show "Pecho · 8 series · 12000 kg", sin ".0"
+        expect(find.text('Pecho · 8 series · 12000 kg'), findsOneWidget);
+      },
+    );
 
-    testWidgets('zoneChipLabel devuelve "Sin series" para zona sin series',
-        (WidgetTester tester) async {
+    testWidgets('zoneChipLabel devuelve "Sin series" para zona sin series', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: LiveFatigueSection(
-              panel: (
-                fatigue: {},
-                zones: const [],
-                trend: [],
-              ),
+              panel: (fatigue: {}, zones: const [], trend: []),
             ),
           ),
         ),

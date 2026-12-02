@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 
 class ExerciseDetailView extends StatefulWidget {
   const ExerciseDetailView({super.key});
-  @override  State<ExerciseDetailView> createState() =>
-      _ExerciseDetailViewState();
+  @override
+  State<ExerciseDetailView> createState() => _ExerciseDetailViewState();
 }
 
 class _ExerciseDetailViewState extends State<ExerciseDetailView> {
-  @override  Widget build(BuildContext context) => const Center(
-    child: Text('Vista sustituida por ExerciseInfoView'),
-  );
+  @override
+  Widget build(BuildContext context) =>
+      const Center(child: Text('Vista sustituida por ExerciseInfoView'));
 }

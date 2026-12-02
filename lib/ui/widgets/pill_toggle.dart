@@ -26,12 +26,12 @@ class PillToggle<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     Widget segment(T value, String label, IconData? icon) => _Segment(
-          label: label,
-          icon: icon,
-          selected: value == selected,
-          onTap: () => onChanged(value),
-          textTheme: textTheme,
-        );
+      label: label,
+      icon: icon,
+      selected: value == selected,
+      onTap: () => onChanged(value),
+      textTheme: textTheme,
+    );
 
     return Container(
       height: 44,

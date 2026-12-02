@@ -11,17 +11,16 @@ void main() {
     int rir = 2,
     bool completed = true,
     DateTime? endedAt,
-  }) =>
-      LoggedSet(
-        exerciseId: exerciseId,
-        exerciseName: exerciseName,
-        setType: setType,
-        weightKg: weightKg,
-        reps: reps,
-        rir: rir,
-        completed: completed,
-        endedAt: endedAt,
-      );
+  }) => LoggedSet(
+    exerciseId: exerciseId,
+    exerciseName: exerciseName,
+    setType: setType,
+    weightKg: weightKg,
+    reps: reps,
+    rir: rir,
+    completed: completed,
+    endedAt: endedAt,
+  );
 
   group('finishedSessionCount', () {
     test('cuenta solo las sesiones terminadas', () {
@@ -47,7 +46,9 @@ void main() {
     });
 
     test('las dropsets valen la mitad', () {
-      final total = totalVolumeKg([set(setType: 'drop', weightKg: 60, reps: 8)]);
+      final total = totalVolumeKg([
+        set(setType: 'drop', weightKg: 60, reps: 8),
+      ]);
       expect(total, 240);
     });
   });

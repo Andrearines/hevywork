@@ -37,7 +37,9 @@ void main() {
     fatigueRepository = FatigueRepository(localDb);
     profileRepository = ProfileRepository(localDb);
 
-    await localDb.into(localDb.exercises).insert(
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: 'bench-press',
             name: 'Press de banca',
@@ -57,15 +59,17 @@ void main() {
     await localDb.delete(localDb.workoutSets).go();
     await localDb.delete(localDb.workoutExercises).go();
     await localDb.delete(localDb.workouts).go();
-    await (localDb.update(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .write(const LocalProfilesCompanion(
-      displayName: Value(null),
-      unitSystem: Value('metric'),
-      preferRpe: Value(false),
-      sex: Value(null),
-      heightCm: Value(null),
-    ));
+    await (localDb.update(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).write(
+      const LocalProfilesCompanion(
+        displayName: Value(null),
+        unitSystem: Value('metric'),
+        preferRpe: Value(false),
+        sex: Value(null),
+        heightCm: Value(null),
+      ),
+    );
   });
 
   Future<void> pumpView(WidgetTester tester) async {
@@ -96,10 +100,12 @@ void main() {
     required double weightKg,
     required int reps,
   }) async {
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
-    await localDb.into(localDb.exercises).insert(
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
+    await localDb
+        .into(localDb.exercises)
+        .insert(
           ExercisesCompanion.insert(
             id: exerciseId,
             name: exerciseName,
@@ -110,7 +116,9 @@ void main() {
           ),
           mode: InsertMode.insertOrIgnore,
         );
-    await localDb.into(localDb.workouts).insert(
+    await localDb
+        .into(localDb.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: 'w-$exerciseId',
             localUserId: profile.localUserId,
@@ -119,7 +127,9 @@ void main() {
             endedAt: Value(ended),
           ),
         );
-    await localDb.into(localDb.workoutExercises).insert(
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: 'we-$exerciseId',
             workoutId: 'w-$exerciseId',
@@ -127,7 +137,9 @@ void main() {
             orderIndex: 1,
           ),
         );
-    await localDb.into(localDb.workoutSets).insert(
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: 'ws-$exerciseId',
             workoutExerciseId: 'we-$exerciseId',
@@ -140,8 +152,9 @@ void main() {
         );
   }
 
-  testWidgets('perfil vacío muestra cabecera, métricas y secciones',
-      (tester) async {
+  testWidgets('perfil vacío muestra cabecera, métricas y secciones', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     expect(find.text('Atleta'), findsOneWidget);
@@ -174,11 +187,13 @@ void main() {
   });
 
   testWidgets('con sesiones terminadas muestra métricas y PR', (tester) async {
-    final profile = await (localDb.select(localDb.localProfiles)
-          ..where((t) => t.id.equals(1)))
-        .getSingle();
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
     final ended = DateTime.now();
-    await localDb.into(localDb.workouts).insert(
+    await localDb
+        .into(localDb.workouts)
+        .insert(
           WorkoutsCompanion.insert(
             id: 'w1',
             localUserId: profile.localUserId,
@@ -187,7 +202,9 @@ void main() {
             endedAt: Value(ended),
           ),
         );
-    await localDb.into(localDb.workoutExercises).insert(
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
           WorkoutExercisesCompanion.insert(
             id: 'w1-item',
             workoutId: 'w1',
@@ -195,7 +212,9 @@ void main() {
             orderIndex: 1,
           ),
         );
-    await localDb.into(localDb.workoutSets).insert(
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
           WorkoutSetsCompanion.insert(
             id: 'w1-set',
             workoutExerciseId: 'w1-item',
@@ -232,8 +251,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('cambiar unidades a imperial actualiza el resumen',
-      (tester) async {
+  testWidgets('cambiar unidades a imperial actualiza el resumen', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     expect(find.text('Métrico (kg / cm)'), findsOneWidget);
@@ -251,8 +271,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('preferir RPE cambia el subtítulo de RIR y RPE',
-      (tester) async {
+  testWidgets('preferir RPE cambia el subtítulo de RIR y RPE', (tester) async {
     await pumpView(tester);
 
     expect(find.text('Cálculo automático de 1RM activo'), findsOneWidget);
@@ -270,8 +289,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('elegir sexo lo persiste para la estimación (spec 009)',
-      (tester) async {
+  testWidgets('elegir sexo lo persiste para la estimación (spec 009)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     await tester.dragUntilVisible(
@@ -296,8 +316,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('editar la altura la guarda en cm (spec 009, RF-4)',
-      (tester) async {
+  testWidgets('editar la altura la guarda en cm (spec 009, RF-4)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     await tester.dragUntilVisible(
@@ -323,8 +344,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('021/T-002 CA-16: volumen y PR imperiales conservan decimales',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: volumen y PR imperiales conservan decimales', (
+    tester,
+  ) async {
     await (localDb.update(localDb.localProfiles)
           ..where((row) => row.id.equals(1)))
         .write(const LocalProfilesCompanion(unitSystem: Value('imperial')));
@@ -344,8 +366,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('exportar datos avisa si el sistema no está disponible',
-      (tester) async {
+  testWidgets('exportar datos avisa si el sistema no está disponible', (
+    tester,
+  ) async {
     final tempDir = Directory.systemTemp.createTempSync('hevywork_export');
     final pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     final shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
@@ -362,10 +385,14 @@ void main() {
       },
     );
     addTearDown(() {
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(pathChannel, null);
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(shareChannel, null);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pathChannel,
+        null,
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        shareChannel,
+        null,
+      );
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
@@ -388,8 +415,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('dispositivos enlaza a la pantalla de reserva (spec 011)',
-      (tester) async {
+  testWidgets('dispositivos enlaza a la pantalla de reserva (spec 011)', (
+    tester,
+  ) async {
     await pumpView(tester);
 
     await tester.tap(find.text('Dispositivos'));
@@ -409,8 +437,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('fila de cuenta sin sesión abre el diálogo de correo',
-      (tester) async {
+  testWidgets('fila de cuenta sin sesión abre el diálogo de correo', (
+    tester,
+  ) async {
     final goTrue = FakeGoTrue();
     authService = AuthService(FakeSupabase(goTrue), localDb);
     addTearDown(() => authService = null);
@@ -430,31 +459,32 @@ void main() {
   });
 
   testWidgets(
-      'sin configuración de Supabase la fila explica el motivo y no abre nada',
-      (tester) async {
-    authService = null;
+    'sin configuración de Supabase la fila explica el motivo y no abre nada',
+    (tester) async {
+      authService = null;
 
-    await pumpView(tester);
+      await pumpView(tester);
 
-    expect(find.text('Sincronización sin configurar'), findsOneWidget);
-    expect(find.text('Iniciar sesión'), findsNothing);
-    expect(find.text('Cerrar sesión'), findsNothing);
-    expect(
-      find.text(
-        'Falta la configuración de Supabase: arranca la app '
-        'con tool/run.sh para poder iniciar sesión.',
-      ),
-      findsOneWidget,
-    );
+      expect(find.text('Sincronización sin configurar'), findsOneWidget);
+      expect(find.text('Iniciar sesión'), findsNothing);
+      expect(find.text('Cerrar sesión'), findsNothing);
+      expect(
+        find.text(
+          'Falta la configuración de Supabase: arranca la app '
+          'con tool/run.sh para poder iniciar sesión.',
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Sincronización sin configurar'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Sincronización sin configurar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
   testWidgets('enviar vacío muestra validación en el diálogo', (tester) async {
     authService = AuthService(FakeSupabase(FakeGoTrue()), localDb);
@@ -469,16 +499,14 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
     await tester.pump();
 
-    expect(
-      find.text('Escribe tu correo y tu contraseña.'),
-      findsOneWidget,
-    );
+    expect(find.text('Escribe tu correo y tu contraseña.'), findsOneWidget);
 
     await unmount(tester);
   });
 
-  testWidgets('credenciales incorrectas muestran el error traducido',
-      (tester) async {
+  testWidgets('credenciales incorrectas muestran el error traducido', (
+    tester,
+  ) async {
     final goTrue = FakeGoTrue()
       ..signInError = const AuthException('Invalid login credentials');
     authService = AuthService(FakeSupabase(goTrue), localDb);
@@ -502,8 +530,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('con credenciales válidas cierra el diálogo y muestra cerrar',
-      (tester) async {
+  testWidgets('con credenciales válidas cierra el diálogo y muestra cerrar', (
+    tester,
+  ) async {
     final goTrue = FakeGoTrue();
     authService = AuthService(FakeSupabase(goTrue), localDb);
     addTearDown(() => authService = null);
@@ -529,48 +558,50 @@ void main() {
   });
 
   testWidgets(
-      'los récords filtran el mes actual y el histórico va en su pestaña',
-      (tester) async {
-    await seedPr(
-      exerciseId: 'squat',
-      exerciseName: 'Sentadilla',
-      ended: DateTime.now(),
-      weightKg: 61.25,
-      reps: 5,
-    );
-    await seedPr(
-      exerciseId: 'bench-press',
-      exerciseName: 'Press de banca',
-      ended: DateTime.now().subtract(const Duration(days: 45)),
-      weightKg: 80,
-      reps: 5,
-    );
+    'los récords filtran el mes actual y el histórico va en su pestaña',
+    (tester) async {
+      await seedPr(
+        exerciseId: 'squat',
+        exerciseName: 'Sentadilla',
+        ended: DateTime.now(),
+        weightKg: 61.25,
+        reps: 5,
+      );
+      await seedPr(
+        exerciseId: 'bench-press',
+        exerciseName: 'Press de banca',
+        ended: DateTime.now().subtract(const Duration(days: 45)),
+        weightKg: 80,
+        reps: 5,
+      );
 
-    await pumpView(tester);
+      await pumpView(tester);
 
-    expect(find.text('Sentadilla'), findsOneWidget);
-    expect(find.text('61.25 kg × 5'), findsOneWidget);
-    expect(find.text('706.25 kg'), findsOneWidget);
-    expect(find.text('Press de banca'), findsNothing);
+      expect(find.text('Sentadilla'), findsOneWidget);
+      expect(find.text('61.25 kg × 5'), findsOneWidget);
+      expect(find.text('706.25 kg'), findsOneWidget);
+      expect(find.text('Press de banca'), findsNothing);
 
-    await tester.tap(find.text('Histórico'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Histórico'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Sentadilla'), findsOneWidget);
-    expect(find.text('80 kg × 5'), findsOneWidget);
-    expect(find.text('Press de banca'), findsOneWidget);
+      expect(find.text('Sentadilla'), findsOneWidget);
+      expect(find.text('80 kg × 5'), findsOneWidget);
+      expect(find.text('Press de banca'), findsOneWidget);
 
-    await tester.tap(find.text('Este mes'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Este mes'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Press de banca'), findsNothing);
-    expect(find.text('Sentadilla'), findsOneWidget);
+      expect(find.text('Press de banca'), findsNothing);
+      expect(find.text('Sentadilla'), findsOneWidget);
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
-  testWidgets('los objetivos se limitan a 3 filas con scroll interno (RF-13)',
-      (tester) async {
+  testWidgets('los objetivos se limitan a 3 filas con scroll interno (RF-13)', (
+    tester,
+  ) async {
     await goalRepository.createGoal(type: 'bodyweight', targetValue: 85);
     await goalRepository.createGoal(type: 'consistency', targetValue: 4);
     await goalRepository.createGoal(
@@ -634,20 +665,21 @@ void main() {
   });
 
   testWidgets(
-      'sin sesión, tocar el avatar explica que hace falta iniciar (RF-3)',
-      (tester) async {
-    final semantics = tester.ensureSemantics();
+    'sin sesión, tocar el avatar explica que hace falta iniciar (RF-3)',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
 
-    await pumpView(tester);
+      await pumpView(tester);
 
-    await tester.tap(find.bySemanticsLabel('Cambiar foto de perfil'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Cambiar foto de perfil'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Inicia sesión para subir tu foto'), findsOneWidget);
-    expect(find.text('Cámara'), findsNothing);
-    expect(find.text('Galería'), findsNothing);
+      expect(find.text('Inicia sesión para subir tu foto'), findsOneWidget);
+      expect(find.text('Cámara'), findsNothing);
+      expect(find.text('Galería'), findsNothing);
 
-    semantics.dispose();
-    await unmount(tester);
-  });
+      semantics.dispose();
+      await unmount(tester);
+    },
+  );
 }

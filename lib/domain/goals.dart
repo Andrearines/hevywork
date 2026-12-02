@@ -19,11 +19,7 @@ const Set<String> kGoalTypes = {
 
 /// Calcula el e1RM de una serie con la misma fórmula que WorkoutManager:
 /// weight × (1 + (reps + rir)/30), válido solo con reps ≤ 12.
-double? e1RM({
-  required double weightKg,
-  required int reps,
-  required int rir,
-}) {
+double? e1RM({required double weightKg, required int reps, required int rir}) {
   if (reps > 12 || weightKg <= 0 || reps <= 0) return null;
   if (reps == 1 && rir == 0) return weightKg;
   return weightKg * (1 + (reps + rir) / 30);
@@ -91,9 +87,8 @@ bool goalMet({
   double? startValue,
 }) {
   if (currentValue == null) return false;
-  final isLoss = type == 'bodyweight' &&
-      startValue != null &&
-      targetValue < startValue;
+  final isLoss =
+      type == 'bodyweight' && startValue != null && targetValue < startValue;
   if (isLoss) return currentValue <= targetValue;
   return currentValue >= targetValue;
 }

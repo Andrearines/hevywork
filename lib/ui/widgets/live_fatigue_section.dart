@@ -106,7 +106,7 @@ class _LiveFatigueSectionState extends State<LiveFatigueSection>
                 ),
               ),
               const SizedBox(width: 8),
-              if (isExpanded) ... [
+              if (isExpanded) ...[
                 ViewToggle(
                   showBack: _showBack,
                   onChanged: (value) {
@@ -117,7 +117,7 @@ class _LiveFatigueSectionState extends State<LiveFatigueSection>
                   },
                 ),
               ],
-              if (!isExpanded) ... [
+              if (!isExpanded) ...[
                 ViewToggle(
                   showBack: _showBack,
                   onChanged: (value) {
@@ -166,7 +166,8 @@ class _LiveFatigueSectionState extends State<LiveFatigueSection>
 String zoneChipLabel(MuscleZoneStats zone, String unitSystem) {
   if (zone.sets == 0) return 'Sin series';
 
-  final canonical = kTargetMuscleAliases[zone.muscle] ??
+  final canonical =
+      kTargetMuscleAliases[zone.muscle] ??
       kMuscleAliases[zone.muscle] ??
       zone.muscle;
   final muscleName = mm.muscleLabel(canonical);
@@ -244,7 +245,10 @@ class _ExpandedBody extends StatelessWidget {
                 },
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? color.withValues(alpha: 0.35)
@@ -258,7 +262,9 @@ class _ExpandedBody extends StatelessWidget {
                     chipText,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: isSelected ? Colors.white : color,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                     ),
                   ),
                 ),

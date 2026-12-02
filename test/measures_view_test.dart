@@ -72,8 +72,18 @@ void main() {
     expect(title, findsOneWidget);
     final last = today.subtract(const Duration(days: 1));
     const months = [
-      'ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN',
-      'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC',
+      'ENE',
+      'FEB',
+      'MAR',
+      'ABR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AGO',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DIC',
     ];
     expect(
       find.text('ÚLTIMO CHEQUEO: ${last.day} ${months[last.month - 1]}'),
@@ -89,8 +99,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('021/T-002 CA-16: medidas imperiales conservan decimales',
-      (tester) async {
+  testWidgets('021/T-002 CA-16: medidas imperiales conservan decimales', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(
       date: today.subtract(const Duration(days: 2)),
@@ -148,8 +159,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('sin medidas la sección muestra su estado vacío (RF-37)',
-      (tester) async {
+  testWidgets('sin medidas la sección muestra su estado vacío (RF-37)', (
+    tester,
+  ) async {
     final today = BodyMetricRepository.dayOf(DateTime.now());
     await bodyMetricRepository.upsert(date: today, weightKg: 80);
     await pumpView(tester);
@@ -163,8 +175,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('las secciones de medidas no desbordan a 320 dp con escala 1.3',
-      (tester) async {
+  testWidgets('las secciones de medidas no desbordan a 320 dp con escala 1.3', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(640, 6000);
     tester.view.devicePixelRatio = 2.0;
     tester.view.platformDispatcher.textScaleFactorTestValue = 1.3;

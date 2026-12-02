@@ -26,8 +26,7 @@ void main() {
         equipment: {'dumbbell'},
         targets: {'biceps'},
       );
-      final updated =
-          filter.withDimension(ExerciseDimension.equipment, {
+      final updated = filter.withDimension(ExerciseDimension.equipment, {
         'kettlebell',
         'barbell',
       });
@@ -48,10 +47,9 @@ void main() {
       expect(filter.valuesOf(ExerciseDimension.target), {'biceps'});
       expect(filter.valuesOf(ExerciseDimension.bodyPart), isEmpty);
       expect(
-        ExerciseFilter().withDimension(
-          ExerciseDimension.muscleGroup,
-          {'chest'},
-        ).valuesOf(ExerciseDimension.muscleGroup),
+        ExerciseFilter()
+            .withDimension(ExerciseDimension.muscleGroup, {'chest'})
+            .valuesOf(ExerciseDimension.muscleGroup),
         {'chest'},
       );
     });
@@ -91,14 +89,14 @@ void main() {
       );
       // 4 valores crudos → 2 etiquetas fusionadas.
       expect(opts.map((o) => o.label), ['Dorsales', 'Hombros']);
-      expect(
-        opts.firstWhere((o) => o.label == 'Dorsales').values,
-        {'latissimus dorsi', 'lats'},
-      );
-      expect(
-        opts.firstWhere((o) => o.label == 'Hombros').values,
-        {'deltoids', 'shoulders'},
-      );
+      expect(opts.firstWhere((o) => o.label == 'Dorsales').values, {
+        'latissimus dorsi',
+        'lats',
+      });
+      expect(opts.firstWhere((o) => o.label == 'Hombros').values, {
+        'deltoids',
+        'shoulders',
+      });
     });
 
     test('secondaryMuscle fusiona groin/inner thighs en Aductores', () {
@@ -106,10 +104,10 @@ void main() {
         ExerciseDimension.secondaryMuscle,
         options,
       );
-      expect(
-        opts.firstWhere((o) => o.label == 'Aductores').values,
-        {'groin', 'inner thighs'},
-      );
+      expect(opts.firstWhere((o) => o.label == 'Aductores').values, {
+        'groin',
+        'inner thighs',
+      });
       expect(opts.map((o) => o.label), contains('Bíceps'));
     });
 
@@ -121,13 +119,17 @@ void main() {
 
     test('cuerpo y equipo pasan sus valores tal cual', () {
       expect(
-        exerciseDimensionOptions(ExerciseDimension.equipment, options)
-            .map((o) => o.label),
+        exerciseDimensionOptions(
+          ExerciseDimension.equipment,
+          options,
+        ).map((o) => o.label),
         ['barbell'],
       );
       expect(
-        exerciseDimensionOptions(ExerciseDimension.bodyPart, options)
-            .map((o) => o.label),
+        exerciseDimensionOptions(
+          ExerciseDimension.bodyPart,
+          options,
+        ).map((o) => o.label),
         ['chest'],
       );
     });

@@ -28,11 +28,8 @@ class _MeasureEvolutionState extends State<MeasureEvolution> {
 
   String _series = kEvolutionMeasures.first;
 
-  DateTime get _today => DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
-      );
+  DateTime get _today =>
+      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
 
   @override
   Widget build(BuildContext context) {
@@ -49,8 +46,9 @@ class _MeasureEvolutionState extends State<MeasureEvolution> {
 
     final checkpoints = measureCheckpoints(widget.records);
     final current = checkpoints.isEmpty ? null : checkpoints.last;
-    final previous =
-        checkpoints.length > 1 ? checkpoints[checkpoints.length - 2] : null;
+    final previous = checkpoints.length > 1
+        ? checkpoints[checkpoints.length - 2]
+        : null;
     final ratio = current == null ? null : waistToChestRatio(current.measures);
     final ratioDelta = current == null
         ? null
@@ -72,11 +70,7 @@ class _MeasureEvolutionState extends State<MeasureEvolution> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.show_chart,
-                size: 18,
-                color: kOnSurfaceVariant,
-              ),
+              const Icon(Icons.show_chart, size: 18, color: kOnSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -94,10 +88,7 @@ class _MeasureEvolutionState extends State<MeasureEvolution> {
                       'Tendencia de las últimas 12 semanas',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: kOnSurfaceVariant,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: kOnSurfaceVariant, fontSize: 12),
                     ),
                   ],
                 ),
@@ -182,7 +173,7 @@ class _MeasureEvolutionState extends State<MeasureEvolution> {
                           value: growth == null
                               ? '—'
                               : '${_signed(displayLengthCm(growth, unitSystem))} '
-                                  '${lengthUnitOf(unitSystem)}',
+                                    '${lengthUnitOf(unitSystem)}',
                         ),
                       ),
                     ],
@@ -256,10 +247,10 @@ class _StatBox extends StatelessWidget {
     final deltaColor = delta == null
         ? kOnSurfaceVariant
         : delta!.startsWith('-')
-            ? kTertiaryContainer
-            : delta!.startsWith('+')
-                ? kOnSurface
-                : kOnSurfaceVariant;
+        ? kTertiaryContainer
+        : delta!.startsWith('+')
+        ? kOnSurface
+        : kOnSurfaceVariant;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -293,9 +284,7 @@ class _StatBox extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     delta!,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: deltaColor,
-                    ),
+                    style: textTheme.labelSmall?.copyWith(color: deltaColor),
                   ),
                 ],
               ],
@@ -348,10 +337,11 @@ class _WeekAxis extends StatelessWidget {
             children: [
               for (final tick in ticks)
                 Positioned(
-                  left: (span == 0
-                          ? 0.0
-                          : tick.difference(from).inDays / span * width)
-                      .clamp(0.0, maxLeft),
+                  left:
+                      (span == 0
+                              ? 0.0
+                              : tick.difference(from).inDays / span * width)
+                          .clamp(0.0, maxLeft),
                   child: Text(
                     '${tick.day} ${_months[tick.month - 1]}',
                     style: textTheme.labelSmall?.copyWith(
@@ -404,11 +394,11 @@ class _EvolutionPainter extends CustomPainter {
         padTop + usable - ((value - min) / span) * usable;
 
     Offset at(MeasurePoint p) => Offset(
-          totalDays == 0
-              ? 0.0
-              : p.date.difference(from).inDays / totalDays * size.width,
-          yOf(p.value),
-        );
+      totalDays == 0
+          ? 0.0
+          : p.date.difference(from).inDays / totalDays * size.width,
+      yOf(p.value),
+    );
 
     for (final fraction in const [0.0, 0.5, 1.0]) {
       final y = padTop + usable - fraction * usable;
