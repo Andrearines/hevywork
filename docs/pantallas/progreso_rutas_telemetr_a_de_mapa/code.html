@@ -1,0 +1,555 @@
+<!DOCTYPE html><html class="dark" lang="es"><head>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"></head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><svg aria-hidden="true" class="inline-defs-container" style="position:absolute;width:0;height:0;overflow:hidden"></svg><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "surface-bright": "#38393c", "primary-container": "#e2e2e2", "primary": "#ffffff", "tertiary": "#ffffff", "background": "#121316", "outline": "#8e9192", "on-error": "#690005", "surface-variant": "#343538", "on-secondary": "#2f3033", "inverse-primary": "#5d5f5f", "secondary-fixed-dim": "#c6c6c9", "primary-fixed-dim": "#c6c6c7", "surface-container-low": "#1b1b1f", "on-surface-variant": "#c4c7c8", "surface-container-lowest": "#0d0e11", "inverse-on-surface": "#2f3034", "secondary": "#c6c6c9", "on-error-container": "#ffdad6", "on-tertiary-fixed": "#111e15", "surface-container-highest": "#343538", "inverse-surface": "#e3e2e6", "tertiary-container": "#d7e7d8", "surface-dim": "#121316", "on-background": "#e3e2e6", "on-tertiary-container": "#59685c", "on-tertiary-fixed-variant": "#3c4a3f", "tertiary-fixed-dim": "#bbcbbc", "on-primary-container": "#636565", "on-primary-fixed": "#1a1c1c", "outline-variant": "#444748", "error-container": "#93000a", "surface-container-high": "#292a2d", "on-secondary-container": "#bbbbbe", "on-secondary-fixed-variant": "#454749", "secondary-container": "#4a4b4e", "on-primary": "#2f3131", "surface": "#121316", "on-tertiary": "#26332a", "tertiary-fixed": "#d7e7d8", "on-primary-fixed-variant": "#454747", "on-secondary-fixed": "#1a1c1e", "on-surface": "#e3e2e6", "secondary-fixed": "#e2e2e5", "surface-container": "#1f1f23", "error": "#ffb4ab", "primary-fixed": "#e2e2e2", "surface-tint": "#c6c6c7" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "margin-md": "1.5rem", "gutter-md": "1rem", "space-md": "0.75rem", "space-lg": "1.25rem", "space-xl": "2rem", "gutter": "0.75rem", "margin": "1rem", "space-sm": "0.5rem", "space-xs": "0.25rem" }, fontFamily: { "metric-md": ["Space Grotesk"], "body-lg": ["Geist"], "headline-md": ["Space Grotesk"], "headline-lg": ["Space Grotesk"], "headline-lg-mobile": ["Space Grotesk"], "caption": ["Geist"], "label-sm": ["Geist"], "metric-xl": ["Space Grotesk"], "body-md": ["Geist"], "display-lg": ["Space Grotesk"], "label-md": ["Geist"] }, fontSize: { "metric-md": ["22px", { "lineHeight": "26px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "caption": ["10px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "400" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "600" }], "metric-xl": ["36px", { "lineHeight": "40px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "display-lg": ["44px", { "lineHeight": "48px", "letterSpacing": "-0.04em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "500" }] } } } }</script><style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; background-color: #121316; } body { overscroll-behavior: none; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.15)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><img alt="KINETIC Brand Mark" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1W1x_s9Zs1U-lYKF-2HTIVl90bq7Ch8Iy6fPOGxktTjLrlH75LQw6BIakfs_fJgHkBC0d8rvaSya5EsRJViPHXJwRsxfOIIxquik8SIWWDcdD-JzV7xFhDYVft4uGVuIzV4jbBIyueif8U8RBMSu2iGozCA1-b_rnlz-IdtQ8ibwarDDfGOTFUZ3vJYLDqqR2nMRRViEktbCN5y256Vfl9uZp59AXPgJIC-wjnq2umJ7Ga_rBYHfNU6CvUc"><span class="font-headline-md text-headline-md tracking-tight text-primary font-medium">Progreso</span></div><div class="flex items-center gap-space-sm"><a class="w-11 h-11 flex items-center justify-center rounded-full hover:opacity-85 transition-opacity" data-path="perfil" href="#"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDw5g33mmbv1VFxfElkzc-DxoGtEvgr1E_hT55u8arxCBrLyfWfNaP0FPWrxW3sqLOtRe1fvgXfgbg7EXUVL0wRmY6I-kAKvBNbhvHGKZbm8FLl1rYyj023b-hA6V0PYY4vFGqcw4Lp_w3w07m6Sp2axFHoZGIzLeCdSgZEA8-l1f60k9O3LYljgG95dtDOVVnDlg6MjAoS2w04O_k8EPFs5CeEZ1UPCu6o1fbZRG7M-bbn1Yzj4A1MhA"></a></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-28 px-margin bg-surface"><div class="flex flex-col w-full gap-space-lg">
+<!-- Top Bar / View Filter & Period Controls -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<div class="flex items-center justify-between">
+<div>
+<div class="flex items-center gap-space-xs">
+<span class="inline-block w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant">Rendimiento GPS</span>
+</div>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile tracking-tight text-primary font-semibold">Progreso Cardio &amp; Rutas</h1>
+</div>
+<button class="flex items-center gap-space-xs px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px] text-primary">calendar_month</span>
+<span class="font-label-md text-label-md">30 días</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">expand_more</span>
+</button>
+</div>
+<!-- Sub-tabs: Global vs Historical -->
+<div class="flex items-center p-1 rounded-xl bg-surface-container-lowest gap-1"><button class="flex-1 py-2 text-center rounded-lg text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-all flex items-center justify-center gap-1.5" id="tab-muscular" type="button"><span class="material-symbols-outlined text-[18px]">fitness_center</span><span>Muscular &amp; Físico</span></button><button class="flex-1 py-2 text-center rounded-lg bg-primary text-on-primary font-semibold font-label-md text-label-md shadow-sm transition-all flex items-center justify-center gap-1.5" id="tab-cardio" type="button"><span class="material-symbols-outlined text-[18px]">route</span><span>Mapa &amp; Cardio</span></button></div>
+<!-- Discipline Filter Pills (Horizontal Scrollable) -->
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+<button class="px-3.5 py-1.5 rounded-full bg-primary text-on-primary font-label-sm text-label-sm uppercase tracking-wider font-semibold shadow-sm flex items-center gap-1 shrink-0" type="button">
+<span class="material-symbols-outlined text-[15px]">select_all</span>
+        Todas
+      </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm uppercase tracking-wider shrink-0 flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">directions_run</span>
+        Carrera (92 km)
+      </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm uppercase tracking-wider shrink-0 flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">directions_bike</span>
+        Ciclismo (58 km)
+      </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm uppercase tracking-wider shrink-0 flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]">hiking</span>
+        Caminata (14 km)
+      </button>
+</div>
+</div>
+<!-- Hero Macro Metric & KPI Matrix -->
+<div class="rounded-xl bg-surface-container p-space-md shadow-md flex flex-col gap-space-md">
+<div class="flex justify-between items-start">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Distancia Total Acumulada</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="font-metric-xl text-metric-xl text-primary tracking-tight">164.8</span>
+<span class="font-headline-md text-headline-md text-on-surface-variant font-normal">km</span>
+</div>
+</div>
+<div class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">trending_up</span>
+<span>+18.4% vs mes ant.</span>
+</div>
+</div>
+<!-- Secondary KPIs Grid (2x2) -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[16px]">schedule</span>
+<span class="font-caption text-caption uppercase tracking-wider">Tiempo Activo</span>
+</div>
+<span class="font-metric-md text-metric-md text-primary tracking-tight">14h 20m</span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">22 sesiones completas</span>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[16px]">elevation</span>
+<span class="font-caption text-caption uppercase tracking-wider">Desnivel Positivo</span>
+</div>
+<span class="font-metric-md text-metric-md text-primary tracking-tight">+1,850 m</span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">Pico max: 310m</span>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[16px]">speed</span>
+<span class="font-caption text-caption uppercase tracking-wider">Ritmo Medio</span>
+</div>
+<span class="font-metric-md text-metric-md text-primary tracking-tight">5:12 <span class="text-caption font-body-md text-on-surface-variant font-normal">/km</span></span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">-8s mejora de paso</span>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[16px]">local_fire_department</span>
+<span class="font-caption text-caption uppercase tracking-wider">Gasto Calórico</span>
+</div>
+<span class="font-metric-md text-metric-md text-primary tracking-tight">11,420 <span class="text-caption font-body-md text-on-surface-variant font-normal">kcal</span></span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">519 kcal/sesión prom.</span>
+</div>
+</div>
+</div><div class="rounded-xl bg-surface-container p-space-md shadow-md flex flex-col gap-space-md"><div class="flex items-center justify-between"><div class="flex flex-col"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-primary">flag</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Objetivos del Mes / Ciclo</span></div><h2 class="font-headline-md text-headline-md text-primary font-semibold tracking-tight mt-0.5">Metas de Cardio &amp; Rutas</h2></div><button class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-primary hover:bg-surface-bright text-caption font-label-md transition-colors" type="button"><span class="material-symbols-outlined text-[14px]">add</span><span>Nuevo</span></button></div><div class="flex flex-col gap-3"><div class="p-3 rounded-lg bg-surface-container-low flex flex-col gap-2"><div class="flex justify-between items-center"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">straighten</span><span class="font-body-md text-primary font-medium">Distancia Mensual</span></div><span class="px-2 py-0.5 rounded bg-surface-container-high text-primary font-label-sm font-semibold">82%</span></div><div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-primary rounded-full" style="width: 82%;"></div></div><div class="flex justify-between items-center text-caption font-caption"><span class="text-primary font-medium">164.8 <span class="text-on-surface-variant font-normal">/ 200 km</span></span><span class="text-on-surface-variant">Quedan 35.2 km · 7 días</span></div></div><div class="p-3 rounded-lg bg-surface-container-low flex flex-col gap-2"><div class="flex justify-between items-center"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">elevation</span><span class="font-body-md text-primary font-medium">Desnivel Acumulado</span></div><span class="px-2 py-0.5 rounded bg-surface-container-high text-primary font-label-sm font-semibold">74%</span></div><div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-secondary rounded-full" style="width: 74%;"></div></div><div class="flex justify-between items-center text-caption font-caption"><span class="text-primary font-medium">1,850 <span class="text-on-surface-variant font-normal">/ 2,500 m</span></span><span class="text-on-surface-variant">+650 m restantes</span></div></div><div class="p-3 rounded-lg bg-surface-container-low flex flex-col gap-2"><div class="flex justify-between items-center"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">favorite</span><span class="font-body-md text-primary font-medium">Sesiones en Zona 2</span></div><span class="px-2 py-0.5 rounded bg-surface-container-high text-primary font-label-sm font-semibold">87%</span></div><div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-primary rounded-full" style="width: 87%;"></div></div><div class="flex justify-between items-center text-caption font-caption"><span class="text-primary font-medium">14 <span class="text-on-surface-variant font-normal">/ 16 sesiones</span></span><span class="text-on-surface-variant">2 sesiones restantes</span></div></div></div></div>
+<!-- Technical Vector Heatmap Canvas (Atlas GPS Obsidian) -->
+<div class="rounded-xl bg-surface-container p-space-md shadow-md flex flex-col gap-space-sm relative overflow-hidden">
+<div class="flex items-center justify-between z-10">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Atlas Satelital &amp; Rastreo</span>
+<h2 class="font-headline-md text-headline-md text-primary tracking-tight font-medium">Heatmap de Rutas Frecuentes</h2>
+</div>
+<div class="flex items-center p-0.5 rounded-lg bg-surface-container-lowest">
+<button class="px-2.5 py-1 text-primary bg-surface-container-high rounded font-caption text-caption uppercase tracking-wider font-semibold shadow-sm transition-all" id="toggle-heat" type="button">Heatmap</button>
+<button class="px-2.5 py-1 text-on-surface-variant hover:text-primary rounded font-caption text-caption uppercase tracking-wider transition-all" id="toggle-segments" type="button">Segmentos</button>
+</div>
+</div>
+<!-- Precision Styled SVG Map Surface -->
+<div class="relative w-full h-56 rounded-lg bg-[#0d0e11] overflow-hidden flex items-center justify-center shadow-inner">
+<!-- Dark Grid Matrix & Vector Roads -->
+<svg class="w-full h-full absolute inset-0 opacity-80" fill="none" viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<radialGradient cx="0" cy="0" gradientTransform="translate(180 110) rotate(90) scale(80 130)" gradientUnits="userSpaceOnUse" id="heatForest" r="1">
+<stop stop-color="#ffffff" stop-opacity="0.35"></stop>
+<stop offset="0.45" stop-color="#ffffff" stop-opacity="0.12"></stop>
+<stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop>
+</radialGradient>
+<radialGradient cx="0" cy="0" gradientTransform="translate(230 75) scale(35)" gradientUnits="userSpaceOnUse" id="heatPointHigh" r="1">
+<stop stop-color="#ffffff" stop-opacity="0.65"></stop>
+<stop offset="0.6" stop-color="#ffffff" stop-opacity="0.2"></stop>
+<stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop>
+</radialGradient>
+<pattern height="16" id="gridDots" patternUnits="userSpaceOnUse" width="16">
+<circle cx="2" cy="2" fill="#343538" opacity="0.6" r="0.75"></circle>
+</pattern>
+</defs>
+<!-- Base Grid -->
+<rect fill="url(#gridDots)" height="100%" width="100%"></rect>
+<!-- Subdued Street Grid -->
+<path d="M 0 45 L 360 45 M 0 115 L 360 115 M 0 175 L 360 175" stroke="#1f2229" stroke-width="1"></path>
+<path d="M 50 0 L 50 220 M 130 0 L 130 220 M 220 0 L 220 220 M 310 0 L 310 220" stroke="#1f2229" stroke-width="1"></path>
+<path d="M 10 200 C 90 180 140 160 210 130 C 270 100 320 80 360 50" stroke="#252830" stroke-dasharray="2 3" stroke-width="2"></path>
+<!-- High-frequency Heat Glow Layer -->
+<ellipse cx="180" cy="110" fill="url(#heatForest)" rx="110" ry="60"></ellipse>
+<circle cx="230" cy="75" fill="url(#heatPointHigh)" r="30"></circle>
+<!-- Real Route Tracks (Obsidian Precision Vectors) -->
+<!-- Route 1: Coast & River Loop (High Intensity 9x runs) -->
+<path d="M 35 150 C 70 140 100 165 140 130 C 170 100 205 105 235 75 C 265 45 300 60 330 40" opacity="0.95" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"></path>
+<path d="M 35 150 C 70 140 100 165 140 130 C 170 100 205 105 235 75 C 265 45 300 60 330 40" opacity="0.18" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"></path>
+<!-- Route 2: Forest Park Ridge Circuit (5x runs) -->
+<path d="M 140 130 C 120 80 150 50 185 65 C 210 75 230 110 205 140 C 175 170 155 160 140 130 Z" opacity="0.85" stroke="#e2e2e5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path>
+<!-- Route 3: Hill Climb North (3x trail) -->
+<path d="M 235 75 C 255 60 270 30 295 20 C 315 12 335 18 350 25" opacity="0.7" stroke="#c6c6c9" stroke-dasharray="4 2" stroke-linecap="round" stroke-width="1.5"></path>
+<!-- Waypoint / Segment Anchor Pins -->
+<g class="cursor-pointer" id="waypoint-1">
+<circle cx="185" cy="65" fill="#ffffff" r="5"></circle>
+<circle cx="185" cy="65" opacity="0.4" r="9" stroke="#ffffff" stroke-width="1.2"></circle>
+</g>
+<g class="cursor-pointer" id="waypoint-2">
+<circle cx="235" cy="75" fill="#ffffff" r="6"></circle>
+<circle cx="235" cy="75" opacity="0.3" r="12" stroke="#ffffff" stroke-width="1.2"></circle>
+</g>
+<g class="cursor-pointer" id="waypoint-3">
+<circle cx="95" cy="148" fill="#c6c6c9" r="4"></circle>
+</g>
+</svg>
+<!-- Tactical GPS Telemetry Badge overlay -->
+<div class="absolute bottom-2.5 left-2.5 px-2 py-1 rounded bg-surface-container-lowest/90 backdrop-blur-md flex items-center gap-1.5 shadow-sm">
+<span class="material-symbols-outlined text-[13px] text-primary">my_location</span>
+<span class="font-caption text-caption text-on-surface uppercase tracking-wider">Lat 41.385 · Lon 2.173 · 10m Prec.</span>
+</div>
+<div class="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 rounded bg-surface-container-lowest/90 backdrop-blur-md">
+<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-caption text-caption text-primary tracking-wider uppercase font-semibold">18 Traj. superpuestas</span>
+</div>
+</div>
+<!-- Segments / Popular Micro-Sectors Chips -->
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+<div class="px-3 py-2 rounded-lg bg-surface-container-low flex flex-col shrink-0 min-w-[130px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-caption text-caption uppercase">Sector 01</span>
+<span class="font-caption text-caption text-primary font-semibold">9x</span>
+</div>
+<span class="font-label-md text-label-md text-primary font-medium truncate mt-0.5">Parque Forestal</span>
+<span class="font-caption text-caption text-on-surface-variant">4.2 km · 4:48/km</span>
+</div>
+<div class="px-3 py-2 rounded-lg bg-surface-container-low flex flex-col shrink-0 min-w-[130px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-caption text-caption uppercase">Sector 02</span>
+<span class="font-caption text-caption text-primary font-semibold">6x</span>
+</div>
+<span class="font-label-md text-label-md text-primary font-medium truncate mt-0.5">Ruta Norte Colina</span>
+<span class="font-caption text-caption text-on-surface-variant">7.8 km · +210m D+</span>
+</div>
+<div class="px-3 py-2 rounded-lg bg-surface-container-low flex flex-col shrink-0 min-w-[130px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-caption text-caption uppercase">Sector 03</span>
+<span class="font-caption text-caption text-primary font-semibold">4x</span>
+</div>
+<span class="font-label-md text-label-md text-primary font-medium truncate mt-0.5">Senda Litoral</span>
+<span class="font-caption text-caption text-on-surface-variant">10.1 km · Llano</span>
+</div>
+</div>
+</div>
+<!-- CRITICAL SECTION: Heart Rate Analysis (Start vs End & Aerobic Adaptation) -->
+<div class="rounded-xl bg-surface-container p-space-md shadow-md flex flex-col gap-space-md">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[18px] text-primary" style="font-variation-settings: 'FILL' 1;">ecg_heart</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Cardio Adaptación &amp; Eficiencia</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-primary font-semibold tracking-tight mt-0.5">Frecuencia Cardíaca: Inicio vs Fin</h2>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-primary font-caption text-caption uppercase tracking-wider font-semibold">Óptima</span>
+</div>
+<!-- 3 Core Cardiac KPIs (Start, End, 2-Min Recovery) -->
+<div class="grid grid-cols-3 gap-2">
+<!-- HR Start -->
+<div class="p-2.5 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-caption text-caption uppercase tracking-wider">FC Inicio</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-primary font-semibold">62</span>
+<span class="font-caption text-caption text-on-surface-variant">bpm</span>
+</div>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">Reposo/activación</span>
+</div>
+<!-- HR Finish -->
+<div class="p-2.5 rounded-lg bg-surface-container-low flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-caption text-caption uppercase tracking-wider">FC Fin</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-primary font-semibold">168</span>
+<span class="font-caption text-caption text-on-surface-variant">bpm</span>
+</div>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">Pico de esfuerzo</span>
+</div>
+<!-- Recovery Rate -->
+<div class="p-2.5 rounded-lg bg-surface-container-high flex flex-col">
+<div class="flex items-center gap-1 text-primary mb-1">
+<span class="material-symbols-outlined text-[13px]">vital_signs</span>
+<span class="font-caption text-caption uppercase tracking-wider">Rec. 2 min</span>
+</div>
+<div class="flex items-baseline gap-0.5 text-primary">
+<span class="font-metric-md text-metric-md font-semibold">-42</span>
+<span class="font-caption text-caption">bpm</span>
+</div>
+<span class="font-caption text-caption text-secondary mt-0.5">Excelente estado</span>
+</div>
+</div>
+<!-- Technical Delta Graph: Last 5 Sessions (Start HR vs Finish HR) -->
+<div class="p-3.5 rounded-lg bg-surface-container-low flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Evolución Últimas 5 Sesiones</span>
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-caption text-caption text-on-surface-variant">Inicio</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-caption text-caption text-primary">Pico Cierre</span>
+</div>
+</div>
+</div>
+<!-- Visual Range Connectors for 5 Sessions -->
+<div class="flex flex-col gap-2.5 pt-1">
+<!-- Session 1: 24 Oct -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-12 shrink-0">24 Oct</span>
+<div class="flex-1 relative h-6 bg-surface-container-lowest rounded flex items-center px-2">
+<!-- Range Bar Indicator: 61 bpm to 166 bpm -->
+<div class="absolute left-[20%] right-[18%] h-1.5 rounded-full bg-surface-container-highest"></div>
+<!-- Start Dot (61 bpm -> ~20% of 200 bpm scale) -->
+<div class="absolute left-[20%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</span>
+</div>
+<!-- Finish Dot (166 bpm -> ~82% scale) -->
+<div class="absolute left-[82%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</span>
+</div>
+</div>
+<div class="w-16 text-right shrink-0">
+<span class="font-caption text-caption text-primary font-medium">61 <span class="text-on-surface-variant">→</span> 166</span>
+</div>
+</div>
+<!-- Session 2: 21 Oct -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-12 shrink-0">21 Oct</span>
+<div class="flex-1 relative h-6 bg-surface-container-lowest rounded flex items-center px-2">
+<div class="absolute left-[22%] right-[15%] h-1.5 rounded-full bg-surface-container-highest"></div>
+<div class="absolute left-[22%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</span>
+</div>
+<div class="absolute left-[85%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</span>
+</div>
+</div>
+<div class="w-16 text-right shrink-0">
+<span class="font-caption text-caption text-primary font-medium">64 <span class="text-on-surface-variant">→</span> 172</span>
+</div>
+</div>
+<!-- Session 3: 18 Oct -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-12 shrink-0">18 Oct</span>
+<div class="flex-1 relative h-6 bg-surface-container-lowest rounded flex items-center px-2">
+<div class="absolute left-[19%] right-[22%] h-1.5 rounded-full bg-surface-container-highest"></div>
+<div class="absolute left-[19%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</span>
+</div>
+<div class="absolute left-[78%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</span>
+</div>
+</div>
+<div class="w-16 text-right shrink-0">
+<span class="font-caption text-caption text-primary font-medium">59 <span class="text-on-surface-variant">→</span> 158</span>
+</div>
+</div>
+<!-- Session 4: 15 Oct -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-12 shrink-0">15 Oct</span>
+<div class="flex-1 relative h-6 bg-surface-container-lowest rounded flex items-center px-2">
+<div class="absolute left-[21%] right-[17%] h-1.5 rounded-full bg-surface-container-highest"></div>
+<div class="absolute left-[21%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</span>
+</div>
+<div class="absolute left-[83%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</span>
+</div>
+</div>
+<div class="w-16 text-right shrink-0">
+<span class="font-caption text-caption text-primary font-medium">63 <span class="text-on-surface-variant">→</span> 169</span>
+</div>
+</div>
+<!-- Session 5: 12 Oct -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-12 shrink-0">12 Oct</span>
+<div class="flex-1 relative h-6 bg-surface-container-lowest rounded flex items-center px-2">
+<div class="absolute left-[20%] right-[16%] h-1.5 rounded-full bg-surface-container-highest"></div>
+<div class="absolute left-[20%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</span>
+</div>
+<div class="absolute left-[84%] -translate-x-1/2 flex items-center justify-center">
+<span class="w-3.5 h-3.5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</span>
+</div>
+</div>
+<div class="w-16 text-right shrink-0">
+<span class="font-caption text-caption text-primary font-medium">62 <span class="text-on-surface-variant">→</span> 171</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Cardiac Intensity Distribution (Heart Rate Zones) -->
+<div class="flex flex-col gap-2">
+<div class="flex justify-between items-center text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Distribución por Zonas Aeróbicas</span>
+<span class="font-caption text-caption text-primary">Predominio Z2 (Base)</span>
+</div>
+<!-- Segmented Distribution Bar -->
+<div class="w-full h-3 rounded-full bg-surface-container-lowest overflow-hidden flex">
+<div class="h-full bg-primary" style="width: 58%;" title="Zona 2"></div>
+<div class="h-full bg-secondary" style="width: 24%;" title="Zona 3"></div>
+<div class="h-full bg-outline" style="width: 18%;" title="Zona 4"></div>
+</div>
+<!-- Legend for Zones -->
+<div class="grid grid-cols-3 gap-2 pt-1">
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-label-sm text-label-sm text-primary font-medium">Z2 Base (58%)</span>
+</div>
+<span class="font-caption text-caption text-on-surface-variant">120 - 145 bpm</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Z3 Tempo (24%)</span>
+</div>
+<span class="font-caption text-caption text-on-surface-variant">146 - 162 bpm</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Z4 Umbral (18%)</span>
+</div>
+<span class="font-caption text-caption text-on-surface-variant">163 - 178 bpm</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Progress Breakdown by Sport Discipline -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-md text-headline-md text-primary font-semibold tracking-tight">Desglose por Disciplina</h2>
+<span class="font-caption text-caption text-on-surface-variant uppercase tracking-wider">3 modalidades activas</span>
+</div>
+<div class="flex flex-col gap-2.5">
+<!-- Carrera Card -->
+<div class="p-3.5 rounded-xl bg-surface-container flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">directions_run</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg text-primary font-semibold">Carrera Continua</span>
+<span class="font-caption text-caption text-on-surface-variant">14 sesiones · 8h 12m</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-primary font-semibold">92.4 <span class="font-caption text-caption font-normal text-on-surface-variant">km</span></span>
+<span class="font-caption text-caption text-on-surface-variant">4:58 min/km prom.</span>
+</div>
+</div>
+<!-- Ciclismo Card -->
+<div class="p-3.5 rounded-xl bg-surface-container flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">directions_bike</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg text-primary font-semibold">Ciclismo en Ruta</span>
+<span class="font-caption text-caption text-on-surface-variant">5 sesiones · 3h 48m</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-primary font-semibold">58.0 <span class="font-caption text-caption font-normal text-on-surface-variant">km</span></span>
+<span class="font-caption text-caption text-on-surface-variant">26.4 km/h prom.</span>
+</div>
+</div>
+<!-- Caminata Card -->
+<div class="p-3.5 rounded-xl bg-surface-container flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">hiking</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg text-primary font-semibold">Caminata / Senderismo</span>
+<span class="font-caption text-caption text-on-surface-variant">3 sesiones · 2h 20m</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-primary font-semibold">14.4 <span class="font-caption text-caption font-normal text-on-surface-variant">km</span></span>
+<span class="font-caption text-caption text-on-surface-variant">9:45 min/km prom.</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Personal Records (PRs de Mapa & Segmentos) -->
+<div class="rounded-xl bg-surface-container p-space-md shadow-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[18px] text-primary">workspace_premium</span>
+<h3 class="font-headline-md text-headline-md text-primary font-semibold tracking-tight">Récords de Ruta (PRs)</h3>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Este Ciclo</span>
+</div>
+<div class="grid grid-cols-3 gap-2 pt-1">
+<!-- PR 5K -->
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
+<span class="font-caption text-caption uppercase tracking-wider text-on-surface-variant">Mejor 5K</span>
+<span class="font-metric-md text-metric-md text-primary font-bold mt-1">23:14</span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">4:38 /km</span>
+</div>
+<!-- PR 10K -->
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
+<span class="font-caption text-caption uppercase tracking-wider text-on-surface-variant">Mejor 10K</span>
+<span class="font-metric-md text-metric-md text-primary font-bold mt-1">48:50</span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">4:53 /km</span>
+</div>
+<!-- Max Desnivel -->
+<div class="p-3 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
+<span class="font-caption text-caption uppercase tracking-wider text-on-surface-variant">Max Desnivel</span>
+<span class="font-metric-md text-metric-md text-primary font-bold mt-1">+420m</span>
+<span class="font-caption text-caption text-on-surface-variant mt-0.5">Salida Colina</span>
+</div>
+</div>
+</div>
+<!-- Interactive Action Banner / Sync Activity -->
+<div class="p-4 rounded-xl bg-surface-container-high flex items-center justify-between shadow-md">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[20px]">sync</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-primary font-medium">GPS Sincronizado</span>
+<span class="font-caption text-caption text-on-surface-variant">Garmin Connect · Última sync hace 12 min</span>
+</div>
+</div>
+<button class="px-3.5 py-1.5 rounded-lg bg-surface-container-lowest text-primary hover:bg-surface-bright font-label-md text-label-md transition-colors shadow-sm" type="button">
+      Exportar GPX
+    </button>
+</div>
+</div>
+<script>
+  // Simple micro-interactions for tabs and toggles within Progress Cardio screen
+  document.addEventListener('DOMContentLoaded', () => {
+    const tabGlobal = document.getElementById('tab-global');
+    const tabHistory = document.getElementById('tab-history');
+
+    if (tabGlobal && tabHistory) {
+      tabGlobal.addEventListener('click', () => {
+        tabGlobal.classList.add('bg-surface-container-high', 'text-primary');
+        tabGlobal.classList.remove('text-on-surface-variant');
+        tabHistory.classList.remove('bg-surface-container-high', 'text-primary');
+        tabHistory.classList.add('text-on-surface-variant');
+      });
+
+      tabHistory.addEventListener('click', () => {
+        tabHistory.classList.add('bg-surface-container-high', 'text-primary');
+        tabHistory.classList.remove('text-on-surface-variant');
+        tabGlobal.classList.remove('bg-surface-container-high', 'text-primary');
+        tabGlobal.classList.add('text-on-surface-variant');
+      });
+    }
+
+    const toggleHeat = document.getElementById('toggle-heat');
+    const toggleSegments = document.getElementById('toggle-segments');
+
+    if (toggleHeat && toggleSegments) {
+      toggleHeat.addEventListener('click', () => {
+        toggleHeat.classList.add('bg-surface-container-high', 'text-primary', 'font-semibold');
+        toggleHeat.classList.remove('text-on-surface-variant');
+        toggleSegments.classList.remove('bg-surface-container-high', 'text-primary', 'font-semibold');
+        toggleSegments.classList.add('text-on-surface-variant');
+      });
+
+      toggleSegments.addEventListener('click', () => {
+        toggleSegments.classList.add('bg-surface-container-high', 'text-primary', 'font-semibold');
+        toggleSegments.classList.remove('text-on-surface-variant');
+        toggleHeat.classList.remove('bg-surface-container-high', 'text-primary', 'font-semibold');
+        toggleHeat.classList.add('text-on-surface-variant');
+      });
+    }
+  });
+</script></main><nav class="fixed bottom-5 left-4 right-4 z-50 rounded-full bg-surface-container/90 backdrop-blur-xl shadow-2xl border border-white/10" data-active-classes="text-primary" style="border-width: 1px; border-style: solid; border-color: rgba(255, 255, 255, 0.1); box-shadow: rgba(0, 0, 0, 0.7) 0px 10px 30px -5px, rgba(255, 255, 255, 0.08) 0px 0px 0px 1px;"><div class="flex justify-around items-center h-16 px-2"><a class="flex flex-col items-center justify-center w-16 h-12 gap-0.5 text-on-surface-variant hover:text-on-surface transition-colors" data-path="entrenar" href="#"><span class="material-symbols-outlined text-[22px]">fitness_center</span><span class="font-label-sm text-caption tracking-wider uppercase">Entrenar</span></a><a class="flex flex-col items-center justify-center w-16 h-12 gap-0.5 text-on-surface-variant hover:text-on-surface transition-colors" data-path="rutinas" href="#"><span class="material-symbols-outlined text-[22px]">view_timeline</span><span class="font-label-sm text-caption tracking-wider uppercase">Rutinas</span></a><a class="flex flex-col items-center justify-center w-16 h-12 gap-0.5 text-on-surface-variant hover:text-on-surface transition-colors" data-path="mapa" href="#"><span class="material-symbols-outlined text-[22px]">map</span><span class="font-label-sm text-caption tracking-wider uppercase">Mapa</span></a><a class="flex flex-col items-center justify-center w-16 h-12 gap-0.5 text-on-surface-variant hover:text-on-surface transition-colors" data-path="progreso" href="#"><span class="material-symbols-outlined text-[22px]">monitoring</span><span class="font-label-sm text-caption tracking-wider uppercase">Progreso</span></a><a class="flex flex-col items-center justify-center w-16 h-12 gap-0.5 text-on-surface-variant hover:text-on-surface transition-colors" data-path="perfil" href="#"><span class="material-symbols-outlined text-[22px]">person</span><span class="font-label-sm text-caption tracking-wider uppercase">Perfil</span></a></div></nav>
+
+
+</body></html>
