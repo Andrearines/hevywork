@@ -11820,6 +11820,573 @@ class SyncQueueCompanion extends UpdateCompanion<SyncQueueData> {
   }
 }
 
+class $UserConsentsTable extends UserConsents
+    with TableInfo<$UserConsentsTable, UserConsent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UserConsentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _localUserIdMeta = const VerificationMeta(
+    'localUserId',
+  );
+  @override
+  late final GeneratedColumn<String> localUserId = GeneratedColumn<String>(
+    'local_user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _consentKeyMeta = const VerificationMeta(
+    'consentKey',
+  );
+  @override
+  late final GeneratedColumn<String> consentKey = GeneratedColumn<String>(
+    'consent_key',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 10,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _grantedMeta = const VerificationMeta(
+    'granted',
+  );
+  @override
+  late final GeneratedColumn<int> granted = GeneratedColumn<int>(
+    'granted',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL CHECK(granted IN (0, 1))',
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _grantedAtMeta = const VerificationMeta(
+    'grantedAt',
+  );
+  @override
+  late final GeneratedColumn<int> grantedAt = GeneratedColumn<int>(
+    'granted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revokedAtMeta = const VerificationMeta(
+    'revokedAt',
+  );
+  @override
+  late final GeneratedColumn<int> revokedAt = GeneratedColumn<int>(
+    'revoked_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<String> version = GeneratedColumn<String>(
+    'version',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 50,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK(length(trim(version)) > 0)',
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    localUserId,
+    consentKey,
+    granted,
+    grantedAt,
+    revokedAt,
+    version,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'user_consents';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UserConsent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('local_user_id')) {
+      context.handle(
+        _localUserIdMeta,
+        localUserId.isAcceptableOrUnknown(
+          data['local_user_id']!,
+          _localUserIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localUserIdMeta);
+    }
+    if (data.containsKey('consent_key')) {
+      context.handle(
+        _consentKeyMeta,
+        consentKey.isAcceptableOrUnknown(data['consent_key']!, _consentKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_consentKeyMeta);
+    }
+    if (data.containsKey('granted')) {
+      context.handle(
+        _grantedMeta,
+        granted.isAcceptableOrUnknown(data['granted']!, _grantedMeta),
+      );
+    }
+    if (data.containsKey('granted_at')) {
+      context.handle(
+        _grantedAtMeta,
+        grantedAt.isAcceptableOrUnknown(data['granted_at']!, _grantedAtMeta),
+      );
+    }
+    if (data.containsKey('revoked_at')) {
+      context.handle(
+        _revokedAtMeta,
+        revokedAt.isAcceptableOrUnknown(data['revoked_at']!, _revokedAtMeta),
+      );
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_versionMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {localUserId, consentKey},
+  ];
+  @override
+  UserConsent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserConsent(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      localUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_user_id'],
+      )!,
+      consentKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}consent_key'],
+      )!,
+      granted: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}granted'],
+      )!,
+      grantedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}granted_at'],
+      ),
+      revokedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revoked_at'],
+      ),
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}version'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UserConsentsTable createAlias(String alias) {
+    return $UserConsentsTable(attachedDatabase, alias);
+  }
+}
+
+class UserConsent extends DataClass implements Insertable<UserConsent> {
+  final int id;
+  final String localUserId;
+  final String consentKey;
+  final int granted;
+  final int? grantedAt;
+  final int? revokedAt;
+  final String version;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const UserConsent({
+    required this.id,
+    required this.localUserId,
+    required this.consentKey,
+    required this.granted,
+    this.grantedAt,
+    this.revokedAt,
+    required this.version,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['local_user_id'] = Variable<String>(localUserId);
+    map['consent_key'] = Variable<String>(consentKey);
+    map['granted'] = Variable<int>(granted);
+    if (!nullToAbsent || grantedAt != null) {
+      map['granted_at'] = Variable<int>(grantedAt);
+    }
+    if (!nullToAbsent || revokedAt != null) {
+      map['revoked_at'] = Variable<int>(revokedAt);
+    }
+    map['version'] = Variable<String>(version);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  UserConsentsCompanion toCompanion(bool nullToAbsent) {
+    return UserConsentsCompanion(
+      id: Value(id),
+      localUserId: Value(localUserId),
+      consentKey: Value(consentKey),
+      granted: Value(granted),
+      grantedAt: grantedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(grantedAt),
+      revokedAt: revokedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(revokedAt),
+      version: Value(version),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UserConsent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserConsent(
+      id: serializer.fromJson<int>(json['id']),
+      localUserId: serializer.fromJson<String>(json['localUserId']),
+      consentKey: serializer.fromJson<String>(json['consentKey']),
+      granted: serializer.fromJson<int>(json['granted']),
+      grantedAt: serializer.fromJson<int?>(json['grantedAt']),
+      revokedAt: serializer.fromJson<int?>(json['revokedAt']),
+      version: serializer.fromJson<String>(json['version']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'localUserId': serializer.toJson<String>(localUserId),
+      'consentKey': serializer.toJson<String>(consentKey),
+      'granted': serializer.toJson<int>(granted),
+      'grantedAt': serializer.toJson<int?>(grantedAt),
+      'revokedAt': serializer.toJson<int?>(revokedAt),
+      'version': serializer.toJson<String>(version),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  UserConsent copyWith({
+    int? id,
+    String? localUserId,
+    String? consentKey,
+    int? granted,
+    Value<int?> grantedAt = const Value.absent(),
+    Value<int?> revokedAt = const Value.absent(),
+    String? version,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => UserConsent(
+    id: id ?? this.id,
+    localUserId: localUserId ?? this.localUserId,
+    consentKey: consentKey ?? this.consentKey,
+    granted: granted ?? this.granted,
+    grantedAt: grantedAt.present ? grantedAt.value : this.grantedAt,
+    revokedAt: revokedAt.present ? revokedAt.value : this.revokedAt,
+    version: version ?? this.version,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  UserConsent copyWithCompanion(UserConsentsCompanion data) {
+    return UserConsent(
+      id: data.id.present ? data.id.value : this.id,
+      localUserId: data.localUserId.present
+          ? data.localUserId.value
+          : this.localUserId,
+      consentKey: data.consentKey.present
+          ? data.consentKey.value
+          : this.consentKey,
+      granted: data.granted.present ? data.granted.value : this.granted,
+      grantedAt: data.grantedAt.present ? data.grantedAt.value : this.grantedAt,
+      revokedAt: data.revokedAt.present ? data.revokedAt.value : this.revokedAt,
+      version: data.version.present ? data.version.value : this.version,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserConsent(')
+          ..write('id: $id, ')
+          ..write('localUserId: $localUserId, ')
+          ..write('consentKey: $consentKey, ')
+          ..write('granted: $granted, ')
+          ..write('grantedAt: $grantedAt, ')
+          ..write('revokedAt: $revokedAt, ')
+          ..write('version: $version, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    localUserId,
+    consentKey,
+    granted,
+    grantedAt,
+    revokedAt,
+    version,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserConsent &&
+          other.id == this.id &&
+          other.localUserId == this.localUserId &&
+          other.consentKey == this.consentKey &&
+          other.granted == this.granted &&
+          other.grantedAt == this.grantedAt &&
+          other.revokedAt == this.revokedAt &&
+          other.version == this.version &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UserConsentsCompanion extends UpdateCompanion<UserConsent> {
+  final Value<int> id;
+  final Value<String> localUserId;
+  final Value<String> consentKey;
+  final Value<int> granted;
+  final Value<int?> grantedAt;
+  final Value<int?> revokedAt;
+  final Value<String> version;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const UserConsentsCompanion({
+    this.id = const Value.absent(),
+    this.localUserId = const Value.absent(),
+    this.consentKey = const Value.absent(),
+    this.granted = const Value.absent(),
+    this.grantedAt = const Value.absent(),
+    this.revokedAt = const Value.absent(),
+    this.version = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  UserConsentsCompanion.insert({
+    this.id = const Value.absent(),
+    required String localUserId,
+    required String consentKey,
+    this.granted = const Value.absent(),
+    this.grantedAt = const Value.absent(),
+    this.revokedAt = const Value.absent(),
+    required String version,
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : localUserId = Value(localUserId),
+       consentKey = Value(consentKey),
+       version = Value(version);
+  static Insertable<UserConsent> custom({
+    Expression<int>? id,
+    Expression<String>? localUserId,
+    Expression<String>? consentKey,
+    Expression<int>? granted,
+    Expression<int>? grantedAt,
+    Expression<int>? revokedAt,
+    Expression<String>? version,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (localUserId != null) 'local_user_id': localUserId,
+      if (consentKey != null) 'consent_key': consentKey,
+      if (granted != null) 'granted': granted,
+      if (grantedAt != null) 'granted_at': grantedAt,
+      if (revokedAt != null) 'revoked_at': revokedAt,
+      if (version != null) 'version': version,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  UserConsentsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? localUserId,
+    Value<String>? consentKey,
+    Value<int>? granted,
+    Value<int?>? grantedAt,
+    Value<int?>? revokedAt,
+    Value<String>? version,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return UserConsentsCompanion(
+      id: id ?? this.id,
+      localUserId: localUserId ?? this.localUserId,
+      consentKey: consentKey ?? this.consentKey,
+      granted: granted ?? this.granted,
+      grantedAt: grantedAt ?? this.grantedAt,
+      revokedAt: revokedAt ?? this.revokedAt,
+      version: version ?? this.version,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (localUserId.present) {
+      map['local_user_id'] = Variable<String>(localUserId.value);
+    }
+    if (consentKey.present) {
+      map['consent_key'] = Variable<String>(consentKey.value);
+    }
+    if (granted.present) {
+      map['granted'] = Variable<int>(granted.value);
+    }
+    if (grantedAt.present) {
+      map['granted_at'] = Variable<int>(grantedAt.value);
+    }
+    if (revokedAt.present) {
+      map['revoked_at'] = Variable<int>(revokedAt.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<String>(version.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserConsentsCompanion(')
+          ..write('id: $id, ')
+          ..write('localUserId: $localUserId, ')
+          ..write('consentKey: $consentKey, ')
+          ..write('granted: $granted, ')
+          ..write('grantedAt: $grantedAt, ')
+          ..write('revokedAt: $revokedAt, ')
+          ..write('version: $version, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -11850,6 +12417,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $TemplateExercisesTable(this);
   late final $TemplateSetsTable templateSets = $TemplateSetsTable(this);
   late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
+  late final $UserConsentsTable userConsents = $UserConsentsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -11875,6 +12443,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     templateExercises,
     templateSets,
     syncQueue,
+    userConsents,
   ];
 }
 
@@ -20067,6 +20636,289 @@ typedef $$SyncQueueTableProcessedTableManager =
       SyncQueueData,
       PrefetchHooks Function()
     >;
+typedef $$UserConsentsTableCreateCompanionBuilder =
+    UserConsentsCompanion Function({
+      Value<int> id,
+      required String localUserId,
+      required String consentKey,
+      Value<int> granted,
+      Value<int?> grantedAt,
+      Value<int?> revokedAt,
+      required String version,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$UserConsentsTableUpdateCompanionBuilder =
+    UserConsentsCompanion Function({
+      Value<int> id,
+      Value<String> localUserId,
+      Value<String> consentKey,
+      Value<int> granted,
+      Value<int?> grantedAt,
+      Value<int?> revokedAt,
+      Value<String> version,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+class $$UserConsentsTableFilterComposer
+    extends Composer<_$AppDatabase, $UserConsentsTable> {
+  $$UserConsentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localUserId => $composableBuilder(
+    column: $table.localUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get consentKey => $composableBuilder(
+    column: $table.consentKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get granted => $composableBuilder(
+    column: $table.granted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get grantedAt => $composableBuilder(
+    column: $table.grantedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revokedAt => $composableBuilder(
+    column: $table.revokedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UserConsentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $UserConsentsTable> {
+  $$UserConsentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localUserId => $composableBuilder(
+    column: $table.localUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get consentKey => $composableBuilder(
+    column: $table.consentKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get granted => $composableBuilder(
+    column: $table.granted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get grantedAt => $composableBuilder(
+    column: $table.grantedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revokedAt => $composableBuilder(
+    column: $table.revokedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UserConsentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UserConsentsTable> {
+  $$UserConsentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get localUserId => $composableBuilder(
+    column: $table.localUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get consentKey => $composableBuilder(
+    column: $table.consentKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get granted =>
+      $composableBuilder(column: $table.granted, builder: (column) => column);
+
+  GeneratedColumn<int> get grantedAt =>
+      $composableBuilder(column: $table.grantedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get revokedAt =>
+      $composableBuilder(column: $table.revokedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$UserConsentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UserConsentsTable,
+          UserConsent,
+          $$UserConsentsTableFilterComposer,
+          $$UserConsentsTableOrderingComposer,
+          $$UserConsentsTableAnnotationComposer,
+          $$UserConsentsTableCreateCompanionBuilder,
+          $$UserConsentsTableUpdateCompanionBuilder,
+          (
+            UserConsent,
+            BaseReferences<_$AppDatabase, $UserConsentsTable, UserConsent>,
+          ),
+          UserConsent,
+          PrefetchHooks Function()
+        > {
+  $$UserConsentsTableTableManager(_$AppDatabase db, $UserConsentsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UserConsentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UserConsentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UserConsentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> localUserId = const Value.absent(),
+                Value<String> consentKey = const Value.absent(),
+                Value<int> granted = const Value.absent(),
+                Value<int?> grantedAt = const Value.absent(),
+                Value<int?> revokedAt = const Value.absent(),
+                Value<String> version = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => UserConsentsCompanion(
+                id: id,
+                localUserId: localUserId,
+                consentKey: consentKey,
+                granted: granted,
+                grantedAt: grantedAt,
+                revokedAt: revokedAt,
+                version: version,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String localUserId,
+                required String consentKey,
+                Value<int> granted = const Value.absent(),
+                Value<int?> grantedAt = const Value.absent(),
+                Value<int?> revokedAt = const Value.absent(),
+                required String version,
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => UserConsentsCompanion.insert(
+                id: id,
+                localUserId: localUserId,
+                consentKey: consentKey,
+                granted: granted,
+                grantedAt: grantedAt,
+                revokedAt: revokedAt,
+                version: version,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UserConsentsTable, UserConsent>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UserConsentsTable,
+                    UserConsent
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UserConsentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UserConsentsTable,
+      UserConsent,
+      $$UserConsentsTableFilterComposer,
+      $$UserConsentsTableOrderingComposer,
+      $$UserConsentsTableAnnotationComposer,
+      $$UserConsentsTableCreateCompanionBuilder,
+      $$UserConsentsTableUpdateCompanionBuilder,
+      (
+        UserConsent,
+        BaseReferences<_$AppDatabase, $UserConsentsTable, UserConsent>,
+      ),
+      UserConsent,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -20111,4 +20963,6 @@ class $AppDatabaseManager {
       $$TemplateSetsTableTableManager(_db, _db.templateSets);
   $$SyncQueueTableTableManager get syncQueue =>
       $$SyncQueueTableTableManager(_db, _db.syncQueue);
+  $$UserConsentsTableTableManager get userConsents =>
+      $$UserConsentsTableTableManager(_db, _db.userConsents);
 }

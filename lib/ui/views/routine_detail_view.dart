@@ -110,30 +110,46 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
                 style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
               ),
             )
-          : ListView(
+          : ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
-                if (routine.description != null) ...[
-                  Text(
-                    routine.description!,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: kOnSurfaceVariant,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                _PlanningMeta(routine: routine),
-                SectionHeader(
-                  title: 'EJERCICIOS (${_entries.length})',
-                  trailing: _setsPill(_totalSets, textTheme),
-                ),
-                if (_entries.isEmpty)
-                  const _EmptyDetail()
-                else
-                  for (final entry in _entries)
-                    _ExerciseCard(entry: entry, onExerciseChanged: _load),
-              ],
+              itemCount: 3 + (_entries.isEmpty ? 1 : _entries.length),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  if (routine.description != null) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          routine.description!,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: kOnSurfaceVariant,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }
+                if (index == 1) {
+                  return _PlanningMeta(routine: routine);
+                }
+                if (index == 2) {
+                  return SectionHeader(
+                    title: 'EJERCICIOS (${_entries.length})',
+                    trailing: _setsPill(_totalSets, textTheme),
+                  );
+                }
+                if (_entries.isEmpty) {
+                  return const _EmptyDetail();
+                }
+                final entry = _entries[index - 3];
+                return RepaintBoundary(
+                  key: ValueKey('routine-detail-exercise-${entry.exercise?.id ?? entryIndex}'),
+                  child: _ExerciseCard(entry: entry, onExerciseChanged: _load),
+                );
+              },
             ),
       bottomNavigationBar: _loading || _entries.isEmpty
           ? null

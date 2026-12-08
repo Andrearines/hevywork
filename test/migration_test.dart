@@ -177,7 +177,7 @@ void main() {
 
       final db = AppDatabase(NativeDatabase(file));
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
 
       final columns = await db
           .customSelect("SELECT name FROM pragma_table_info('exercises')")
@@ -237,7 +237,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final profiles = await reopened.select(reopened.localProfiles).get();
     expect(profiles, hasLength(1));
@@ -285,7 +285,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final exercise = await reopened.select(reopened.exercises).getSingle();
     expect(exercise.id, '0001');
@@ -364,7 +364,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
 
       final profiles = await reopened.select(reopened.localProfiles).get();
       expect(profiles, hasLength(1));
@@ -399,7 +399,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final routineColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routines')")
@@ -461,7 +461,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final goalColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('goals')")
@@ -547,7 +547,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final rows = await reopened.select(reopened.bodyMetrics).get();
     expect(rows, hasLength(1));
@@ -581,7 +581,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('muscle_fatigue')")
@@ -625,7 +625,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final setColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routine_sets')")
@@ -672,7 +672,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
 
       final columns = await reopened
           .customSelect("SELECT name FROM pragma_table_info('workout_sets')")
@@ -698,7 +698,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('local_profiles')")
@@ -730,7 +730,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final columns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('routines')")
@@ -771,7 +771,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     await reopened
         .into(reopened.progressPhotos)
@@ -810,7 +810,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final metricColumns = await reopened
         .customSelect("SELECT name FROM pragma_table_info('body_metrics')")
@@ -861,7 +861,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
 
       final tables = await reopened
           .customSelect(
@@ -898,7 +898,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final profiles = await reopened.select(reopened.localProfiles).get();
     expect(profiles, hasLength(1));
@@ -1056,7 +1056,7 @@ void main() {
       final version = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
       final preferences = await reopened
           .select(reopened.exercisePreferences)
           .get();
@@ -1202,7 +1202,7 @@ void main() {
           ),
         );
 
-    expect(db.schemaVersion, 21);
+    expect(db.schemaVersion, 22);
     expect(await db.select(db.exercisePreferences).get(), isEmpty);
     await db.close();
   });
@@ -1406,7 +1406,7 @@ void main() {
     expect(
       (await reopened.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      21,
+      22,
     );
     await reopened.close();
   });
@@ -1664,7 +1664,7 @@ void main() {
       expect(
         (await reopened.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        21,
+        22,
       );
       await expectLater(
         reopened.customStatement(
@@ -1756,8 +1756,154 @@ void main() {
     expect(
       (await reopened.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      21,
+      22,
     );
+    await reopened.close();
+  });
+
+  test('una base v21 sube a v22 creando la tabla user_consents', () async {
+    final db = AppDatabase(NativeDatabase(file));
+    await db.customStatement('PRAGMA user_version = 21');
+    await db.close();
+
+    final reopened = AppDatabase(NativeDatabase(file));
+    final version = await reopened
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 22);
+
+    final columns = await reopened
+        .customSelect("SELECT name FROM pragma_table_info('user_consents')")
+        .get();
+    expect(
+      columns.map((row) => row.read<String>('name')).toSet(),
+      containsAll([
+        'id',
+        'local_user_id',
+        'consent_key',
+        'granted',
+        'granted_at',
+        'revoked_at',
+        'version',
+        'created_at',
+        'updated_at',
+      ]),
+    );
+
+    final indexes = await reopened
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' "
+          "AND tbl_name = 'user_consents'",
+        )
+        .get();
+    expect(
+      indexes.map((row) => row.read<String>('name')).toSet(),
+      contains('sqlite_autoindex_user_consents_1'),
+    );
+
+    await reopened
+        .into(reopened.userConsents)
+        .insert(
+          UserConsentsCompanion.insert(
+            localUserId: 'perfil-1',
+            consentKey: 'C-01',
+            granted: const Value(1),
+            grantedAt: const Value(1700000000),
+            version: 'terminos-v1.0',
+          ),
+        );
+
+    final rows = await reopened.select(reopened.userConsents).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.consentKey, 'C-01');
+    expect(rows.single.granted, 1);
+    expect(rows.single.version, 'terminos-v1.0');
+
+    // El índice único (local_user_id, consent_key) impide duplicados.
+    await expectLater(
+      reopened
+          .into(reopened.userConsents)
+          .insert(
+            UserConsentsCompanion.insert(
+              localUserId: 'perfil-1',
+              consentKey: 'C-01',
+              granted: const Value(1),
+              grantedAt: const Value(1700000000),
+              version: 'terminos-v1.0',
+            ),
+          ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    // CHECK granted IN (0,1)
+    await expectLater(
+      reopened.customStatement(
+        "INSERT INTO user_consents "
+        "(local_user_id, consent_key, granted, granted_at, version) "
+        "VALUES ('perfil-1', 'C-02', 2, 1700000000, 'terminos-v1.0')",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    // CHECK version no vacío
+    await expectLater(
+      reopened.customStatement(
+        "INSERT INTO user_consents "
+        "(local_user_id, consent_key, granted, granted_at, version) "
+        "VALUES ('perfil-1', 'C-03', 1, 1700000000, '')",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    await reopened.close();
+  });
+
+  test('la v22 interrumpida (tabla creada, versión atrasada) se repara sin romper', () async {
+    final db = AppDatabase(NativeDatabase(file));
+    await db.select(db.localProfiles).get();
+    await db.customStatement('PRAGMA user_version = 21');
+    await db.close();
+
+    final reopened = AppDatabase(NativeDatabase(file));
+    final version = await reopened
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 22);
+
+    final columns = await reopened
+        .customSelect("SELECT name FROM pragma_table_info('user_consents')")
+        .get();
+    expect(
+      columns.map((row) => row.read<String>('name')).toSet(),
+      containsAll([
+        'id',
+        'local_user_id',
+        'consent_key',
+        'granted',
+        'granted_at',
+        'revoked_at',
+        'version',
+        'created_at',
+        'updated_at',
+      ]),
+    );
+
+    await reopened
+        .into(reopened.userConsents)
+        .insert(
+          UserConsentsCompanion.insert(
+            localUserId: 'perfil-1',
+            consentKey: 'C-01',
+            granted: const Value(1),
+            grantedAt: const Value(1700000000),
+            version: 'terminos-v1.0',
+          ),
+        );
+
+    final rows = await reopened.select(reopened.userConsents).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.consentKey, 'C-01');
+
     await reopened.close();
   });
 }

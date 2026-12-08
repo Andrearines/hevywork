@@ -112,7 +112,7 @@ void main() {
       final versionBefore = await db
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(versionBefore.read<int>('user_version'), 21);
+      expect(versionBefore.read<int>('user_version'), 22);
       await db.close();
 
       // Reapertura: beforeOpen debe reparar la columna que falta.
@@ -128,7 +128,7 @@ void main() {
       final versionAfter = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(versionAfter.read<int>('user_version'), 21);
+      expect(versionAfter.read<int>('user_version'), 22);
 
       // LocalProfile completo y datos conservados (incluida la corrección
       // T-001 de avatar_url y los metadatos de sync).
@@ -968,7 +968,7 @@ void main() {
         final version = await reopened
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.read<int>('user_version'), 21);
+        expect(version.read<int>('user_version'), 22);
       },
     );
   });

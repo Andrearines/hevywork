@@ -163,11 +163,10 @@ class _ProgressViewState extends State<ProgressView> {
                   return StreamBuilder<Map<String, double>>(
                     stream: _fatigue,
                     builder: (context, fatigueSnap) {
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        children: [
-                          _rangeHeader(),
-                          _MetricsSection(
+                      final sections = <Widget>[
+                        RepaintBoundary(child: _rangeHeader()),
+                        RepaintBoundary(
+                          child: _MetricsSection(
                             range: _range,
                             records: records,
                             weightGoal: goals == null
@@ -176,7 +175,9 @@ class _ProgressViewState extends State<ProgressView> {
                             onEdit: _editRecord,
                             onDelete: _deleteRecord,
                           ),
-                          StreamBuilder<LocalProfile>(
+                        ),
+                        RepaintBoundary(
+                          child: StreamBuilder<LocalProfile>(
                             stream: _profile,
                             builder: (context, profileSnap) =>
                                 _CompositionSection(
@@ -186,18 +187,35 @@ class _ProgressViewState extends State<ProgressView> {
                                   heightCm: profileSnap.data?.heightCm,
                                 ),
                           ),
-                          _FatigueSection(fatigue: fatigueSnap.data),
-                          if (goals != null) ..._goalSection(goals),
-                          const _MeasuresEntry(),
-                          _MeasuresInline(
+                        ),
+                        RepaintBoundary(
+                          child: _FatigueSection(fatigue: fatigueSnap.data),
+                        ),
+                        if (goals != null)
+                          ..._goalSection(goals).map((w) => RepaintBoundary(child: w)),
+                        RepaintBoundary(child: const _MeasuresEntry()),
+                        RepaintBoundary(
+                          child: _MeasuresInline(
                             records: records,
                             range: _range,
                             weightGoal: goals == null
                                 ? null
                                 : _activeWeightGoal(goals),
                           ),
-                          const _PhotosSection(),
-                          _MeasuresHistory(records: records),
+                        ),
+                        RepaintBoundary(child: const _PhotosSection()),
+                        RepaintBoundary(
+                          child: _MeasuresHistory(records: records),
+                        ),
+                      ];
+
+                      return CustomScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        slivers: [
+                          SliverList.builder(
+                            itemCount: sections.length,
+                            itemBuilder: (context, index) => sections[index],
+                          ),
                         ],
                       );
                     },

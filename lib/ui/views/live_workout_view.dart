@@ -19,6 +19,7 @@ import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_thumb.dart';
 import '../views/exercise_info_view.dart';
 import '../widgets/live_fatigue_section.dart';
+import '../widgets/rest_pill.dart';
 
 typedef LogSetCallback = Future<void> Function(
   double weightKg,
@@ -496,7 +497,8 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                                       setsByExercise[entry.item.id] ??
                                       const <WorkoutSet>[];
                                   if (isExpanded) {
-                                    return _ExerciseCard(
+                                    return RepaintBoundary(
+                                      child: _ExerciseCard(
                                       key: ValueKey(entry.item.id),
                                       item: entry.item,
                                       exercise: entry.exercise,
@@ -628,18 +630,21 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                                                 entry.item.id,
                                               ),
                                             ),
+                                      ),
                                     );
                                   } else {
-                                    return _CollapsedExerciseCard(
-                                      key: ValueKey(
-                                        'collapsed-${entry.item.id}',
-                                      ),
-                                      item: entry.item,
-                                      exercise: entry.exercise,
-                                      sets: exerciseSets,
-                                      onTap: () => setState(
-                                        () => _expandedExerciseIds.add(
-                                          entry.item.id,
+                                    return RepaintBoundary(
+                                      child: _CollapsedExerciseCard(
+                                        key: ValueKey(
+                                          'collapsed-${entry.item.id}',
+                                        ),
+                                        item: entry.item,
+                                        exercise: entry.exercise,
+                                        sets: exerciseSets,
+                                        onTap: () => setState(
+                                          () => _expandedExerciseIds.add(
+                                            entry.item.id,
+                                          ),
                                         ),
                                       ),
                                     );
@@ -653,7 +658,12 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                         alignment: Alignment.bottomCenter,
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 16),
-                          child: _restPill(),
+                          child: RestPill(
+                            rest: _restOf(_currentWorkout!),
+                            now: _now,
+                            onAdjustThirty: () => _adjustRest(30),
+                            formatRest: _formatRest,
+                          ),
                         ),
                       ),
                     ],
@@ -959,101 +969,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
             ),
         ],
       ),
-    );
-  }
-
-  /// Píldora flotante del descanso (RF-17 de la 016): sticky sobre el
-  /// contenido con indicador pulsante y +30 s, manteniendo las claves de test
-  /// y los textos de la 002 (RF-17).
-  Widget _restPill() {
-    final workout = _currentWorkout;
-    if (workout == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final rest = _restOf(workout);
-
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: _now,
-      builder: (context, now, _) {
-        final phase = rest.phaseAt(now);
-        if (phase != RestTimerPhase.running && phase != RestTimerPhase.paused) {
-          return const SizedBox.shrink();
-        }
-
-        final paused = phase == RestTimerPhase.paused;
-        final label = paused ? 'EN PAUSA' : 'DESCANSO ACTIVO';
-        final pingOn = now.millisecondsSinceEpoch ~/ 1000 % 2 == 0;
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: kSurfaceContainerHighest,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: kSurfaceContainerLowest),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 450),
-                opacity: pingOn ? 1 : 0.35,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: kPrimary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox(width: 10, height: 10),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: kSecondary,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                _formatRest(rest.remainingAt(now)),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 16,
-                  color: kOnSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: 'Ajustar +30 s',
-                child: Material(
-                  color: kSurfaceBright,
-                  shape: const StadiumBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: const Key('rest-add30'),
-                    onTap: () => _adjustRest(30),
-                    child: SizedBox(
-                      height: 44,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          child: Text(
-                            '+30 s',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontSize: 12,
-                              color: kPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 

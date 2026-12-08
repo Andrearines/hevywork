@@ -233,58 +233,74 @@ class _RoutinesViewState extends State<RoutinesView> {
         ? 1
         : now.difference(firstSession).inDays ~/ 7 + 1;
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        header,
-        _CycleCard(
-          week: cycleWeek,
-          done: sessionsThisWeek,
-          goal: ordered.first.targetDays ?? 4,
-        ),
-        const SizedBox(height: 12),
-        _FilterChips(
-          total: _routines.length,
-          selected: _filter,
-          onSelected: (key) => setState(() => _filter = key),
-        ),
-        const SizedBox(height: 4),
-        if (filtered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Text(
-                'No hay rutinas en esta categoría',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-              ),
-            ),
-          )
-        else ...[
-          _FeaturedCard(
-            routine: filtered.first,
-            active: filtered.first.id == activeRoutineId,
-            exerciseCount: _counts[filtered.first.id] ?? 0,
-            stats: _setStats[filtered.first.id],
-            breakdown: _breakdownOf(filtered.first),
-            exercises: _exercisesOf(filtered.first),
-            onDetail: () => _openDetail(filtered.first),
-            onEdit: () => _openEditor(filtered.first),
-            onDelete: () => _deleteRoutine(filtered.first),
-            onTrain: () => _startRoutine(filtered.first),
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: header),
+        SliverToBoxAdapter(
+          child: _CycleCard(
+            week: cycleWeek,
+            done: sessionsThisWeek,
+            goal: ordered.first.targetDays ?? 4,
           ),
-          for (final routine in filtered.skip(1))
-            _SecondaryCard(
-              routine: routine,
-              exerciseCount: _counts[routine.id] ?? 0,
-              stats: _setStats[routine.id],
-              lastUsed: _lastUsed[routine.id],
-              exercises: _exercisesOf(routine),
-              onDetail: () => _openDetail(routine),
-              onEdit: () => _openEditor(routine),
-              onDelete: () => _deleteRoutine(routine),
-            ),
-        ],
-        _ExploreCard(onTap: _exploreTemplates),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(
+          child: _FilterChips(
+            total: _routines.length,
+            selected: _filter,
+            onSelected: (key) => setState(() => _filter = key),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        SliverList.builder(
+          itemCount: filtered.isEmpty ? 1 : filtered.length,
+          itemBuilder: (context, index) {
+            if (filtered.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    'No hay rutinas en esta categoría',
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+                  ),
+                ),
+              );
+            }
+            final routine = filtered[index];
+            if (index == 0) {
+              return RepaintBoundary(
+                key: ValueKey('routine-card-${routine.id}'),
+                child: _FeaturedCard(
+                  routine: routine,
+                  active: routine.id == activeRoutineId,
+                  exerciseCount: _counts[routine.id] ?? 0,
+                  stats: _setStats[routine.id],
+                  breakdown: _breakdownOf(routine),
+                  exercises: _exercisesOf(routine),
+                  onDetail: () => _openDetail(routine),
+                  onEdit: () => _openEditor(routine),
+                  onDelete: () => _deleteRoutine(routine),
+                  onTrain: () => _startRoutine(routine),
+                ),
+              );
+            }
+            return RepaintBoundary(
+              key: ValueKey('routine-card-${routine.id}'),
+              child: _SecondaryCard(
+                routine: routine,
+                exerciseCount: _counts[routine.id] ?? 0,
+                stats: _setStats[routine.id],
+                lastUsed: _lastUsed[routine.id],
+                exercises: _exercisesOf(routine),
+                onDetail: () => _openDetail(routine),
+                onEdit: () => _openEditor(routine),
+                onDelete: () => _deleteRoutine(routine),
+              ),
+            );
+          },
+        ),
+        SliverToBoxAdapter(child: _ExploreCard(onTap: _exploreTemplates)),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }

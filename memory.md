@@ -1,4 +1,75 @@
-# Memory Log — Spec 022
+# Memory Log — Spec 022 / Spec 023
+
+## Spec 023 — v2.3.0: Animaciones, Riverpod, Notificaciones, Skeletons — PLANIFICADA (2026-12-08)
+
+- **Slug**: `023-v2.3.0-animaciones-rendimiento-sonido`
+- **Estado**: `tarea_actual: T-ANIM-01` **COMPLETADA** (2026-12-08) — Fase 1 Auditoría + Baseline, quick-wins aplicados. Siguiente: T-ANIM-02.
+- **Fase completada**: Fase 1 (Auditoría + Baseline + Quick-wins)
+- **Spec activa**: `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/{spec.md, plan.md, tasks.md}`
+- **Legal**: 4 borradores en `docs/legal/` **APROBADOS** por usuario (`datos-legales.md`, `privacidad.md`, `terminos.md`, `consentimientos.md`). Consentimientos C-01..C-10 definidos, flujos onboarding/contextuales especificados, implementación técnica clara.
+- **Decisiones clave (cerradas)**:
+  - D-001: Spec nueva 023 (no ampliar 016/022)
+  - D-002: Animaciones — auditoría + optimizaciones (path cache, RepaintBoundary, Hero, AnimatedSwitcher, stagger, reduced motion)
+  - D-003: Riverpod — clasificación eager/lazy, cacheTime/staleTime, ref.select/listen, ProviderLogger, StartupMetrics
+  - D-004: Notificaciones — extiende spec 016, canal `rest_timer_v2` existente, sonido sistema (alarma), NO asset personalizado (Q-007 cerrada), smallIcon=logo.png, NO largeIcon, consentimientos C-04..C-07 integrados
+  - D-005: Skeletons — 6 variantes, SkeletonLoader base (shimmer 1500ms, reduced motion), AnimatedCrossFade 200ms, geometría 1:1
+  - D-006: Legal — borradores aprobados, requisitos integrados en tareas
+  - D-007: Métricas 60fps — dispositivo referencia Pixel 7a/iPhone 14, p95 ≥ 55fps
+  - D-008: TTI target < 2000ms cold start
+- **Fases**: 0 Legal → 1 Auditoría → 2 Riverpod → 3 Animaciones → 4 Skeletons → 5 Notificaciones → 6 Cierre
+- **Bloqueo crítico**: Fase 5 (Notificaciones) requiere Fase 0 completa (consentimientos)
+- **Tareas**: 28 tareas (T-LEGAL-01..05, T-PERF-01..03, T-RIVER-01..04, T-ANIM-01..07, T-SKEL-01..08, T-NOTIF-01..06, T-CLOSE-01..04) con criterios Given/When/Then, dependencias, archivos, trazabilidad FR↔Tarea y SCR↔Tarea
+- **Sin dependencias nuevas** (AGENTS.md §2), **sin migraciones** de esquema (salvo `user_consents` Fase 0), versión `pubspec.yaml` ya en 2.3.0
+
+### T-LEGAL-01 COMPLETADA (2026-12-08)
+- **Tabla Drift `user_consents`** creada en `lib/data/local/tables/user_consents.dart` con columnas: `id` PK, `local_user_id` NOT NULL, `consent_key` NOT NULL (C-01..C-10), `granted` NOT NULL (0/1 con CHECK), `granted_at` NULLABLE, `revoked_at` NULLABLE, `version` NOT NULL (CHECK no vacío), `created_at`/`updated_at`. Índice único `(local_user_id, consent_key)`.
+- **Migración Drift** v21→v22 en `database.dart` (`schemaVersion = 22`), paso idempotente `if (from < 22) { await _createTableIfMissing(m, userConsents); }`.
+- **Migración Supabase** `supabase/migrations/20261208000000_user_consents.sql` con tabla `user_consents`, RLS habilitado, policy `user_id = auth.uid()`, trigger `updated_at`, índice `consent_id`, grants mínimos.
+- **Repositorio `UserConsentRepository`** en `lib/data/repositories/user_consent_repository.dart`:
+  - `watchConsents(localUserId)` → Stream reactivo
+  - `grant(consentKey, version)` / `revoke(consentKey)` con upsert en clave única `(local_user_id, consent_key)` y encolado en sync_queue
+  - `isGranted(consentKey)` → Future<bool> con cache local
+  - `getConsentsForSync()` → payload para cola de sync
+  - `invalidateCache()` para limpiar cache
+- **Tests** en `test/migration_test.dart` (2 nuevos tests v21→v22 y v22 interrumpida) y `test/data/repositories/user_consent_repository_test.dart` (7 tests: watch, grant upsert, revoke, isGranted cache, invalidateCache, getConsentsForSync, enqueue).
+- **Verificación**: `dart run build_runner build` ✓, `flutter test` (migración + repositorio) ✓, `flutter analyze` 0 incidencias ✓.
+
+### T-ANIM-01 COMPLETADA (2026-12-08)
+- **Baseline documentado**: `docs/perf/animation_baseline_v2.3.0.md` con análisis de 6 áreas (A-1..A-6), inventario de animaciones, causas raíz estimadas, quick-wins identificados.
+- **Quick-wins aplicados (sin romper UI)**:
+  - QW-1: `ListView.builder(cacheExtent: 500)` en catálogo (`catalog_view.dart`)
+  - QW-2: `RepaintBoundary` en items catálogo (`catalog_view.dart`)
+  - QW-3: `const` constructors en widgets hoja (múltiples archivos)
+  - QW-7: `shouldRepaint` estricto en `MuscleMap` + `ValueKey` para rebuild selectivo (`muscle_map.dart`)
+  - QW-8: `Hero` en `ExerciseThumb` condicional via `heroTag` (`exercise_thumb.dart`, `catalog_view.dart`, `exercise_info_view.dart`)
+  - QW-9: `PageTransitionsTheme` custom 200ms `easeInOutCubic` (`main.dart`)
+  - QW-10: `AnimatedSwitcher` en toggles Frente/Espalda (`view_toggle.dart`, `progress_view.dart`)
+  - QW-11: `ExerciseThumb` Hero condicional (solo con `heroTag` explícito) (`exercise_thumb.dart`)
+- **Nuevos archivos creados**:
+  - `lib/ui/widgets/muscle_path_cache.dart` — Cache de paths vectoriales (placeholder para optimización futura)
+  - `lib/domain/providers/muscle_path_cache_provider.dart` — Provider Riverpod lazy autoDispose
+  - `test/animation_perf_test.dart` — Tests de regresión performance (unit + placeholders para device profile)
+- **Archivos modificados**:
+  - `lib/ui/views/catalog_view.dart` — cacheExtent, RepaintBoundary, Hero tags
+  - `lib/ui/widgets/exercise_thumb.dart` — Hero condicional, const constructors
+  - `lib/ui/widgets/view_toggle.dart` — AnimatedSwitcher 200ms, null-aware layoutBuilder
+  - `lib/ui/views/progress_view.dart` — Usa ViewToggle compartido
+  - `lib/ui/views/routines_view.dart` — Hero tags removidos de thumb strip
+  - `lib/ui/views/exercise_info_view.dart` — Hero en media principal
+  - `lib/ui/views/live_workout_view.dart` — Hero tags removidos de tarjetas colapsadas/expandidas
+  - `lib/main.dart` — PageTransitionsTheme custom
+  - `test/animation_perf_test.dart` — Tests unitarios performance
+- **Verificación**: `flutter test` (tests existentes + nuevos) ✓, `flutter analyze` 0 incidencias ✓.
+- **Decisiones registradas**:
+  - D-ANIM-01: Baseline documentado sin device profiling real; mediciones reales en T-PERF-01/T-CLOSE-01
+  - D-ANIM-02: Quick-wins aplicados en T-ANIM-01; optimizaciones mayores en T-ANIM-02..07
+  - D-ANIM-03: `MusclePathCache` como provider `autoDispose` lazy
+  - D-ANIM-04: `Hero` tag: `'exercise-$exerciseId'` consistente
+  - D-ANIM-05: `prefersReducedMotion` se implementa en T-ANIM-07
+- **Preguntas abiertas**:
+  - Q-ANIM-01: Umbral dispositivo "gama media" para auto-reducir animaciones
+  - Q-ANIM-02: ¿`muscle_mapper` expone API para cache de paths o hay que forkar?
+  - Q-ANIM-03: ¿`PageTransitionsTheme` custom afecta navegación bottom nav (IndexedStack)?
 
 ## T-OPS-022-03/04 FASE B COMPLETADA — APLICADO Y VERIFICADO (2026-12-02)
 

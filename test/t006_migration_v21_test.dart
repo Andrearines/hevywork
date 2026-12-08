@@ -137,7 +137,7 @@ void main() {
       addTearDown(db.close);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 21);
+      expect(version.read<int>('user_version'), 22);
 
       final columns = await db
           .customSelect("PRAGMA table_info('local_profiles')")
@@ -264,7 +264,7 @@ void main() {
     final version = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 21);
+    expect(version.read<int>('user_version'), 22);
 
     final preferences = await reopened
         .select(reopened.exercisePreferences)

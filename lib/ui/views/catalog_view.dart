@@ -272,6 +272,7 @@ class _CatalogViewState extends State<CatalogView> {
     }
     return ListView.builder(
       controller: _scrollCtrl,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(500),
       itemCount: _exercises.length + 1,
       itemBuilder: (context, index) {
         if (index == _exercises.length) {
@@ -289,53 +290,55 @@ class _CatalogViewState extends State<CatalogView> {
               : const SizedBox(height: 16);
         }
         final ex = _exercises[index];
-        return InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ExerciseInfoView(
-                exercise: ex,
-                database: localDb,
-                workoutRepository: workoutRepository,
+        return RepaintBoundary(
+          child: InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ExerciseInfoView(
+                  exercise: ex,
+                  database: localDb,
+                  workoutRepository: workoutRepository,
+                ),
               ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                ExerciseThumb(exercise: ex),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ex.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: kOnSurface,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  ExerciseThumb(exercise: ex),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ex.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kOnSurface,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${ex.target} · ${ex.equipment}'
-                        '${ex.origin == 'custom' ? ' · Personalizado' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: kOnSurfaceVariant,
-                          fontSize: 12,
+                        const SizedBox(height: 2),
+                        Text(
+                          '${ex.target} · ${ex.equipment}'
+                          '${ex.origin == 'custom' ? ' · Personalizado' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kOnSurfaceVariant,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right, color: kOutline, size: 20),
-              ],
+                  const Icon(Icons.chevron_right, color: kOutline, size: 20),
+                ],
+              ),
             ),
           ),
         );

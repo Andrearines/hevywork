@@ -23,6 +23,7 @@ class ExerciseThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final imagePath = exercise.imagePath;
     final cacheSize = (size * MediaQuery.of(context).devicePixelRatio).round();
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
