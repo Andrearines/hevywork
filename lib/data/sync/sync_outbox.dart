@@ -180,6 +180,16 @@ const Map<String, List<String>> legacyAdoptionColumns = <String, List<String>>{
     'notes',
   ],
   'progress_photos': ['id', 'date', 'view', 'path'],
+  'user_consents': [
+    'local_user_id',
+    'consent_key',
+    'granted',
+    'granted_at',
+    'revoked_at',
+    'version',
+    'created_at',
+    'updated_at',
+  ],
 };
 
 const Set<String> _instantColumns = <String>{
@@ -190,6 +200,8 @@ const Set<String> _instantColumns = <String>{
   'client_updated_at',
   'created_at',
   'updated_at',
+  'granted_at',
+  'revoked_at',
 };
 const Set<String> _civilColumns = <String>{'date'};
 const Set<String> _boolColumns = <String>{'auto_progress', 'completed'};

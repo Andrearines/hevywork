@@ -366,18 +366,18 @@ void main() {
     expect(find.text('Plan F'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('routine-filter-ppl')));
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
     expect(find.text('Plan PPL'), findsOneWidget);
     expect(find.text('Plan TP'), findsNothing);
     expect(find.text('Plan F'), findsNothing);
 
     await tester.tap(find.byKey(const Key('routine-filter-torsopierna')));
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
     expect(find.text('Plan TP'), findsOneWidget);
     expect(find.text('Plan PPL'), findsNothing);
 
     await tester.tap(find.byKey(const Key('routine-filter-')));
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
     expect(find.text('Plan PPL'), findsOneWidget);
     expect(find.text('Plan TP'), findsOneWidget);
     expect(find.text('Plan F'), findsOneWidget);

@@ -8,7 +8,9 @@ import '../../domain/exercise_filter.dart';
 import '../../main.dart';
 import '../theme/colors.dart';
 import '../widgets/exercise_filter_bar.dart';
-import '../widgets/exercise_thumb.dart';
+import '../widgets/exercise_list.dart';
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_grid.dart';
 import 'custom_exercise_editor_view.dart';
 import 'exercise_info_view.dart';
 import 'live_workout_view.dart';
@@ -37,6 +39,7 @@ class _CatalogViewState extends State<CatalogView> {
   bool _loadingMore = false;
   bool _hasMore = false;
   int _generation = 0;
+  Object? _error;
 
   /// RF-1: solo busca con ≥ 2 caracteres; con menos no filtra por texto.
   String get _effectiveQuery =>
@@ -88,19 +91,29 @@ class _CatalogViewState extends State<CatalogView> {
     setState(() {
       _loading = true;
       _loadingMore = false;
+      _error = null;
     });
-    final page = await catalogRepository.searchPage(
-      query: _effectiveQuery,
-      filter: _filter,
-      pageSize: _pageSize,
-    );
-    if (!mounted || generation != _generation) return;
-    setState(() {
-      _exercises = page.exercises;
-      _total = page.total;
-      _hasMore = page.total > page.exercises.length;
-      _loading = false;
-    });
+    try {
+      final page = await catalogRepository.searchPage(
+        query: _effectiveQuery,
+        filter: _filter,
+        pageSize: _pageSize,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _exercises = page.exercises;
+        _total = page.total;
+        _hasMore = page.total > page.exercises.length;
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _error = e;
+      });
+    }
   }
 
   /// RF-5: siguiente página sin bloquear la UI; si el resultado quedó
@@ -109,23 +122,31 @@ class _CatalogViewState extends State<CatalogView> {
     if (_loading || _loadingMore || !_hasMore) return;
     final generation = _generation;
     setState(() => _loadingMore = true);
-    final page = await catalogRepository.searchPage(
-      query: _effectiveQuery,
-      filter: _filter,
-      offset: _exercises.length,
-      pageSize: _pageSize,
-    );
-    if (!mounted) return;
-    if (generation != _generation) {
-      setState(() => _loadingMore = false);
-      return;
+    try {
+      final page = await catalogRepository.searchPage(
+        query: _effectiveQuery,
+        filter: _filter,
+        offset: _exercises.length,
+        pageSize: _pageSize,
+      );
+      if (!mounted) return;
+      if (generation != _generation) {
+        setState(() => _loadingMore = false);
+        return;
+      }
+      setState(() {
+        _exercises = [..._exercises, ...page.exercises];
+        _total = page.total;
+        _hasMore = page.total > _exercises.length;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMore = false;
+        _error = e;
+      });
     }
-    setState(() {
-      _exercises = [..._exercises, ...page.exercises];
-      _total = page.total;
-      _hasMore = page.total > _exercises.length;
-      _loadingMore = false;
-    });
   }
 
   void _onScroll() {
@@ -164,6 +185,19 @@ class _CatalogViewState extends State<CatalogView> {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => LiveWorkoutView(workoutId: workout.id)),
+    );
+  }
+
+  void _openExercise(Exercise exercise) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExerciseInfoView(
+          exercise: exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
+        ),
+      ),
     );
   }
 
@@ -259,8 +293,32 @@ class _CatalogViewState extends State<CatalogView> {
   }
 
   Widget _body() {
-    if (_loading && _exercises.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return AnimatedCrossFade(
+          duration: const Duration(milliseconds: 200),
+          crossFadeState: _error != null
+              ? CrossFadeState.showSecond
+              : (_loading && _exercises.isEmpty
+                  ? CrossFadeState.showFirst
+                  : CrossFadeState.showSecond),
+          firstChild: SkeletonGrid(
+            itemCount: 6,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+          ),
+          secondChild: _buildContent(),
+        );
+      },
+    );
+  }
+
+  Widget _buildContent() {
+    if (_error != null) {
+      return ErrorPlaceholder(
+        message: 'Error al cargar el catálogo',
+        onRetry: _reload,
+      );
     }
     if (_exercises.isEmpty) {
       return Center(
@@ -270,79 +328,11 @@ class _CatalogViewState extends State<CatalogView> {
         ),
       );
     }
-    return ListView.builder(
-      controller: _scrollCtrl,
-      scrollCacheExtent: const ScrollCacheExtent.pixels(500),
-      itemCount: _exercises.length + 1,
-      itemBuilder: (context, index) {
-        if (index == _exercises.length) {
-          return _loadingMore
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              : const SizedBox(height: 16);
-        }
-        final ex = _exercises[index];
-        return RepaintBoundary(
-          child: InkWell(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ExerciseInfoView(
-                  exercise: ex,
-                  database: localDb,
-                  workoutRepository: workoutRepository,
-                ),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  ExerciseThumb(exercise: ex),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          ex.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: kOnSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${ex.target} · ${ex.equipment}'
-                          '${ex.origin == 'custom' ? ' · Personalizado' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: kOnSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right, color: kOutline, size: 20),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    return ExerciseList(
+      exercises: _exercises,
+      scrollController: _scrollCtrl,
+      loadingMore: _loadingMore,
+      onExerciseTap: _openExercise,
     );
   }
 }

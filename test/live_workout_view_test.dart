@@ -91,7 +91,7 @@ void main() {
   Future<void> pumpView(
     WidgetTester tester,
     String workoutId, {
-    Size viewport = const Size(800, 1600),
+    Size viewport = const Size(800, 2400),
     RestNotificationService? notifier,
     DateTime Function()? clock,
     double textScale = 1.0,
@@ -373,8 +373,12 @@ void main() {
 
       // Un RIR fuera de rango no confirma la serie y avisa.
       await tester.enterText(find.byKey(Key('set-rir-${set.id}')), '15');
+      await tester.ensureVisible(find.byKey(Key('set-check-${set.id}')));
+      await tester.pump();
       await tester.tap(find.byKey(Key('set-check-${set.id}')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('El RIR debe estar entre 0 y 10'), findsOneWidget);
       stored = await (localDb.select(
@@ -432,6 +436,8 @@ void main() {
     await tester.enterText(find.byKey(Key('set-weight-${item.id}')), '80');
     await tester.enterText(find.byKey(Key('set-reps-${item.id}')), '8');
     await tester.enterText(find.byKey(Key('set-rir-${item.id}')), '2');
+    await tester.ensureVisible(find.byKey(Key('set-check-${item.id}')));
+    await tester.pump();
     await tester.tap(find.byKey(Key('set-check-${item.id}')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
@@ -1604,13 +1610,22 @@ void main() {
   testWidgets('golden: LiveWorkoutView con datos (T-009 / SCR-03)', (
     tester,
   ) async {
+    final fixedNow = DateTime(2026, 1, 1, 12);
     final workout = await workoutRepository.startWorkout();
+    await (localDb.update(localDb.workouts)
+          ..where((row) => row.id.equals(workout.id)))
+        .write(WorkoutsCompanion(startedAt: Value(fixedNow)));
     await workoutRepository.addExercise(
       workoutId: workout.id,
       exerciseId: 'bench-press',
     );
 
-    await pumpView(tester, workout.id);
+    await pumpView(
+      tester,
+      workout.id,
+      clock: () => fixedNow,
+      viewport: const Size(800, 1600),
+    );
 
     await expectLater(
       find.byType(LiveWorkoutView),

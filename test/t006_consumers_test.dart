@@ -482,7 +482,7 @@ void main() {
     // La sección de fotos vive al final del scroll: hay que construirla.
     await tester.dragUntilVisible(
       find.text('Fotos de Progreso'),
-      find.byType(ListView).first,
+      find.byType(CustomScrollView),
       const Offset(0, -300),
     );
     await tester.pump();

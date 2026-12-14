@@ -9,7 +9,10 @@ import '../../domain/routine_overview.dart';
 import '../../domain/training_calendar.dart';
 import '../../main.dart';
 import '../theme/colors.dart';
+import '../widgets/animated_list_item.dart';
 import '../widgets/exercise_thumb.dart';
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_loader.dart';
 import 'exercise_info_view.dart';
 import 'live_workout_view.dart';
 import 'routine_detail_view.dart';
@@ -36,9 +39,17 @@ class _RoutinesViewState extends State<RoutinesView> {
   List<WorkoutSummary> _history = const [];
   bool _ready = false;
   bool _busy = false;
+  Object? _error;
 
   /// Clave de filtro de categoría (vacío = Todas).
   String _filter = '';
+
+  /// Key for the SliverAnimatedList to manage insert/remove animations.
+  final GlobalKey<SliverAnimatedListState> _listKey =
+      GlobalKey<SliverAnimatedListState>();
+
+  /// Local list of filtered routines for animation synchronization.
+  List<Routine> _displayedRoutines = const [];
 
   final List<StreamSubscription<Object?>> _subs = [];
 
@@ -47,6 +58,7 @@ class _RoutinesViewState extends State<RoutinesView> {
     super.initState();
     _listen(routineRepository.watchRoutines(), (List<Routine> value) {
       _routines = value;
+      _syncDisplayedRoutines();
       _ready = true;
     });
     _listen(routineRepository.watchExerciseCounts(), (Map<String, int> value) {
@@ -58,6 +70,7 @@ class _RoutinesViewState extends State<RoutinesView> {
     );
     _listen(routineRepository.watchLastUsed(), (Map<String, DateTime> value) {
       _lastUsed = value;
+      _syncDisplayedRoutines();
     });
     _listen(
       routineRepository.watchRoutineCatalog(),
@@ -66,21 +79,107 @@ class _RoutinesViewState extends State<RoutinesView> {
     );
     _listen(workoutRepository.watchActiveWorkout(), (Workout? value) {
       _activeWorkout = value;
+      _syncDisplayedRoutines();
     });
-    _listen(
-      workoutRepository.watchFinishedWorkouts(),
-      (List<WorkoutSummary> value) => _history = value,
-    );
+    _listen(workoutRepository.watchFinishedWorkouts(), (
+      List<WorkoutSummary> value,
+    ) {
+      _history = value;
+      _syncDisplayedRoutines();
+    });
   }
 
   void _listen<T>(Stream<T> stream, void Function(T) onData) {
     _subs.add(
-      stream.listen((value) {
-        if (!mounted) return;
-        setState(() => onData(value));
-      }),
+      stream.listen(
+        (value) {
+          if (!mounted) return;
+          setState(() {
+            onData(value);
+            _error = null;
+          });
+        },
+        onError: (error) {
+          if (!mounted) return;
+          setState(() => _error = error);
+        },
+      ),
     );
   }
+
+  /// Synchronizes the displayed routines list with the current filter/sort.
+  /// Only animates when the list length changes (insert/delete), not on reorder.
+  void _syncDisplayedRoutines() {
+    final activeRoutineId = _activeWorkout?.routineId;
+    final ordered = [..._routines]
+      ..sort((a, b) {
+        final aActive = a.id == activeRoutineId ? 0 : 1;
+        final bActive = b.id == activeRoutineId ? 0 : 1;
+        if (aActive != bActive) return aActive - bActive;
+        final aLast = _lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bLast = _lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final byLast = bLast.compareTo(aLast);
+        if (byLast != 0) return byLast;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+    final filtered = _filter.isEmpty
+        ? ordered
+        : [
+            for (final routine in ordered)
+              if (normalizeCategory(routine.category) == _filter) routine,
+          ];
+
+    // Compute diff and animate insertions/removals
+    final oldList = _displayedRoutines;
+    final newList = filtered;
+
+    // Find removed items
+    for (int i = oldList.length - 1; i >= 0; i--) {
+      if (!newList.any((r) => r.id == oldList[i].id)) {
+        _removeRoutineAt(i, oldList[i]);
+      }
+    }
+
+    // Find inserted items
+    for (int i = 0; i < newList.length; i++) {
+      if (!oldList.any((r) => r.id == newList[i].id)) {
+        _insertRoutineAt(i, newList[i]);
+      }
+    }
+
+    _displayedRoutines = newList;
+  }
+
+  void _insertRoutineAt(int index, Routine routine) {
+    if (!_ready || !mounted) return;
+    _listKey.currentState?.insertItem(index, duration: _motionDuration);
+  }
+
+  void _removeRoutineAt(int index, Routine routine) {
+    final state = _listKey.currentState;
+    if (!_ready || !mounted || state == null) return;
+    if (index < 0 || index >= _displayedRoutines.length) return;
+    final activeRoutineId = _activeWorkout?.routineId;
+    state.removeItem(
+      index,
+      (context, animation) => _buildRoutineCard(
+        routine: routine,
+        animation: animation,
+        index: index,
+        activeRoutineId: activeRoutineId,
+        isRemoving: true,
+      ),
+      duration: _motionDuration,
+    );
+    final updated = [..._displayedRoutines]..removeAt(index);
+    _displayedRoutines = updated;
+  }
+
+  static const Duration _animationDuration = Duration(milliseconds: 300);
+
+  Duration get _motionDuration => MediaQuery.of(context).disableAnimations
+      ? Duration.zero
+      : _animationDuration;
 
   @override
   void dispose() {
@@ -178,11 +277,56 @@ class _RoutinesViewState extends State<RoutinesView> {
       ),
     );
     if (confirmed != true || !mounted) return;
+
+    // Find the index of the routine in the displayed list and animate removal
+    final index = _displayedRoutines.indexWhere((r) => r.id == routine.id);
+    if (index >= 0) {
+      _removeRoutineAt(index, routine);
+      // Wait for animation to complete before deleting from repository
+      await Future.delayed(_motionDuration);
+    }
+
+    if (!mounted) return;
     await routineRepository.deleteRoutine(routine.id);
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final isLoading = !_ready && _error == null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : screenHeight;
+        return SizedBox(
+          width: constraints.maxWidth,
+          height: maxHeight,
+          child: AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            firstCurve: Curves.easeInOutCubic,
+            secondCurve: Curves.easeInOutCubic,
+            crossFadeState: isLoading
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            firstChild: const _SkeletonRoutinesView(),
+            secondChild: _buildContentScrollView(),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildContentScrollView() {
+    if (_error != null) {
+      return Center(
+        child: ErrorPlaceholder(
+          message: 'Error al cargar las rutinas',
+          onRetry: () => setState(() {}),
+        ),
+      );
+    }
     if (!_ready) {
       return const Center(
         child: Text(
@@ -194,9 +338,12 @@ class _RoutinesViewState extends State<RoutinesView> {
 
     final header = _header();
     if (_routines.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [header, const _EmptyRoutines()],
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          header,
+          const _EmptyRoutines(),
+        ],
       );
     }
 
@@ -213,13 +360,6 @@ class _RoutinesViewState extends State<RoutinesView> {
         if (byLast != 0) return byLast;
         return b.createdAt.compareTo(a.createdAt);
       });
-    final filtered = _filter.isEmpty
-        ? ordered
-        : [
-            for (final routine in ordered)
-              if (normalizeCategory(routine.category) == _filter) routine,
-          ];
-
     final week = weekStart(now);
     final sessionsThisWeek = _history
         .where((s) => !s.endedAt.isBefore(week))
@@ -233,75 +373,132 @@ class _RoutinesViewState extends State<RoutinesView> {
         ? 1
         : now.difference(firstSession).inDays ~/ 7 + 1;
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(child: header),
-        SliverToBoxAdapter(
-          child: _CycleCard(
-            week: cycleWeek,
-            done: sessionsThisWeek,
-            goal: ordered.first.targetDays ?? 4,
-          ),
+    // Use ListView with AnimatedList for crossfade compatibility (bounded constraints)
+    return ListView(
+      shrinkWrap: true,
+      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.zero,
+      children: [
+        header,
+        _CycleCard(
+          week: cycleWeek,
+          done: sessionsThisWeek,
+          goal: ordered.first.targetDays ?? 4,
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 12)),
-        SliverToBoxAdapter(
-          child: _FilterChips(
-            total: _routines.length,
-            selected: _filter,
-            onSelected: (key) => setState(() => _filter = key),
-          ),
+        const SizedBox(height: 12),
+        _FilterChips(
+          total: _routines.length,
+          selected: _filter,
+          onSelected: (key) => setState(() {
+            _filter = key;
+            _syncDisplayedRoutines();
+          }),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 4)),
-        SliverList.builder(
-          itemCount: filtered.isEmpty ? 1 : filtered.length,
-          itemBuilder: (context, index) {
-            if (filtered.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    'No hay rutinas en esta categoría',
-                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-                  ),
-                ),
-              );
-            }
-            final routine = filtered[index];
-            if (index == 0) {
-              return RepaintBoundary(
-                key: ValueKey('routine-card-${routine.id}'),
-                child: _FeaturedCard(
-                  routine: routine,
-                  active: routine.id == activeRoutineId,
-                  exerciseCount: _counts[routine.id] ?? 0,
-                  stats: _setStats[routine.id],
-                  breakdown: _breakdownOf(routine),
-                  exercises: _exercisesOf(routine),
-                  onDetail: () => _openDetail(routine),
-                  onEdit: () => _openEditor(routine),
-                  onDelete: () => _deleteRoutine(routine),
-                  onTrain: () => _startRoutine(routine),
-                ),
-              );
-            }
-            return RepaintBoundary(
-              key: ValueKey('routine-card-${routine.id}'),
-              child: _SecondaryCard(
-                routine: routine,
-                exerciseCount: _counts[routine.id] ?? 0,
-                stats: _setStats[routine.id],
-                lastUsed: _lastUsed[routine.id],
-                exercises: _exercisesOf(routine),
-                onDetail: () => _openDetail(routine),
-                onEdit: () => _openEditor(routine),
-                onDelete: () => _deleteRoutine(routine),
-              ),
-            );
-          },
-        ),
-        SliverToBoxAdapter(child: _ExploreCard(onTap: _exploreTemplates)),
-        const SliverToBoxAdapter(child: SizedBox(height: 32)),
+        const SizedBox(height: 4),
+        _buildRoutinesAnimatedList(activeRoutineId),
+        _ExploreCard(onTap: _exploreTemplates),
+        const SizedBox(height: 32),
       ],
+    );
+  }
+
+  Widget _buildRoutinesAnimatedList(String? activeRoutineId) {
+    if (_displayedRoutines.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(
+          child: Text(
+            'No hay rutinas en esta categoría',
+            style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+          ),
+        ),
+      );
+    }
+
+    return AnimatedList(
+      key: _listKey,
+      initialItemCount: _displayedRoutines.length,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemBuilder: (context, index, animation) {
+        final routine = _displayedRoutines[index];
+        return _buildRoutineCard(
+          routine: routine,
+          animation: animation,
+          index: index,
+          activeRoutineId: activeRoutineId,
+        );
+      },
+    );
+  }
+
+  Widget _buildRoutineCard({
+    required Routine routine,
+    required Animation<double> animation,
+    required int index,
+    required String? activeRoutineId,
+    bool isRemoving = false,
+  }) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+
+    Widget card;
+    if (index == 0) {
+      card = RepaintBoundary(
+        key: ValueKey('routine-card-${routine.id}'),
+        child: _FeaturedCard(
+          routine: routine,
+          active: routine.id == activeRoutineId,
+          exerciseCount: _counts[routine.id] ?? 0,
+          stats: _setStats[routine.id],
+          breakdown: _breakdownOf(routine),
+          exercises: _exercisesOf(routine),
+          onDetail: () => _openDetail(routine),
+          onEdit: () => _openEditor(routine),
+          onDelete: () => _deleteRoutine(routine),
+          onTrain: () => _startRoutine(routine),
+        ),
+      );
+    } else {
+      card = RepaintBoundary(
+        key: ValueKey('routine-card-${routine.id}'),
+        child: _SecondaryCard(
+          routine: routine,
+          exerciseCount: _counts[routine.id] ?? 0,
+          stats: _setStats[routine.id],
+          lastUsed: _lastUsed[routine.id],
+          exercises: _exercisesOf(routine),
+          onDetail: () => _openDetail(routine),
+          onEdit: () => _openEditor(routine),
+          onDelete: () => _deleteRoutine(routine),
+        ),
+      );
+    }
+
+    final itemKey = ValueKey('animated-routine-${routine.id}');
+
+    if (reduceMotion || isRemoving) {
+      return FadeTransition(
+        key: itemKey,
+        opacity: isRemoving
+            ? ReverseAnimation(animation)
+            : const AlwaysStoppedAnimation(1.0),
+        child: SlideTransition(
+          position: isRemoving
+              ? Tween<Offset>(
+                  begin: Offset.zero,
+                  end: const Offset(0, -0.3),
+                ).animate(animation)
+              : const AlwaysStoppedAnimation(Offset.zero),
+          child: card,
+        ),
+      );
+    }
+
+    return AnimatedListItem(
+      key: itemKey,
+      index: index,
+      animation: animation,
+      child: card,
     );
   }
 
@@ -1327,6 +1524,84 @@ class _ExploreCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Skeleton that mimics the exact structure of the routines view using slivers
+/// for 1:1 geometry matching. Uses shrinkWrap + NeverScrollableScrollPhysics
+/// to work correctly inside AnimatedCrossFade with bounded constraints.
+class _SkeletonRoutinesView extends StatelessWidget {
+  const _SkeletonRoutinesView();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 72,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 88,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 44,
+              width: double.infinity,
+              borderRadius: 20,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: SkeletonLoader(
+                enabled: true,
+                height: 200,
+                width: double.infinity,
+                borderRadius: 12,
+              ),
+            ),
+            childCount: 3,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 88,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
+      ],
     );
   }
 }

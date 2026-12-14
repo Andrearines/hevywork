@@ -340,7 +340,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('el stepper de descanso no desborda y mide 44 dp', (
+  testWidgets('el stepper de descanso no desborda y mide 48 dp', (
     tester,
   ) async {
     for (final width in [320.0, 375.0]) {
@@ -357,8 +357,8 @@ void main() {
 
       for (final key in ['rest-detail-minus', 'rest-detail-plus']) {
         final size = tester.getSize(find.byKey(Key(key)));
-        expect(size.width, greaterThanOrEqualTo(44));
-        expect(size.height, greaterThanOrEqualTo(44));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
       }
       expect(tester.takeException(), isNull, reason: 'viewport $width');
       await unmount(tester);
@@ -576,7 +576,7 @@ void main() {
 
       await pumpView(tester, target: target);
       await tester.tap(find.text('Carga Máx (kg)'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('2 registros'), findsOneWidget);
       expect(find.byKey(chartPlotKey), findsOneWidget);
@@ -602,11 +602,11 @@ void main() {
       await tester.ensureVisible(find.text('Volumen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Volumen'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Todo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todo'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.byKey(chartPlotKey), findsOneWidget);
       expect(find.text('+55 kg·sesiones'), findsOneWidget);

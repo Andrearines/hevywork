@@ -339,15 +339,17 @@ class _ChartPlot extends StatelessWidget {
                     SizedBox(
                       width: availableWidth,
                       height: plotHeight,
-                      child: CustomPaint(
-                        key: chartPlotKey,
-                        painter: _SparklinePainter(
-                          points: points,
-                          geometry: geometry,
-                          window: window,
-                          metric: metric,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          key: chartPlotKey,
+                          painter: _SparklinePainter(
+                            points: points,
+                            geometry: geometry,
+                            window: window,
+                            metric: metric,
+                          ),
+                          size: canvasSize,
                         ),
-                        size: canvasSize,
                       ),
                     ),
                     Padding(

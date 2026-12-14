@@ -128,6 +128,7 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _descCtrl = TextEditingController();
   final List<_DraftExercise> _drafts = [];
+  final Map<String, String> _heroDraftKeys = {};
   bool _loading = false;
   bool _busy = false;
   int _draftSeq = 0;
@@ -307,6 +308,7 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
   Future<void> _openExercise(_DraftExercise draft) async {
     final exercise = draft.exercise;
     if (exercise == null) return;
+    setState(() => _heroDraftKeys[draft.exerciseId] = draft.key);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ExerciseInfoView(
@@ -715,6 +717,29 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
 
   Widget _draftTile(_DraftExercise draft, int index, {required Key key}) {
     final theme = Theme.of(context);
+    final selectedHeroKey = _heroDraftKeys[draft.exerciseId];
+    final selectedHeroExists =
+        selectedHeroKey != null &&
+        _drafts.any(
+          (candidate) =>
+              candidate.exerciseId == draft.exerciseId &&
+              candidate.key == selectedHeroKey,
+        );
+    final hasHero = selectedHeroExists
+        ? selectedHeroKey == draft.key
+        : _drafts.indexWhere(
+                (candidate) => candidate.exerciseId == draft.exerciseId,
+              ) ==
+              index;
+    final exerciseName = Text(
+      draft.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: kOnSurface,
+        fontWeight: FontWeight.w600,
+      ),
+    );
 
     return RepaintBoundary(
       key: key,
@@ -742,10 +767,20 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           GestureDetector(
+                            key: Key('open-exercise-${draft.key}'),
+                            behavior: HitTestBehavior.opaque,
                             onTap: () => _openExercise(draft),
-                            child: ExerciseThumb(
-                              exercise: draft.exercise!,
-                              size: 44,
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                child: ExerciseThumb(
+                                  exercise: draft.exercise!,
+                                  size: 44,
+                                  hero: hasHero,
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -767,15 +802,12 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    draft.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: kOnSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: hasHero
+                      ? ExerciseHero(
+                          tag: exerciseHeroNameTag(draft.exerciseId),
+                          child: exerciseName,
+                        )
+                      : exerciseName,
                 ),
                 IconButton(
                   onPressed: () => _removeDraft(draft),

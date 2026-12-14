@@ -52,14 +52,16 @@ class ZoneVolumeChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _ZoneVolumePainter(
-        zones: zones,
-        muscle: muscle,
-        showBack: showBack,
-        unitSystem: unitSystem,
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _ZoneVolumePainter(
+          zones: zones,
+          muscle: muscle,
+          showBack: showBack,
+          unitSystem: unitSystem,
+        ),
+        size: const Size(double.infinity, 120),
       ),
-      size: const Size(double.infinity, 120),
     );
   }
 }

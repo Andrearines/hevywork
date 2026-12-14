@@ -103,7 +103,7 @@ void main() {
     final photos = find.text('Fotos de Progreso');
     await tester.dragUntilVisible(
       photos,
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -300),
     );
     await settle(tester);

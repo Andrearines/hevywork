@@ -37,8 +37,13 @@ class RoutineDetailView extends StatefulWidget {
 }
 
 /// Ejercicio de la rutina con sus series planificadas; `exercise` es null
-/// si ya no está en el catálogo local (caso límite de la 004).
-typedef _RoutineEntry = ({Exercise? exercise, List<RoutineSet> sets});
+/// si ya no está en el catálogo local (caso límite de la 004). `itemId` es el
+/// id estable de la fila rutina-ejercicio y se usa como key del widget.
+typedef _RoutineEntry = ({
+  String itemId,
+  Exercise? exercise,
+  List<RoutineSet> sets,
+});
 
 class _RoutineDetailViewState extends State<RoutineDetailView> {
   List<_RoutineEntry> _entries = const [];
@@ -59,7 +64,7 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
     final entries = <_RoutineEntry>[];
     for (final row in rows) {
       final sets = await routineRepository.routineSets(row.item.id);
-      entries.add((exercise: row.exercise, sets: sets));
+      entries.add((itemId: row.item.id, exercise: row.exercise, sets: sets));
     }
     if (!mounted) return;
     setState(() {
@@ -146,7 +151,7 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
                 }
                 final entry = _entries[index - 3];
                 return RepaintBoundary(
-                  key: ValueKey('routine-detail-exercise-${entry.exercise?.id ?? entryIndex}'),
+                  key: ValueKey('routine-detail-exercise-${entry.itemId}'),
                   child: _ExerciseCard(entry: entry, onExerciseChanged: _load),
                 );
               },

@@ -75,7 +75,7 @@ class UserConsentRepository {
     _grantedCache[consentKey] = true;
 
     await _enqueue('upsert', {
-      'consent_key': consentKey,
+      'consent_id': consentKey,
       'granted': true,
       'granted_at': nowMs,
       'revoked_at': null,
@@ -84,12 +84,25 @@ class UserConsentRepository {
   }
 
   /// Revoca un consentimiento (pone granted=0 y rellena revoked_at).
+  /// Usa la versión vigente del registro para mantener auditoría en sync.
   Future<void> revoke({
     required String localUserId,
     required String consentKey,
   }) async {
     final now = DateTime.now();
     final nowMs = now.millisecondsSinceEpoch ~/ 1000;
+
+    // Leer versión actual antes de revocar para mantenerla en el payload de sync.
+    String currentVersion = '';
+    final existing = await (_db.select(_db.userConsents)..where(
+          (t) =>
+              t.localUserId.equals(localUserId) &
+              t.consentKey.equals(consentKey),
+        ))
+        .getSingleOrNull();
+    if (existing != null) {
+      currentVersion = existing.version;
+    }
 
     await (_db.update(_db.userConsents)..where(
           (t) =>
@@ -107,11 +120,11 @@ class UserConsentRepository {
     _grantedCache[consentKey] = false;
 
     await _enqueue('upsert', {
-      'consent_key': consentKey,
+      'consent_id': consentKey,
       'granted': false,
       'granted_at': null,
       'revoked_at': nowMs,
-      'version': '',
+      'version': currentVersion,
     });
   }
 
@@ -150,7 +163,7 @@ class UserConsentRepository {
     return rows
         .map(
           (r) => {
-            'consent_key': r.consentKey,
+            'consent_id': r.consentKey,
             'granted': r.granted == 1,
             'granted_at': r.grantedAt,
             'revoked_at': r.revokedAt,

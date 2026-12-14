@@ -213,13 +213,13 @@ void main() {
 
     expect(payload, hasLength(2));
 
-    final c01 = payload.firstWhere((p) => p['consent_key'] == 'C-01');
+    final c01 = payload.firstWhere((p) => p['consent_id'] == 'C-01');
     expect(c01['granted'], isTrue);
     expect(c01['version'], 'terminos-v1.0');
     expect(c01['granted_at'], isNot(equals(null)));
     expect(c01['revoked_at'], equals(null));
 
-    final c02 = payload.firstWhere((p) => p['consent_key'] == 'C-02');
+    final c02 = payload.firstWhere((p) => p['consent_id'] == 'C-02');
     expect(c02['granted'], isFalse);
     expect(c02['version'], 'privacidad-v1.0');
     expect(c02['granted_at'], isNot(equals(null)));
@@ -255,7 +255,7 @@ void main() {
     expect(enqueued.first['operation'], 'upsert');
     expect(enqueued.first['table'], 'user_consents');
     final grantPayload = jsonDecode(enqueued.first['payload'] as String) as Map<String, dynamic>;
-    expect(grantPayload['consent_key'], 'C-04');
+    expect(grantPayload['consent_id'], 'C-04');
     expect(grantPayload['granted'], isTrue);
     expect(grantPayload['version'], 'notificaciones-v1.0');
 
@@ -268,7 +268,7 @@ void main() {
 
     expect(enqueued, hasLength(1));
     final revokePayload = jsonDecode(enqueued.first['payload'] as String) as Map<String, dynamic>;
-    expect(revokePayload['consent_key'], 'C-04');
+    expect(revokePayload['consent_id'], 'C-04');
     expect(revokePayload['granted'], isFalse);
     expect(revokePayload['revoked_at'], isNot(equals(null)));
 

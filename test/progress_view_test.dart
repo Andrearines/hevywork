@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/app/theme/app_theme.dart';
 import 'package:hevywork/data/local/database.dart';
@@ -16,6 +17,7 @@ import 'package:hevywork/data/repositories/routine_repository.dart';
 import 'package:hevywork/data/repositories/workout_repository.dart';
 import 'package:hevywork/data/sync/sync_engine.dart';
 import 'package:hevywork/domain/body_composition.dart';
+import 'package:hevywork/domain/providers/fatigue_providers.dart';
 import 'package:hevywork/domain/units.dart';
 import 'package:hevywork/main.dart';
 import 'package:hevywork/ui/theme/colors.dart';
@@ -78,9 +80,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: const Scaffold(body: ProgressView()),
+      ProviderScope(
+        overrides: [
+          fatigueRepositoryProvider.overrideWithValue(fatigueRepository),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: const Scaffold(body: ProgressView()),
+        ),
       ),
     );
     await tester.pump();
@@ -97,11 +104,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: const UnitSystemScope(
-          unitSystem: 'imperial',
-          child: Scaffold(body: ProgressView()),
+      ProviderScope(
+        overrides: [
+          fatigueRepositoryProvider.overrideWithValue(fatigueRepository),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: const UnitSystemScope(
+            unitSystem: 'imperial',
+            child: Scaffold(body: ProgressView()),
+          ),
         ),
       ),
     );
@@ -810,7 +822,7 @@ void main() {
     final measures = find.text('Medidas');
     await tester.dragUntilVisible(
       measures,
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -300),
     );
     await tester.pumpAndSettle();
@@ -820,7 +832,7 @@ void main() {
     final photos = find.text('Fotos de Progreso');
     await tester.dragUntilVisible(
       photos,
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -300),
     );
     await tester.pumpAndSettle();
@@ -892,7 +904,7 @@ void main() {
 
     await tester.dragUntilVisible(
       find.text('GRASA ESTIMADA'),
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
@@ -920,7 +932,7 @@ void main() {
 
     await tester.dragUntilVisible(
       find.text('GRASA ESTIMADA'),
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
@@ -948,7 +960,7 @@ void main() {
 
     await tester.dragUntilVisible(
       find.text('GRASA ESTIMADA'),
-      find.byType(ListView).first,
+      find.byType(CustomScrollView).first,
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
@@ -1040,7 +1052,7 @@ void main() {
 
       await tester.dragUntilVisible(
         find.text('Dorsales'),
-        find.byType(ListView).first,
+        find.byType(CustomScrollView).first,
         const Offset(0, -400),
       );
       await tester.pumpAndSettle();

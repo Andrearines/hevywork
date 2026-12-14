@@ -30,8 +30,13 @@ dependencies:
   muscle_mapper: ^1.2.0
   share_plus: ^11.0.0
   image_picker: ^1.2.4
+  riverpod: ^2.6.1
+  flutter_riverpod: ^2.6.1
+
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   drift_dev: ^2.35.1
@@ -59,6 +64,8 @@ flutter:
           weight: 500
         - asset: assets/fonts/Geist-SemiBold.ttf
           weight: 600
+        - asset: assets/fonts/Geist-SemiBold.ttf
+          weight: 700
   assets:
     - assets/
     - assets/images/

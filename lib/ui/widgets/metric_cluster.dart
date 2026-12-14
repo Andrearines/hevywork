@@ -113,9 +113,13 @@ class _ProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final target = value.clamp(0.0, 1.0).toDouble();
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value.clamp(0, 1)),
-      duration: const Duration(milliseconds: 500),
+      tween: Tween(begin: reduceMotion ? target : 0.0, end: target),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 500),
       curve: Curves.easeInOut,
       builder: (context, fraction, _) => ClipRRect(
         borderRadius: BorderRadius.circular(999),
