@@ -708,17 +708,38 @@ configuración con la que dibuja `MuscleMap`.
 
 ---
 
-### T-NOTIF-06 — Test E2E notificaciones: foreground + background + permission denied + toggles
-**FR**: FR-13..FR-19 | **SCR**: A-7 | **D**: D-004
+### T-NOTIF-06 — Test E2E notificaciones: foreground + background + permission denied + toggles ✅ **COMPLETADA en device físico (2026-12-15)**
+**FR**: FR-13..FR-19 | **SCR**: A-7 | **D**: D-004, D-NOTIF-10, D-NOTIF-16..21
 **Dependencias**: T-NOTIF-01..T-NOTIF-05
+
+**Estado de entrega**: **CERRADA 2026-12-15**. 4/4 casos ejecutados en device físico Android 16 (API 36) por ADB Wi-Fi, con callback real asertado y screenshot del panel por caso (`INTEGRATION_RESULTS.md`). La capa automatizada con *seam* se conserva (`rest_notifier_integration_test.dart` 28/28 + suite notificaciones 72/72). Decisiones D-NOTIF-18..23 aplicadas.
+
 **Archivos**:
-- `integration_test/notifications_e2e_test.dart` (nuevo)
-- `test/domain/services/rest_notifier_integration_test.dart` (nuevo)
+- `integration_test/notifications_e2e_test.dart` (ampliado con callback real, deduplicación, canal/details, reprogramación y ventana de captura; filtro `e2eCase`)
+- `test/domain/services/rest_notifier_integration_test.dart` (existe; 28/28, mantener)
+- `lib/domain/services/notification_service_impl.dart` (solo si hace falta exponer el stream de `onDidReceiveNotificationResponse` del plugin real al seam `NotificationPlatform`)
+- `integration_test/notifications_full_test.dart` (eliminar: duplicado de esta tarea, antes asignado a T-CLOSE-01; D-NOTIF-20)
+- `integration_test/run_notifications_e2e.sh` (orquestador host: permisos SO/alarma exacta por caso, `flutter drive` y captura ADB del panel)
+- `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/screenshots/notificaciones/caso{1,2,3,4}-panel.png` (screenshots reales)
+- `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/INTEGRATION_RESULTS.md` (evidencias: rutas de screenshots, modelo/SO del device y resultado de los 4 casos)
+
+**Requisitos de entorno (bloqueantes)**:
+- Device físico Android conectado por **ADB Wi-Fi** (`adb pair <ip:puerto>` + `adb connect <ip:puerto>`), verificado con `adb devices -l` y `flutter devices`. Sin device conectado no se ejecuta esta tarea (Q-NOTIF-03).
+- Permiso de notificaciones del SO concedido para la app en los casos 1, 2 y 4 (C-04 = true); caso 3 ejecuta con permiso denegado.
+- Comando: `flutter drive --profile --target=integration_test/notifications_e2e_test.dart -d <device-id>` (alternativa: `flutter test integration_test/notifications_e2e_test.dart -d <device-id>`).
 
 **Criterios de aceptación**:
-- **Given** app instalada en device/emulador físico (requerido para notificaciones reales)
-- **When** se ejecutan 4 casos: (1) foreground descanso done → suena, (2) background descanso done → suena, (3) permiso denegado → fallback, (4) toggles ON/OFF → respeta inmediato
-- **Then** todos los casos pasan; notificaciones recibidas verificadas via `flutter_local_notifications` callback + verificación visual en device; `integration_test` verde en CI (requiere device farm o device local)
+- **Given** app instalada en device físico Android conectado por ADB Wi-Fi con permiso SO concedido y `onDidReceiveNotificationResponse` registrado sobre el plugin real
+- **When** se ejecutan los 4 casos con `flutter drive --profile ... -d <device-id>`
+- **Then** los 4 casos pasan y, en cada caso, se aserta el evento recibido por el callback **y** se captura un screenshot del panel de notificaciones referenciado en `INTEGRATION_RESULTS.md`:
+  1. **Foreground**: `alertNow()` dispara exactamente 1 notificación en `rest_timer_v2` (alarma + vibración, `smallIcon` `@drawable/ic_stat_logo`, sin `largeIcon`); una segunda llamada con el mismo `timerKey` no genera evento (deduplicación); `resetAlertFlag` permite volver a disparar.
+  2. **Background**: `scheduleAt()` usa `zonedSchedule`/`exactAllowWhileIdle`; la notificación se entrega al instante exacto con la app en background y el callback recibe id/título/cuerpo; `cancel()` la retira.
+  3. **Permission denied / fallback**: con C-04 denegado en el SO, `fallbackAlert()` ejecuta `SystemSound.alert` + `HapticFeedback.heavyImpact()` sin excepción y el descanso continúa; se verifica auditiva/táctilmente en device y se documenta en `INTEGRATION_RESULTS.md` (sin notificación en bandeja).
+  4. **Toggles ON/OFF**: revocar/conceder C-05/C-06/C-07 cambia en la misma llamada el estado observado por `RestNotifier` (`applySettings` con valores frescos, canal recreado, pendientes reprogramados, notificación de prueba "Ajustes guardados" solo al habilitar C-05).
+- **And** `flutter test test/domain/services/rest_notifier_integration_test.dart` sigue en verde (28/28) y `flutter analyze --no-fatal-infos` sin errores/warnings en los archivos de la tarea.
+- **And** `INTEGRATION_RESULTS.md` registra modelo y versión de Android del device usado (cobertura de R-03, Android 14+).
+
+**Verificación realizada (2026-12-15)**: `adb devices -l` y `flutter devices` verificaron `moto edge 30 neo` (Android 16 / API 36) por ADB Wi-Fi antes de la ejecución. Los 4 casos se ejecutaron con `integration_test/run_notifications_e2e.sh` → **4/4 verdes en device real**, con screenshots en `screenshots/notificaciones/`. Resultado y limitaciones documentados en `INTEGRATION_RESULTS.md`. Q-NOTIF-03 resuelta.
 
 ---
 
@@ -731,7 +752,7 @@ configuración con la que dibuja `MuscleMap`.
 - `integration_test/performance_full_test.dart` (animaciones 6 áreas, 10 runs cada)
 - `integration_test/startup_full_test.dart` (cold start 20 runs, timeToInteractive)
 - `integration_test/skeleton_full_test.dart` (6 áreas, loading→data→error→retry)
-- `integration_test/notifications_full_test.dart` (4 casos)
+- `integration_test/notifications_e2e_test.dart` (4 casos; archivo consolidado en T-NOTIF-06, D-NOTIF-20)
 - `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/INTEGRATION_RESULTS.md` (output)
 
 **Criterios de aceptación**:
@@ -796,13 +817,13 @@ configuración con la que dibuja `MuscleMap`.
 | FR-10 | T-RIVER-03 |
 | FR-11 | T-RIVER-02 |
 | FR-12 | T-RIVER-04, T-PERF-03 |
-| FR-13 | T-NOTIF-02, T-NOTIF-06 |
-| FR-14 | T-NOTIF-01, T-NOTIF-06 |
-| FR-15 | T-NOTIF-03 |
-| FR-16 | T-NOTIF-02 |
-| FR-17 | T-NOTIF-05 |
-| FR-18 | T-LEGAL-05, T-NOTIF-01, T-NOTIF-04 |
-| FR-19 | T-LEGAL-03, T-LEGAL-05 |
+| FR-13 | T-NOTIF-02, T-NOTIF-06 (verificación foreground en device) |
+| FR-14 | T-NOTIF-01, T-NOTIF-06 (verificación canal en device) |
+| FR-15 | T-NOTIF-03, T-NOTIF-06 (verificación visual `smallIcon`) |
+| FR-16 | T-NOTIF-02, T-NOTIF-06 (verificación background en device) |
+| FR-17 | T-NOTIF-05, T-NOTIF-06 (verificación fallback en device) |
+| FR-18 | T-LEGAL-05, T-NOTIF-01, T-NOTIF-04, T-NOTIF-06 (toggles E2E) |
+| FR-19 | T-LEGAL-03, T-LEGAL-05, T-NOTIF-06 (permiso denegado E2E) |
 | FR-20 | T-SKEL-01..T-SKEL-08 |
 | FR-21 | T-SKEL-01 |
 | FR-22 | T-SKEL-01, T-ANIM-07 |
@@ -943,8 +964,7 @@ test/
 │   ├── performance_full_test.dart
 │   ├── startup_full_test.dart
 │   ├── skeleton_full_test.dart
-│   ├── notifications_e2e_test.dart
-│   └── notifications_full_test.dart
+│   └── notifications_e2e_test.dart (4 casos E2E; consolidado en T-NOTIF-06, D-NOTIF-20)
 └── core/logging/provider_logger_test.dart
 
 tool/

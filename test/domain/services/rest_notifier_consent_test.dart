@@ -9,10 +9,7 @@ import 'package:hevywork/domain/services/rest_notifier.dart';
 
 class FakeConsentService extends ConsentService {
   FakeConsentService()
-      : super(
-          FakeConsentRepository(),
-          localUserId: 'test-user',
-        );
+    : super(FakeConsentRepository(), localUserId: 'test-user');
 
   final Map<ConsentId, bool> _granted = {};
 
@@ -66,8 +63,8 @@ class FakeConsentRepository implements ConsentRepository {
 
   @override
   Future<List<Map<String, dynamic>>> getConsentsForSync(
-      String localUserId) async =>
-      [];
+    String localUserId,
+  ) async => [];
 }
 
 class FakeNotificationPlatform extends NotificationPlatform {
@@ -102,14 +99,17 @@ class FakeNotificationPlatform extends NotificationPlatform {
     required String title,
     required String body,
     required NotificationDetails details,
+    String? payload,
   }) async {
-    calls.add(_PendingCall(
-      method: 'show',
-      id: id,
-      title: title,
-      body: body,
-      details: details,
-    ));
+    calls.add(
+      _PendingCall(
+        method: 'show',
+        id: id,
+        title: title,
+        body: body,
+        details: details,
+      ),
+    );
   }
 
   @override
@@ -119,15 +119,18 @@ class FakeNotificationPlatform extends NotificationPlatform {
     required String body,
     required DateTime when,
     required NotificationDetails details,
+    String? payload,
   }) async {
-    calls.add(_PendingCall(
-      method: 'zonedSchedule',
-      id: id,
-      title: title,
-      body: body,
-      when: when,
-      details: details,
-    ));
+    calls.add(
+      _PendingCall(
+        method: 'zonedSchedule',
+        id: id,
+        title: title,
+        body: body,
+        when: when,
+        details: details,
+      ),
+    );
   }
 
   @override
@@ -255,7 +258,9 @@ class FakeNotificationService implements NotificationService {
   }
 
   @override
-  Future<void> cancel({String timerKey = NotificationService.legacyTimerKey}) async {
+  Future<void> cancel({
+    String timerKey = NotificationService.legacyTimerKey,
+  }) async {
     final id = RestNotifier.notificationIdFor(timerKey);
     await _platform.cancel(id);
   }
@@ -293,18 +298,21 @@ void main() {
       );
     }
 
-    test('C-05 not granted → alertNow does nothing (no sound, no notification)', () async {
-      // C-05 (restNotifications) = false
-      consent.setGranted(ConsentId.restNotifications, false);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'C-05 not granted → alertNow does nothing (no sound, no notification)',
+      () async {
+        // C-05 (restNotifications) = false
+        consent.setGranted(ConsentId.restNotifications, false);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      await notifier.alertNow(timerKey: 'test-rest-1');
+        await notifier.alertNow(timerKey: 'test-rest-1');
 
-      // No calls to platform
-      expect(platform.calls, isEmpty);
-    });
+        // No calls to platform
+        expect(platform.calls, isEmpty);
+      },
+    );
 
     test('C-05 granted + C-06 granted + C-07 granted → alertNow uses rest_timer_v2 with sound and vibration', () async {
       consent.setGranted(ConsentId.restNotifications, true);
@@ -320,24 +328,30 @@ void main() {
       final call = platform.calls.firstWhere((c) => c.method == 'show');
       expect(call.details?.android?.playSound, isTrue);
       expect(call.details?.android?.enableVibration, isTrue);
-      expect(call.details?.android?.channelId, NotificationService.restChannelId);
+      expect(
+        call.details?.android?.channelId,
+        NotificationService.restChannelId,
+      );
       expect(call.details?.iOS?.presentSound, isTrue);
     });
 
-    test('C-05 granted + C-06 NOT granted → alertNow silent (playSound=false)', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, false);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'C-05 granted + C-06 NOT granted → alertNow silent (playSound=false)',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, false);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      await notifier.alertNow(timerKey: 'test-rest-3');
+        await notifier.alertNow(timerKey: 'test-rest-3');
 
-      expect(platform.calls, isNotEmpty);
-      final call = platform.calls.firstWhere((c) => c.method == 'show');
-      expect(call.details?.android?.playSound, isFalse);
-      expect(call.details?.android?.enableVibration, isTrue);
-      expect(call.details?.iOS?.presentSound, isFalse);
-    });
+        expect(platform.calls, isNotEmpty);
+        final call = platform.calls.firstWhere((c) => c.method == 'show');
+        expect(call.details?.android?.playSound, isFalse);
+        expect(call.details?.android?.enableVibration, isTrue);
+        expect(call.details?.iOS?.presentSound, isFalse);
+      },
+    );
 
     test('C-05 granted + C-07 NOT granted → alertNow no vibration (enableVibration=false)', () async {
       consent.setGranted(ConsentId.restNotifications, true);
@@ -354,100 +368,126 @@ void main() {
       expect(call.details?.iOS?.presentSound, isTrue);
     });
 
-    test('C-05 not granted → scheduleAt does nothing (no zonedSchedule)', () async {
-      consent.setGranted(ConsentId.restNotifications, false);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'C-05 not granted → scheduleAt does nothing (no zonedSchedule)',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, false);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      await notifier.scheduleAt(
-        DateTime.now().add(const Duration(seconds: 60)),
-        timerKey: 'test-rest-5',
-      );
+        await notifier.scheduleAt(
+          DateTime.now().add(const Duration(seconds: 60)),
+          timerKey: 'test-rest-5',
+        );
 
-      expect(platform.calls.where((c) => c.method == 'zonedSchedule'), isEmpty);
-    });
+        expect(
+          platform.calls.where((c) => c.method == 'zonedSchedule'),
+          isEmpty,
+        );
+      },
+    );
 
-    test('C-05 granted → scheduleAt calls zonedSchedule with rest_timer_v2', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'C-05 granted → scheduleAt calls zonedSchedule with rest_timer_v2',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      final when = DateTime.now().add(const Duration(seconds: 60));
-      await notifier.scheduleAt(when, timerKey: 'test-rest-6');
+        final when = DateTime.now().add(const Duration(seconds: 60));
+        await notifier.scheduleAt(when, timerKey: 'test-rest-6');
 
-      expect(platform.calls.where((c) => c.method == 'zonedSchedule'), isNotEmpty);
-      final call = platform.calls.firstWhere((c) => c.method == 'zonedSchedule');
-      expect(call.details?.android?.channelId, NotificationService.restChannelId);
-      expect(call.details?.android?.playSound, isTrue);
-      expect(call.details?.android?.enableVibration, isTrue);
-      expect(call.when, when);
-    });
+        expect(
+          platform.calls.where((c) => c.method == 'zonedSchedule'),
+          isNotEmpty,
+        );
+        final call = platform.calls.firstWhere(
+          (c) => c.method == 'zonedSchedule',
+        );
+        expect(
+          call.details?.android?.channelId,
+          NotificationService.restChannelId,
+        );
+        expect(call.details?.android?.playSound, isTrue);
+        expect(call.details?.android?.enableVibration, isTrue);
+        expect(call.when, when);
+      },
+    );
 
-    test('Real-time revocation of C-05 → subsequent alertNow stops sounding', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'Real-time revocation of C-05 → subsequent alertNow stops sounding',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      // First alert with consent granted
-      await notifier.alertNow(timerKey: 'test-rest-7a');
-      final firstCallCount = platform.calls.length;
-      expect(firstCallCount, greaterThan(0));
+        // First alert with consent granted
+        await notifier.alertNow(timerKey: 'test-rest-7a');
+        final firstCallCount = platform.calls.length;
+        expect(firstCallCount, greaterThan(0));
 
-      // Revoke C-05 in real time
-      consent.setGranted(ConsentId.restNotifications, false);
-      await syncSettings();
+        // Revoke C-05 in real time
+        consent.setGranted(ConsentId.restNotifications, false);
+        await syncSettings();
 
-      // Reset alert flag for new rest period
-      notifier.resetAlertFlag(timerKey: 'test-rest-7b');
+        // Reset alert flag for new rest period
+        notifier.resetAlertFlag(timerKey: 'test-rest-7b');
 
-      // Second alert should do nothing
-      await notifier.alertNow(timerKey: 'test-rest-7b');
-      expect(platform.calls.length, firstCallCount);
-    });
+        // Second alert should do nothing
+        await notifier.alertNow(timerKey: 'test-rest-7b');
+        expect(platform.calls.length, firstCallCount);
+      },
+    );
 
-    test('Real-time revocation of C-06 → subsequent alertNow becomes silent', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'Real-time revocation of C-06 → subsequent alertNow becomes silent',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      await notifier.alertNow(timerKey: 'test-rest-8a');
-      final firstCall = platform.calls.firstWhere((c) => c.method == 'show');
-      expect(firstCall.details?.android?.playSound, isTrue);
+        await notifier.alertNow(timerKey: 'test-rest-8a');
+        final firstCall = platform.calls.firstWhere((c) => c.method == 'show');
+        expect(firstCall.details?.android?.playSound, isTrue);
 
-      // Revoke C-06 in real time
-      consent.setGranted(ConsentId.restSound, false);
-      await syncSettings();
+        // Revoke C-06 in real time
+        consent.setGranted(ConsentId.restSound, false);
+        await syncSettings();
 
-      notifier.resetAlertFlag(timerKey: 'test-rest-8b');
-      await notifier.alertNow(timerKey: 'test-rest-8b');
+        notifier.resetAlertFlag(timerKey: 'test-rest-8b');
+        await notifier.alertNow(timerKey: 'test-rest-8b');
 
-      final secondCall = platform.calls.lastWhere((c) => c.method == 'show');
-      expect(secondCall.details?.android?.playSound, isFalse);
-    });
+        final secondCall = platform.calls.lastWhere((c) => c.method == 'show');
+        expect(secondCall.details?.android?.playSound, isFalse);
+      },
+    );
 
-    test('Real-time grant of C-05 → subsequent alertNow starts sounding', () async {
-      consent.setGranted(ConsentId.restNotifications, false);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'Real-time grant of C-05 → subsequent alertNow starts sounding',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, false);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      // First alert with consent denied
-      await notifier.alertNow(timerKey: 'test-rest-9a');
-      expect(platform.calls.where((c) => c.method == 'show'), isEmpty);
+        // First alert with consent denied
+        await notifier.alertNow(timerKey: 'test-rest-9a');
+        expect(platform.calls.where((c) => c.method == 'show'), isEmpty);
 
-      // Grant C-05 in real time
-      consent.setGranted(ConsentId.restNotifications, true);
-      await syncSettings();
+        // Grant C-05 in real time
+        consent.setGranted(ConsentId.restNotifications, true);
+        await syncSettings();
 
-      notifier.resetAlertFlag(timerKey: 'test-rest-9b');
-      await notifier.alertNow(timerKey: 'test-rest-9b');
+        notifier.resetAlertFlag(timerKey: 'test-rest-9b');
+        await notifier.alertNow(timerKey: 'test-rest-9b');
 
-      expect(platform.calls.where((c) => c.method == 'show'), isNotEmpty);
-    });
+        expect(platform.calls.where((c) => c.method == 'show'), isNotEmpty);
+      },
+    );
 
     test('Fallback without NotificationService → direct plugin still respects consent gates', () async {
       // Notifier without NotificationService
@@ -471,39 +511,47 @@ void main() {
       // Should not throw
     });
 
-    test('scheduleAt respects C-06/C-07 for sound/vibration in background', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, false);
-      consent.setGranted(ConsentId.restVibration, false);
-      await syncSettings();
+    test(
+      'scheduleAt respects C-06/C-07 for sound/vibration in background',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, false);
+        consent.setGranted(ConsentId.restVibration, false);
+        await syncSettings();
 
-      final when = DateTime.now().add(const Duration(seconds: 30));
-      await notifier.scheduleAt(when, timerKey: 'test-rest-13');
+        final when = DateTime.now().add(const Duration(seconds: 30));
+        await notifier.scheduleAt(when, timerKey: 'test-rest-13');
 
-      final call = platform.calls.firstWhere((c) => c.method == 'zonedSchedule');
-      expect(call.details?.android?.playSound, isFalse);
-      expect(call.details?.android?.enableVibration, isFalse);
-      expect(call.details?.iOS?.presentSound, isFalse);
-    });
+        final call = platform.calls.firstWhere(
+          (c) => c.method == 'zonedSchedule',
+        );
+        expect(call.details?.android?.playSound, isFalse);
+        expect(call.details?.android?.enableVibration, isFalse);
+        expect(call.details?.iOS?.presentSound, isFalse);
+      },
+    );
 
-    test('alertNow deduplicates per timerKey via _alertDismissed flag', () async {
-      consent.setGranted(ConsentId.restNotifications, true);
-      consent.setGranted(ConsentId.restSound, true);
-      consent.setGranted(ConsentId.restVibration, true);
-      await syncSettings();
+    test(
+      'alertNow deduplicates per timerKey via _alertDismissed flag',
+      () async {
+        consent.setGranted(ConsentId.restNotifications, true);
+        consent.setGranted(ConsentId.restSound, true);
+        consent.setGranted(ConsentId.restVibration, true);
+        await syncSettings();
 
-      await notifier.alertNow(timerKey: 'test-rest-14');
-      final firstCount = platform.calls.length;
+        await notifier.alertNow(timerKey: 'test-rest-14');
+        final firstCount = platform.calls.length;
 
-      // Second call with same timerKey should be no-op
-      await notifier.alertNow(timerKey: 'test-rest-14');
-      expect(platform.calls.length, firstCount);
+        // Second call with same timerKey should be no-op
+        await notifier.alertNow(timerKey: 'test-rest-14');
+        expect(platform.calls.length, firstCount);
 
-      // After resetAlertFlag, should fire again
-      notifier.resetAlertFlag(timerKey: 'test-rest-14');
-      await notifier.alertNow(timerKey: 'test-rest-14');
-      expect(platform.calls.length, greaterThan(firstCount));
-    });
+        // After resetAlertFlag, should fire again
+        notifier.resetAlertFlag(timerKey: 'test-rest-14');
+        await notifier.alertNow(timerKey: 'test-rest-14');
+        expect(platform.calls.length, greaterThan(firstCount));
+      },
+    );
 
     test('notificationIdFor is stable and uses FNV-1a (matches spec 016)', () {
       expect(RestNotifier.notificationIdFor('legacy-workout'), 1);

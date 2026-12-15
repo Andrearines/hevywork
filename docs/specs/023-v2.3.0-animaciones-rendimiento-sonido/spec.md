@@ -117,7 +117,7 @@ Atleta que entrena con la app en móvil/tablet:
 
 - **FR-13**: CUANDO el timer de descanso alcanza `done` con app en **foreground**, EL SISTEMA invoca `RestNotifier.alertNow()` **exactamente una vez** por descanso, usando canal `rest_timer_v2` (spec 016 RF-1).
 - **FR-14**: EL CANAL `rest_timer_v2` usa **sonido del sistema** en stream alarma: Android `AudioAttributesUsage.ALARM` + `Importance.HIGH` + `Priority.HIGH` + `playSound: true` + `enableVibration: true`; iOS `presentSound: true` (default). **No asset personalizado** (Q-007 cerrada).
-- **FR-15**: LA NOTIFICACIÓN muestra **`smallIcon` = `assets/images/logo.png`** (app icon). **No `largeIcon`**.
+- **FR-15**: LA NOTIFICACIÓN muestra **`smallIcon` = `@drawable/ic_stat_logo`** (vectorial monocromo blanco, constante `NotificationService.restSmallIcon`; corrige el literal inicial `assets/images/logo.png` según D-NOTIF-10 / Q-NOTIF-01, validado en T-NOTIF-03). En iOS usa la plantilla del app icon. **No `largeIcon`**.
 - **FR-16**: CUANDO la app pasa a **background** con descanso en curso, EL SISTEMA programa `zonedSchedule` al instante exacto con los mismos `NotificationDetails` (canal `rest_timer_v2`), y lo cancela al reanudar (spec 016 RF-3).
 - **FR-17**: SI el plugin no está disponible / permiso denegado / plataforma sin soporte, EL AVISO degrada a `SystemSound.play(SystemSoundType.alert)` + `HapticFeedback.heavyImpact()` sin excepciones ni romper el descanso (spec 016 RF-4).
 - **FR-18**: LOS TOGGLES en **Ajustes → Notificaciones** (C-05, C-06, C-07) controlan: avisos on/off, sonido on/off, vibración on/off. Cambio inmediato → actualiza canal/pending notifications.

@@ -261,10 +261,12 @@ flowchart TD
 |-------|-------------|------------|
 | **T-NOTIF-01** | `NotificationService`: configuración canal `rest_timer_v2`, permisos, `applySettings(toggles)` | Servicio testeable, sin UI |
 | **T-NOTIF-02** | Integrar `ConsentService` gates en `RestNotifier`: `if (!consent.has(C-05)) return;` | Foreground/background respetan consentimiento |
-| **T-NOTIF-03** | `smallIcon = assets/images/logo.png` en `AndroidNotificationDetails` + iOS `UNNotificationAttachment` | Icono visible en barra estado |
+| **T-NOTIF-03** | `smallIcon = @drawable/ic_stat_logo` (vectorial monocromo) + iOS plantilla app icon, sin `largeIcon` | Icono visible en barra estado |
 | **T-NOTIF-04** | Ajustes → Notificaciones: toggles C-05, C-06, C-07 + enlace SO | UI funcional, cambios inmediatos |
 | **T-NOTIF-05** | Fallback FR-17: `SystemSound` + `HapticFeedback` si plugin/no permiso | Verificado en device sin permisos |
-| **T-NOTIF-06** | Test E2E: foreground + background + permission denied + toggles | `integration_test` verde |
+| **T-NOTIF-06** | Test E2E: foreground + background + permission denied + toggles (✅ completada en device 2026-12-15) | 4/4 casos verdes en device físico (ADB Wi-Fi) + callback real + screenshots; `notifications_e2e_test.dart` consolidado |
+
+> **Estrategia de verificación T-NOTIF-06 (decidida 2026-12-15)**: device físico Android por ADB Wi-Fi; `onDidReceiveNotificationResponse` real asertado en el E2E; screenshot del panel de notificaciones por caso, referenciado desde `INTEGRATION_RESULTS.md`; `integration_test/notifications_full_test.dart` se consolida en `notifications_e2e_test.dart` y T-CLOSE-01 solo invoca el archivo consolidado. Ver D-NOTIF-18..21 y Q-NOTIF-03 en `memory.md`.
 
 ### Fase 6 — Cierre y verificación
 

@@ -80,6 +80,7 @@ class FakeNotificationPlatform implements NotificationPlatform {
     required String title,
     required String body,
     required NotificationDetails details,
+    String? payload,
   }) async {
     shows.add(ShowCall(id: id, title: title, body: body, details: details));
   }
@@ -91,6 +92,7 @@ class FakeNotificationPlatform implements NotificationPlatform {
     required String body,
     required DateTime when,
     required NotificationDetails details,
+    String? payload,
   }) async {
     schedules.add(
       ScheduleCall(

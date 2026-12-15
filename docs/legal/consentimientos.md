@@ -1,9 +1,9 @@
 # Consentimientos y Flujos de Consentimiento — hevywork
 
-> **BORRADOR PENDIENTE DE APROBACIÓN** — Especifica los consentimientos que la app debe recoger, cuándo, cómo, y qué implica cada uno. Base para implementación en v2.3.0.
+> **APROBADO POR EL USUARIO** — Especifica los consentimientos que la app debe recoger, cuándo, cómo, y qué implica cada uno. Base para implementación en v2.3.0.
 
 **Versión**: 1.0 (v2.3.0)
-**Fecha**: [PENDIENTE]
+**Estado**: Aprobado (registro en `memory.md`, spec 023)
 
 ---
 

@@ -56,10 +56,7 @@ class RestNotifier implements RestNotificationService {
     return id < 2 ? id + 2 : id;
   }
 
-  RestNotifier({
-    required this._consent,
-    this._notificationService,
-  });
+  RestNotifier({required this._consent, this._notificationService});
 
   /// Programa la notificación local para el instante [when].
   /// Solo programa si C-05 (restNotifications) está concedido.
@@ -161,20 +158,7 @@ class RestNotifier implements RestNotificationService {
     final soundEnabled = await _consent.has(ConsentId.restSound);
     final vibrationEnabled = await _consent.has(ConsentId.restVibration);
 
-    // Primero intenta SystemSound + HapticFeedback
-    try {
-      if (soundEnabled) {
-        await SystemSound.play(SystemSoundType.alert);
-      }
-      if (vibrationEnabled) {
-        await HapticFeedback.vibrate();
-      }
-      return;
-    } catch (_) {
-      // Fallback: notificación local con canal rest_timer_v2
-    }
-
-    // Fallback usando NotificationService si está inyectado, o plugin directo
+    // Notificación en foreground con canal rest_timer_v2; SystemSound es fallback.
     if (_notificationService != null) {
       try {
         await _notificationService.applySettings(
@@ -218,8 +202,20 @@ class RestNotifier implements RestNotificationService {
         body: 'Reanuda tu sesión',
         notificationDetails: details,
       );
+      return;
     } catch (_) {
       // Silenciar si nada funciona: el descanso y la sesión nunca rompen.
+    }
+
+    try {
+      if (soundEnabled) {
+        await SystemSound.play(SystemSoundType.alert);
+      }
+      if (vibrationEnabled) {
+        await HapticFeedback.vibrate();
+      }
+    } catch (_) {
+      // El descanso continúa aunque el aviso degrade falle.
     }
   }
 

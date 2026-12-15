@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hevywork/domain/services/notification_service.dart';
@@ -20,6 +22,7 @@ abstract class NotificationPlatform {
     required String title,
     required String body,
     required NotificationDetails details,
+    String? payload,
   });
 
   Future<void> zonedSchedule({
@@ -28,15 +31,30 @@ abstract class NotificationPlatform {
     required String body,
     required DateTime when,
     required NotificationDetails details,
+    String? payload,
   });
 
   Future<void> cancel(int id);
 }
 
-class FlutterLocalNotificationPlatform implements NotificationPlatform {
+/// Contrato opcional para plataformas que exponen las respuestas del plugin
+/// `onDidReceiveNotificationResponse` (D-NOTIF-21). Se mantiene separado de
+/// [NotificationPlatform] para no romper los fakes que usan `implements`.
+abstract class NotificationResponseSource {
+  Stream<NotificationResponse> get notificationResponses;
+}
+
+class FlutterLocalNotificationPlatform
+    implements NotificationPlatform, NotificationResponseSource {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  final StreamController<NotificationResponse> _notificationResponses =
+      StreamController<NotificationResponse>.broadcast();
   bool _timezonesReady = false;
+
+  @override
+  Stream<NotificationResponse> get notificationResponses =>
+      _notificationResponses.stream;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
@@ -46,7 +64,10 @@ class FlutterLocalNotificationPlatform implements NotificationPlatform {
   @override
   Future<void> initialize(InitializationSettings settings) async {
     _ensureTimezones();
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: _notificationResponses.add,
+    );
   }
 
   @override
@@ -86,11 +107,13 @@ class FlutterLocalNotificationPlatform implements NotificationPlatform {
     required String title,
     required String body,
     required NotificationDetails details,
+    String? payload,
   }) async {
     await _plugin.show(
       id: id,
       title: title,
       body: body,
+      payload: payload,
       notificationDetails: details,
     );
   }
@@ -102,12 +125,14 @@ class FlutterLocalNotificationPlatform implements NotificationPlatform {
     required String body,
     required DateTime when,
     required NotificationDetails details,
+    String? payload,
   }) async {
     _ensureTimezones();
     await _plugin.zonedSchedule(
       id: id,
       title: title,
       body: body,
+      payload: payload,
       scheduledDate: tz.TZDateTime.from(when, tz.UTC),
       notificationDetails: details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -154,6 +179,13 @@ class NotificationServiceImpl implements NotificationService {
   late final NotificationPlatform _platform;
   late final Future<void> Function() _openSystemSettings;
   final Map<int, _PendingNotification> _pending = {};
+
+  /// Eventos de respuesta a notificaciones (tap del usuario) expuestos
+  /// por el plugin real a través del seam (D-NOTIF-21).
+  Stream<NotificationResponse> get notificationResponses =>
+      _platform is NotificationResponseSource
+      ? (_platform as NotificationResponseSource).notificationResponses
+      : const Stream<NotificationResponse>.empty();
 
   bool _ready = false;
   bool _channelCreated = false;
@@ -233,6 +265,7 @@ class NotificationServiceImpl implements NotificationService {
       body: body,
       when: when,
       details: _details(),
+      payload: timerKey,
     );
   }
 
@@ -248,6 +281,7 @@ class NotificationServiceImpl implements NotificationService {
       title: title,
       body: body,
       details: _details(),
+      payload: timerKey,
     );
   }
 
@@ -297,6 +331,7 @@ class NotificationServiceImpl implements NotificationService {
         body: notification.body,
         when: notification.when,
         details: _details(),
+        payload: notification.timerKey,
       );
     }
   }
