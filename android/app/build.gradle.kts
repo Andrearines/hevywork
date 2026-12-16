@@ -18,6 +18,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Disable asset compression to avoid Cruncher failures on JPEG assets
+    aaptOptions {
+        noCompress("jpg", "jpeg", "png")
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.hevywork"

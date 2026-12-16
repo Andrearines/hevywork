@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hevywork/data/local/database.dart';
 import 'package:hevywork/data/sync/sync_engine.dart';
 import 'package:hevywork/data/repositories/profile_repository.dart';
+import 'package:hevywork/data/repositories/goal_repository.dart';
+import 'package:hevywork/data/repositories/body_metric_repository.dart';
+import 'package:hevywork/data/repositories/photo_repository.dart';
 
 /// Provider de la base de datos local Drift (AppDatabase).
 /// Se sobrescribe en main.dart con la instancia global `localDb`.
@@ -45,5 +48,81 @@ final currentLocalUserIdProvider = Provider<String>((ref) {
   // Este provider existe para tipado; el uso real es vía `localUserIdProvider` stream.
   throw UnimplementedError(
     'Use localUserIdProvider stream or await profileRepository.current() for localUserId',
+  );
+});
+
+/// App settings derived from the local profile.
+/// Includes unit system, sex, height, display name, etc.
+class AppSettings {
+  const AppSettings({
+    required this.unitSystem,
+    this.sex,
+    this.heightCm,
+    this.displayName,
+    this.avatarUrl,
+  });
+
+  final String unitSystem;
+  final String? sex;
+  final double? heightCm;
+  final String? displayName;
+  final String? avatarUrl;
+
+  AppSettings copyWith({
+    String? unitSystem,
+    String? sex,
+    double? heightCm,
+    String? displayName,
+    String? avatarUrl,
+  }) {
+    return AppSettings(
+      unitSystem: unitSystem ?? this.unitSystem,
+      sex: sex ?? this.sex,
+      heightCm: heightCm ?? this.heightCm,
+      displayName: displayName ?? this.displayName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+    );
+  }
+}
+
+/// Provider for user settings (unit system, sex, height, etc.).
+/// Derived from profile; lazy-loaded with autoDispose.
+final settingsProvider = FutureProvider.autoDispose<AppSettings>((ref) async {
+  final profileRepository = ref.watch(profileRepositoryProvider);
+  final profile = await profileRepository.current();
+  return AppSettings(
+    unitSystem: profile.unitSystem,
+    sex: profile.sex,
+    heightCm: profile.heightCm,
+    displayName: profile.displayName,
+    avatarUrl: profile.avatarUrl,
+  );
+});
+
+/// Provider for just the unit system (metric/imperial).
+/// Used by UnitSystemScope and other widgets.
+final unitSystemProvider = Provider.autoDispose<String>((ref) {
+  final settings = ref.watch(settingsProvider).value;
+  return settings?.unitSystem ?? 'metric';
+});
+
+/// Provider for the goal repository instance.
+final goalRepositoryProvider = Provider<GoalRepository>((ref) {
+  throw UnimplementedError(
+    'goalRepositoryProvider must be overridden in main.dart with the global goalRepository instance',
+  );
+});
+
+/// Provider for the body metric repository instance.
+final bodyMetricRepositoryProvider = Provider<BodyMetricRepository>((ref) {
+  throw UnimplementedError(
+    'bodyMetricRepositoryProvider must be overridden in main.dart with the global bodyMetricRepository instance',
+  );
+});
+
+/// Provider for the photo repository instance.
+final photoRepositoryProvider = Provider<PhotoRepository>((ref) {
+  throw UnimplementedError(
+    'photoRepositoryProvider must be overridden in main.dart with the global photoRepository instance',
   );
 });

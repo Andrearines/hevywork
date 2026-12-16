@@ -122,8 +122,6 @@ void main() {
   }) async {
     Widget home = ExerciseInfoView(
       exercise: target ?? exercise,
-      database: localDb,
-      workoutRepository: WorkoutRepository(localDb),
     );
     if (unitSystem != null) {
       home = UnitSystemScope(unitSystem: unitSystem, child: home);

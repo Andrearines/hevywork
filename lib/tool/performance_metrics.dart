@@ -25,7 +25,8 @@ class FrameTimingCollector {
   List<ui.FrameTiming> get allTimings => List.unmodifiable(_timings);
 
   /// Timings for the current run only.
-  List<ui.FrameTiming> get currentRunTimings => List.unmodifiable(_currentRunTimings);
+  List<ui.FrameTiming> get currentRunTimings =>
+      List.unmodifiable(_currentRunTimings);
 
   /// Starts collecting frame timings.
   void start() {
@@ -39,7 +40,9 @@ class FrameTimingCollector {
   List<ui.FrameTiming> stop() {
     if (!_isCollecting) return [];
     _isCollecting = false;
-    IntegrationTestWidgetsFlutterBinding.instance.removeTimingsCallback(_collect);
+    IntegrationTestWidgetsFlutterBinding.instance.removeTimingsCallback(
+      _collect,
+    );
     final runTimings = List<ui.FrameTiming>.from(_currentRunTimings);
     _timings.addAll(_currentRunTimings);
     _currentRunTimings.clear();
@@ -93,14 +96,19 @@ class DeviceInfoProvider {
 
       // Try to get RAM from /proc/meminfo
       try {
-        final result = await Process.run('adb', ['shell', 'cat', '/proc/meminfo']);
+        final result = await Process.run('adb', [
+          'shell',
+          'cat',
+          '/proc/meminfo',
+        ]);
         if (result.exitCode == 0) {
           final lines = (result.stdout as String).split('\n');
           for (final line in lines) {
             if (line.startsWith('MemTotal:')) {
               final parts = line.split(RegExp(r'\s+'));
               if (parts.length >= 2) {
-                totalRamBytes = int.tryParse(parts[1])! * 1024; // Convert KB to bytes
+                totalRamBytes =
+                    int.tryParse(parts[1])! * 1024; // Convert KB to bytes
               }
               break;
             }
@@ -165,14 +173,14 @@ class DeviceInfo {
   }) : timestamp = timestamp ?? DateTime.now().toUtc();
 
   Map<String, dynamic> toJson() => {
-        'platform': platform,
-        'model': model,
-        'osVersion': osVersion,
-        'apiLevel': apiLevel,
-        'totalRamBytes': totalRamBytes,
-        'flutterVersion': flutterVersion,
-        'timestamp': timestamp.toIso8601String(),
-      };
+    'platform': platform,
+    'model': model,
+    'osVersion': osVersion,
+    'apiLevel': apiLevel,
+    'totalRamBytes': totalRamBytes,
+    'flutterVersion': flutterVersion,
+    'timestamp': timestamp.toIso8601String(),
+  };
 
   @override
   String toString() =>
@@ -223,15 +231,22 @@ class PercentileCalculator {
   /// Calculates mean (average) from a list of values.
   static double mean(List<num> values) {
     if (values.isEmpty) return 0.0;
-    return values.reduce((a, b) => a + b) / values.length;
+    num sum = 0;
+    for (final v in values) {
+      sum += v;
+    }
+    return sum / values.length;
   }
 
   /// Calculates standard deviation from a list of values.
   static double stdDev(List<num> values) {
     if (values.length < 2) return 0.0;
     final m = mean(values);
-    final variance = values.map((v) => math.pow(v - m, 2)).reduce((a, b) => a + b) / values.length;
-    return math.sqrt(variance);
+    num sumSq = 0;
+    for (final v in values) {
+      sumSq += math.pow(v - m, 2) as num;
+    }
+    return math.sqrt(sumSq / values.length);
   }
 }
 
@@ -281,15 +296,22 @@ class AreaMeasurement {
   int get jankFrames => _totalTimes.where((t) => t > 16.0).length;
 
   /// Percentage of jank frames.
-  double get jankPercent => _totalTimes.isEmpty ? 0.0 : (jankFrames / _totalTimes.length * 100);
+  double get jankPercent =>
+      _totalTimes.isEmpty ? 0.0 : (jankFrames / _totalTimes.length * 100);
 
   /// Total frames measured.
   int get frameCount => timings.length;
 
-  List<double> get _buildTimes => timings.map((t) => t.buildDuration.inMicroseconds / 1000.0).toList();
-  List<double> get _rasterTimes => timings.map((t) => t.rasterDuration.inMicroseconds / 1000.0).toList();
+  List<double> get _buildTimes =>
+      timings.map((t) => t.buildDuration.inMicroseconds / 1000.0).toList();
+  List<double> get _rasterTimes =>
+      timings.map((t) => t.rasterDuration.inMicroseconds / 1000.0).toList();
   List<double> get _totalTimes => timings
-      .map((t) => (t.buildDuration.inMicroseconds + t.rasterDuration.inMicroseconds) / 1000.0)
+      .map(
+        (t) =>
+            (t.buildDuration.inMicroseconds + t.rasterDuration.inMicroseconds) /
+            1000.0,
+      )
       .toList();
 
   double _percentileMs(List<double> values, double percentile) {
@@ -299,23 +321,23 @@ class AreaMeasurement {
   }
 
   Map<String, dynamic> toJson() => {
-        'area': area,
-        'runIndex': runIndex,
-        'isWarmup': isWarmup,
-        'frameCount': frameCount,
-        'buildTimeP50Ms': buildTimeP50Ms,
-        'buildTimeP95Ms': buildTimeP95Ms,
-        'rasterTimeP50Ms': rasterTimeP50Ms,
-        'rasterTimeP95Ms': rasterTimeP95Ms,
-        'totalTimeP50Ms': totalTimeP50Ms,
-        'totalTimeP95Ms': totalTimeP95Ms,
-        'fpsP50': fpsP50,
-        'fpsP95': fpsP95,
-        'jankFrames': jankFrames,
-        'jankPercent': jankPercent,
-        'memoryRssBytes': memoryRssBytes,
-        'deviceInfo': deviceInfo.toJson(),
-      };
+    'area': area,
+    'runIndex': runIndex,
+    'isWarmup': isWarmup,
+    'frameCount': frameCount,
+    'buildTimeP50Ms': buildTimeP50Ms,
+    'buildTimeP95Ms': buildTimeP95Ms,
+    'rasterTimeP50Ms': rasterTimeP50Ms,
+    'rasterTimeP95Ms': rasterTimeP95Ms,
+    'totalTimeP50Ms': totalTimeP50Ms,
+    'totalTimeP95Ms': totalTimeP95Ms,
+    'fpsP50': fpsP50,
+    'fpsP95': fpsP95,
+    'jankFrames': jankFrames,
+    'jankPercent': jankPercent,
+    'memoryRssBytes': memoryRssBytes,
+    'deviceInfo': deviceInfo.toJson(),
+  };
 }
 
 /// Aggregated results for a single area across all measured runs.
@@ -377,17 +399,17 @@ class AreaResult {
   bool get passes => fpsP95 >= 55.0;
 
   Map<String, dynamic> toJson() => {
-        'area': area,
-        'deviceInfo': deviceInfo.toJson(),
-        'fpsP50': fpsP50,
-        'fpsP95': fpsP95,
-        'buildTimeP95Ms': buildTimeP95Ms,
-        'rasterTimeP95Ms': rasterTimeP95Ms,
-        'avgJankPercent': avgJankPercent,
-        'avgMemoryMb': avgMemoryMb,
-        'passes': passes,
-        'runs': measurements.map((m) => m.toJson()).toList(),
-      };
+    'area': area,
+    'deviceInfo': deviceInfo.toJson(),
+    'fpsP50': fpsP50,
+    'fpsP95': fpsP95,
+    'buildTimeP95Ms': buildTimeP95Ms,
+    'rasterTimeP95Ms': rasterTimeP95Ms,
+    'avgJankPercent': avgJankPercent,
+    'avgMemoryMb': avgMemoryMb,
+    'passes': passes,
+    'runs': measurements.map((m) => m.toJson()).toList(),
+  };
 }
 
 /// Exports performance results to JSON and Markdown formats.
@@ -400,7 +422,9 @@ class PerformanceReporter {
     required this.results,
     required this.deviceInfo,
     String? testSessionId,
-  }) : testSessionId = testSessionId ?? DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
+  }) : testSessionId =
+           testSessionId ??
+           DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
 
   /// Exports all results to a JSON file.
   Future<File> exportJson(Directory outputDir) async {
@@ -424,8 +448,12 @@ class PerformanceReporter {
     buffer.writeln('');
     buffer.writeln('**Session ID:** $testSessionId');
     buffer.writeln('**Device:** ${deviceInfo.model} (${deviceInfo.platform})');
-    buffer.writeln('**OS:** ${deviceInfo.osVersion} (API ${deviceInfo.apiLevel})');
-    buffer.writeln('**RAM:** ${deviceInfo.totalRamBytes != null ? '${(deviceInfo.totalRamBytes! / 1e9).toStringAsFixed(1)} GB' : 'unknown'}');
+    buffer.writeln(
+      '**OS:** ${deviceInfo.osVersion} (API ${deviceInfo.apiLevel})',
+    );
+    buffer.writeln(
+      '**RAM:** ${deviceInfo.totalRamBytes != null ? '${(deviceInfo.totalRamBytes! / 1e9).toStringAsFixed(1)} GB' : 'unknown'}',
+    );
     buffer.writeln('**Flutter:** ${deviceInfo.flutterVersion}');
     buffer.writeln('**Date:** ${deviceInfo.timestamp.toIso8601String()}');
     buffer.writeln('');
@@ -435,12 +463,17 @@ class PerformanceReporter {
     // Summary table
     buffer.writeln('## Summary (p95 FPS per Area)');
     buffer.writeln('');
-    buffer.writeln('| Area | p50 FPS | p95 FPS | Build p95 (ms) | Raster p95 (ms) | Jank % | Memory (MB) | Pass |');
-    buffer.writeln('|------|---------|---------|----------------|-----------------|--------|-------------|------|');
+    buffer.writeln(
+      '| Area | p50 FPS | p95 FPS | Build p95 (ms) | Raster p95 (ms) | Jank % | Memory (MB) | Pass |',
+    );
+    buffer.writeln(
+      '|------|---------|---------|----------------|-----------------|--------|-------------|------|',
+    );
     for (final r in results) {
       final pass = r.passes ? '✅' : '❌';
       buffer.writeln(
-          '| ${r.area} | ${r.fpsP50.toStringAsFixed(1)} | ${r.fpsP95.toStringAsFixed(1)} | ${r.buildTimeP95Ms.toStringAsFixed(2)} | ${r.rasterTimeP95Ms.toStringAsFixed(2)} | ${r.avgJankPercent.toStringAsFixed(1)}% | ${r.avgMemoryMb.toStringAsFixed(1)} | $pass |');
+        '| ${r.area} | ${r.fpsP50.toStringAsFixed(1)} | ${r.fpsP95.toStringAsFixed(1)} | ${r.buildTimeP95Ms.toStringAsFixed(2)} | ${r.rasterTimeP95Ms.toStringAsFixed(2)} | ${r.avgJankPercent.toStringAsFixed(1)}% | ${r.avgMemoryMb.toStringAsFixed(1)} | $pass |',
+      );
     }
     buffer.writeln('');
 
@@ -454,21 +487,38 @@ class PerformanceReporter {
       buffer.writeln('|--------|-------|');
       buffer.writeln('| p50 FPS | ${r.fpsP50.toStringAsFixed(1)} |');
       buffer.writeln('| p95 FPS | ${r.fpsP95.toStringAsFixed(1)} |');
-      buffer.writeln('| Frame Build Time p95 (ms) | ${r.buildTimeP95Ms.toStringAsFixed(2)} |');
-      buffer.writeln('| Frame Raster Time p95 (ms) | ${r.rasterTimeP95Ms.toStringAsFixed(2)} |');
-      buffer.writeln('| Avg Jank Frames % | ${r.avgJankPercent.toStringAsFixed(1)}% |');
-      buffer.writeln('| Avg Memory RSS (MB) | ${r.avgMemoryMb.toStringAsFixed(1)} |');
-      buffer.writeln('| **Passes (≥55fps p95)** | **${r.passes ? 'YES' : 'NO'}** |');
+      buffer.writeln(
+        '| Frame Build Time p95 (ms) | ${r.buildTimeP95Ms.toStringAsFixed(2)} |',
+      );
+      buffer.writeln(
+        '| Frame Raster Time p95 (ms) | ${r.rasterTimeP95Ms.toStringAsFixed(2)} |',
+      );
+      buffer.writeln(
+        '| Avg Jank Frames % | ${r.avgJankPercent.toStringAsFixed(1)}% |',
+      );
+      buffer.writeln(
+        '| Avg Memory RSS (MB) | ${r.avgMemoryMb.toStringAsFixed(1)} |',
+      );
+      buffer.writeln(
+        '| **Passes (≥55fps p95)** | **${r.passes ? 'YES' : 'NO'}** |',
+      );
       buffer.writeln('');
 
       buffer.writeln('#### Per-Run Breakdown');
       buffer.writeln('');
-      buffer.writeln('| Run | Warmup | Frames | Build p50 | Build p95 | Raster p50 | Raster p95 | FPS p50 | FPS p95 | Jank % | Memory (MB) |');
-      buffer.writeln('|-----|--------|--------|-----------|-----------|------------|------------|---------|---------|--------|-------------|');
+      buffer.writeln(
+        '| Run | Warmup | Frames | Build p50 | Build p95 | Raster p50 | Raster p95 | FPS p50 | FPS p95 | Jank % | Memory (MB) |',
+      );
+      buffer.writeln(
+        '|-----|--------|--------|-----------|-----------|------------|------------|---------|---------|--------|-------------|',
+      );
       for (final m in r.measurements) {
-        final mem = m.memoryRssBytes != null ? (m.memoryRssBytes! / 1e6).toStringAsFixed(1) : 'N/A';
+        final mem = m.memoryRssBytes != null
+            ? (m.memoryRssBytes! / 1e6).toStringAsFixed(1)
+            : 'N/A';
         buffer.writeln(
-            '| ${m.runIndex} | ${m.isWarmup ? 'Yes' : 'No'} | ${m.frameCount} | ${m.buildTimeP50Ms.toStringAsFixed(2)} | ${m.buildTimeP95Ms.toStringAsFixed(2)} | ${m.rasterTimeP50Ms.toStringAsFixed(2)} | ${m.rasterTimeP95Ms.toStringAsFixed(2)} | ${m.fpsP50.toStringAsFixed(1)} | ${m.fpsP95.toStringAsFixed(1)} | ${m.jankPercent.toStringAsFixed(1)}% | $mem |');
+          '| ${m.runIndex} | ${m.isWarmup ? 'Yes' : 'No'} | ${m.frameCount} | ${m.buildTimeP50Ms.toStringAsFixed(2)} | ${m.buildTimeP95Ms.toStringAsFixed(2)} | ${m.rasterTimeP50Ms.toStringAsFixed(2)} | ${m.rasterTimeP95Ms.toStringAsFixed(2)} | ${m.fpsP50.toStringAsFixed(1)} | ${m.fpsP95.toStringAsFixed(1)} | ${m.jankPercent.toStringAsFixed(1)}% | $mem |',
+        );
       }
       buffer.writeln('');
     }
@@ -477,7 +527,11 @@ class PerformanceReporter {
     buffer.writeln('## Overall Verdict');
     buffer.writeln('');
     final allPass = results.every((r) => r.passes);
-    buffer.writeln(allPass ? '✅ **ALL AREAS PASS** (p95 ≥ 55fps in all 6 areas)' : '❌ **SOME AREAS FAIL** (p95 < 55fps in at least one area)');
+    buffer.writeln(
+      allPass
+          ? '✅ **ALL AREAS PASS** (p95 ≥ 55fps in all 6 areas)'
+          : '❌ **SOME AREAS FAIL** (p95 < 55fps in at least one area)',
+    );
     buffer.writeln('');
 
     await file.writeAsString(buffer.toString());
@@ -501,7 +555,9 @@ class MemorySampler {
   static int? _getRssFromProc() {
     if (Platform.isLinux || Platform.isAndroid) {
       try {
-        final pid = Platform.isAndroid ? _getAndroidPid() : ProcessInfo.currentRss;
+        final pid = Platform.isAndroid
+            ? _getAndroidPid()
+            : ProcessInfo.currentRss;
         if (pid != null && Platform.isAndroid) {
           final result = Process.runSync('cat', ['/proc/$pid/status']);
           if (result.exitCode == 0) {
@@ -523,7 +579,11 @@ class MemorySampler {
 
   static int? _getAndroidPid() {
     try {
-      final result = Process.runSync('adb', ['shell', 'pidof', 'com.example.hevywork']);
+      final result = Process.runSync('adb', [
+        'shell',
+        'pidof',
+        'com.example.hevywork',
+      ]);
       if (result.exitCode == 0) {
         final output = (result.stdout as String).trim();
         if (output.isNotEmpty) {

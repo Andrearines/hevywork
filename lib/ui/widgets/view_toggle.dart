@@ -34,18 +34,12 @@ class _ToggleSegment extends StatelessWidget {
           color: selected ? kOnSurface : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
-        child: AnimatedSwitcher(
-          duration: duration,
-          switchInCurve: Curves.easeInOutCubic,
-          switchOutCurve: Curves.easeInOutCubic,
-          child: Text(
-            label,
-            key: ValueKey<String>('$label-$selected'),
-            style: TextStyle(
-              color: selected ? kSurface : kOnSurfaceVariant,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? kSurface : kOnSurfaceVariant,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),

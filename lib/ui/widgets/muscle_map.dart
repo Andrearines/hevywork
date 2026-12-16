@@ -202,9 +202,9 @@ class MuscleMap extends StatelessWidget {
   }
 }
 
-/// Internal widget that keeps the anatomy base and the selection overlay
-/// mounted across rebuilds. Only the painter compares selection and paths;
-/// the cached paths are reused as-is.
+// Internal widget that caches the MuscleMapper (base anatomy + fatigue colors)
+// separately from the selection overlay. Only the overlay repaints on selection change.
+// The base anatomy repaints only when fatigue colors change (via buildMuscleColors cache).
 class _MuscleMapContent extends StatelessWidget {
   final Map<String, double> fatigue;
   final bool showBack;
@@ -239,26 +239,29 @@ class _MuscleMapContent extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // The package renders and hit-tests the anatomy base and tints each
-          // muscle with `muscleColors`; the cached CustomPainter stacked on top
-          // only draws the selection.
-          MuscleMapper(
-            view: view,
-            gender: AnatomyGender.male,
-            assetProvider: const DefaultAnatomyProvider(
-              style: AnatomyStyle.minimal,
+          // Base anatomy + fatigue colors — cached via buildMuscleColors + MuscleMapper internal cache.
+          // Wrapped in RepaintBoundary to isolate from selection overlay repaints.
+          RepaintBoundary(
+            child: MuscleMapper(
+              view: view,
+              gender: AnatomyGender.male,
+              assetProvider: const DefaultAnatomyProvider(
+                style: AnatomyStyle.minimal,
+              ),
+              baseColor: kMuscleBase,
+              highlightColor: kOnSurface,
+              muscleColors: overlayColors,
+              muscleIntensities: intensities,
+              activeMuscles: selectedMuscles,
+              animationDuration: Duration.zero,
+              loadingWidget: const SizedBox(height: 300),
+              onMuscleTapped: onMuscleTapped == null
+                  ? null
+                  : (muscle) => onMuscleTapped!(canonicalOfMuscle(muscle, view)),
             ),
-            baseColor: kMuscleBase,
-            highlightColor: kOnSurface,
-            muscleColors: overlayColors,
-            muscleIntensities: intensities,
-            activeMuscles: selectedMuscles,
-            animationDuration: Duration.zero,
-            loadingWidget: const SizedBox(height: 300),
-            onMuscleTapped: onMuscleTapped == null
-                ? null
-                : (muscle) => onMuscleTapped!(canonicalOfMuscle(muscle, view)),
           ),
+          // Selection overlay — only repaints when selection changes (via shouldRepaint).
+          // Uses cached MusclePathSet from MusclePathCache.
           Positioned.fill(
             child: IgnorePointer(
               child: FutureBuilder<MusclePathSet>(
@@ -291,6 +294,7 @@ class _MuscleMapContent extends StatelessWidget {
 /// A wrapper around [MuscleMap] that shows a [SkeletonMap] while the
 /// [fatigueHistoryProvider] is loading, then crossfades to the real map
 /// when data arrives. Shows [ErrorPlaceholder] on error with a retry button.
+/// Uses ref.select to only rebuild when fatigue data changes (T-RIVER-03).
 class MuscleMapWithSkeleton extends ConsumerWidget {
   const MuscleMapWithSkeleton({
     super.key,
@@ -307,6 +311,8 @@ class MuscleMapWithSkeleton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Use fatigueHistoryProvider directly for the muscle map.
+    // This avoids rebuilds when zones or trend data changes (T-RIVER-03).
     final fatigueAsync = ref.watch(fatigueHistoryProvider);
 
     return AsyncValueMapBuilder(

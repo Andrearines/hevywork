@@ -4,9 +4,9 @@
 
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hevywork/app/theme/app_theme.dart';
 import 'package:hevywork/data/local/database.dart';
 import 'package:hevywork/data/repositories/catalog_repository.dart';
 import 'package:hevywork/data/repositories/custom_exercise_repository.dart';
@@ -43,6 +43,7 @@ void main() {
 
   late AppDatabase db;
   late SyncEngine engine;
+  late setup.TestRepositories repositories;
   late DeviceInfo deviceInfo;
   late PerformanceReporter reporter;
   final allResults = <AreaResult>[];
@@ -52,6 +53,7 @@ void main() {
     // Initialize test database and repositories
     db = await setup.createTestDatabase();
     engine = setup.createTestSyncEngine(db);
+    repositories = await setup.TestRepositories.create(db);
     await setup.initializeTestRepositories(db, engine);
 
     deviceInfo = await DeviceInfoProvider.collect();
@@ -105,6 +107,7 @@ void main() {
           child: const CatalogView(),
           db: db,
           engine: engine,
+          repositories: repositories,
         ),
         totalRuns: totalRuns,
         warmupRuns: warmupRuns,
@@ -132,6 +135,7 @@ void main() {
           child: const ProgressView(),
           db: db,
           engine: engine,
+          repositories: repositories,
         ),
         totalRuns: totalRuns,
         warmupRuns: warmupRuns,
@@ -159,6 +163,7 @@ void main() {
           child: const RoutinesView(),
           db: db,
           engine: engine,
+          repositories: repositories,
         ),
         totalRuns: totalRuns,
         warmupRuns: warmupRuns,
@@ -201,6 +206,7 @@ void main() {
           child: ExerciseInfoView(exercise: exercise),
           db: db,
           engine: engine,
+          repositories: repositories,
         ),
         totalRuns: totalRuns,
         warmupRuns: warmupRuns,
@@ -247,6 +253,7 @@ void main() {
           child: LiveWorkoutView(workoutId: workoutId),
           db: db,
           engine: engine,
+          repositories: repositories,
         ),
         totalRuns: totalRuns,
         warmupRuns: warmupRuns,
@@ -270,13 +277,12 @@ void main() {
 Future<String> _createTestWorkout(AppDatabase db) async {
   final workoutId = 'perf-test-workout-${DateTime.now().millisecondsSinceEpoch}';
   await db.into(db.workouts).insert(
-    WorkoutsCompanion(
-      id: Value(workoutId),
-      localUserId: const Value('perf-test-user-id'),
-      name: const Value('Performance Test Workout'),
-      startedAt: Value(DateTime.now()),
-      status: const Value('in_progress'),
-      source: const Value('manual'),
+    WorkoutsCompanion.insert(
+      id: workoutId,
+      localUserId: 'perf-test-user-id',
+      name: Value('Performance Test Workout'),
+      startedAt: DateTime.now(),
+      status: Value('in_progress'),
       createdAt: Value(DateTime.now()),
       updatedAt: Value(DateTime.now()),
     ),

@@ -8,25 +8,34 @@ import 'package:hevywork/domain/muscle_fatigue.dart';
 
 // Provider for the fatigue repository instance.
 final fatigueRepositoryProvider = Provider<FatigueRepository>((ref) {
-  throw UnimplementedError('fatigueRepositoryProvider must be overridden with a concrete FatigueRepository instance');
+  throw UnimplementedError(
+    'fatigueRepositoryProvider must be overridden with a concrete FatigueRepository instance',
+  );
 });
 
 // Provider for the fatigue history (normalized fatigue per muscle).
 // Emits AsyncValue<Map<String, double>> with loading/error/data states.
-final fatigueHistoryProvider = StreamProvider.autoDispose<Map<String, double>>((ref) {
+// Lazy-loaded with autoDispose; disposed when no listeners.
+final fatigueHistoryProvider = StreamProvider.autoDispose<Map<String, double>>((
+  ref,
+) {
   final repository = ref.watch(fatigueRepositoryProvider);
   return repository.watchFatigue();
 });
 
 // Provider for weekly zone stats (volume, sets, fatigue per muscle zone).
 // Emits AsyncValue<List<MuscleZoneStats>> with loading/error/data states.
-final volumeChartProvider = FutureProvider.autoDispose<List<MuscleZoneStats>>((ref) {
+// Lazy-loaded with autoDispose; disposed when no listeners.
+final volumeChartProvider = FutureProvider.autoDispose<List<MuscleZoneStats>>((
+  ref,
+) {
   final repository = ref.watch(fatigueRepositoryProvider);
   return repository.weeklyZoneStats();
 });
 
 // Provider for the combined fatigue panel (fatigue map + zones + trend).
 // Emits AsyncValue<FatiguePanel> with loading/error/data states.
+// Lazy-loaded with autoDispose; disposed when no listeners.
 final fatiguePanelProvider = StreamProvider.autoDispose<FatiguePanel>((ref) {
   final repository = ref.watch(fatigueRepositoryProvider);
   return repository.watchFatiguePanel();
@@ -34,8 +43,10 @@ final fatiguePanelProvider = StreamProvider.autoDispose<FatiguePanel>((ref) {
 
 // Provider for fatigue trend (14-day daily fatigue points).
 // Emits AsyncValue<List<FatigueTrendPoint>> with loading/error/data states.
-final fatigueTrendProvider = StreamProvider.autoDispose<List<FatigueTrendPoint>>((ref) {
-  final repository = ref.watch(fatigueRepositoryProvider);
-  // We need to extract trend from the panel stream.
-  return repository.watchFatiguePanel().map((panel) => panel.trend);
-});
+// Lazy-loaded with autoDispose; disposed when no listeners.
+final fatigueTrendProvider =
+    StreamProvider.autoDispose<List<FatigueTrendPoint>>((ref) {
+      final repository = ref.watch(fatigueRepositoryProvider);
+      // We need to extract trend from the panel stream.
+      return repository.watchFatiguePanel().map((panel) => panel.trend);
+    });

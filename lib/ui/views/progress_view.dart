@@ -181,18 +181,15 @@ class _ProgressViewState extends State<ProgressView> {
                     RepaintBoundary(
                       child: StreamBuilder<LocalProfile>(
                         stream: _profile,
-                        builder: (context, profileSnap) =>
-                            _CompositionSection(
-                              records: records,
-                              onAdd: _addRecord,
-                              sex: profileSnap.data?.sex,
-                              heightCm: profileSnap.data?.heightCm,
-                            ),
+                        builder: (context, profileSnap) => _CompositionSection(
+                          records: records,
+                          onAdd: _addRecord,
+                          sex: profileSnap.data?.sex,
+                          heightCm: profileSnap.data?.heightCm,
+                        ),
                       ),
                     ),
-                    RepaintBoundary(
-                      child: const _FatigueSection(),
-                    ),
+                    RepaintBoundary(child: const _FatigueSection()),
                     if (goals != null)
                       ..._goalSection(goals)
                           .map((w) => RepaintBoundary(child: w)),
@@ -207,9 +204,7 @@ class _ProgressViewState extends State<ProgressView> {
                       ),
                     ),
                     RepaintBoundary(child: const _PhotosSection()),
-                    RepaintBoundary(
-                      child: _MeasuresHistory(records: records),
-                    ),
+                    RepaintBoundary(child: _MeasuresHistory(records: records)),
                   ];
 
                   return CustomScrollView(
@@ -413,12 +408,14 @@ class _ProgressViewState extends State<ProgressView> {
 /// músculo (RF-2/RF-3), leyenda por rango, contador de zonas, hint
 /// «Interactivo» y lista scrolleable de zonas con volumen semanal y estado.
 /// Usa providers Riverpod (AsyncValue) para loading/error/data states.
+/// Optimizado con providers separados para evitar rebuilds innecesarios (T-RIVER-03).
 class _FatigueSection extends ConsumerWidget {
   const _FatigueSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Watch providers
+    // Use separate providers for fatigue, zones, and trend to avoid rebuilds
+    // when only one field changes (T-RIVER-03).
     final fatigueAsync = ref.watch(fatigueHistoryProvider);
     final zonesAsync = ref.watch(volumeChartProvider);
     final trendAsync = ref.watch(fatigueTrendProvider);
@@ -431,7 +428,6 @@ class _FatigueSection extends ConsumerWidget {
           _FatigueHeader(
             onToggleView: (showBack) =>
                 ref.read(_showBackProvider.notifier).state = showBack,
-            showBack: ref.watch(_showBackProvider),
           ),
           const SizedBox(height: 12),
           Container(
@@ -454,18 +450,16 @@ class _FatigueSection extends ConsumerWidget {
 }
 
 /// Header with title and view toggle.
+/// Uses ref.select for _showBackProvider to avoid rebuild when other state changes.
 class _FatigueHeader extends ConsumerWidget {
   final ValueChanged<bool> onToggleView;
-  final bool showBack;
 
-  const _FatigueHeader({
-    required this.onToggleView,
-    required this.showBack,
-  });
+  const _FatigueHeader({required this.onToggleView});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final showBack = ref.watch(_showBackProvider.select((bool value) => value));
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -500,10 +494,7 @@ class _FatigueHeader extends ConsumerWidget {
         Flexible(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: ViewToggle(
-              showBack: showBack,
-              onChanged: onToggleView,
-            ),
+            child: ViewToggle(showBack: showBack, onChanged: onToggleView),
           ),
         ),
       ],
@@ -512,6 +503,7 @@ class _FatigueHeader extends ConsumerWidget {
 }
 
 /// Content with muscle map and zone list using AsyncValue crossfades.
+/// Uses ref.select for UI state providers to minimize rebuilds (T-RIVER-03).
 class _FatigueContent extends ConsumerWidget {
   final AsyncValue<Map<String, double>> fatigueAsync;
   final AsyncValue<List<MuscleZoneStats>> zonesAsync;
@@ -525,8 +517,11 @@ class _FatigueContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showBack = ref.watch(_showBackProvider);
-    final selectedMuscle = ref.watch(_selectedMuscleProvider);
+    // Use ref.select to only rebuild when the specific value changes
+    final showBack = ref.watch(_showBackProvider.select((bool value) => value));
+    final selectedMuscle = ref.watch(
+      _selectedMuscleProvider.select((String? value) => value),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -548,18 +543,11 @@ class _FatigueContent extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.touch_app,
-                size: 14,
-                color: kOnSurfaceVariant,
-              ),
+              Icon(Icons.touch_app, size: 14, color: kOnSurfaceVariant),
               SizedBox(width: 4),
               Text(
                 'Interactivo',
-                style: TextStyle(
-                  color: kOnSurfaceVariant,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: kOnSurfaceVariant, fontSize: 11),
               ),
             ],
           ),
@@ -650,10 +638,11 @@ class _ZoneListCrossFade extends ConsumerWidget {
     );
   }
 
-  Widget _buildZoneList(List<MuscleZoneStats> zones, Map<String, double> fatigue) {
-    final byMuscle = {
-      for (final zone in zones) zone.muscle: zone,
-    };
+  Widget _buildZoneList(
+    List<MuscleZoneStats> zones,
+    Map<String, double> fatigue,
+  ) {
+    final byMuscle = {for (final zone in zones) zone.muscle: zone};
     final rows = [
       for (final canonical in kCanonicalMuscles)
         (
@@ -672,10 +661,7 @@ class _ZoneListCrossFade extends ConsumerWidget {
         child: Text(
           'Termina sesiones de entrenamiento para ver qué '
           'músculos están fatigados y cuáles están frescos.',
-          style: TextStyle(
-            color: kOnSurfaceVariant,
-            fontSize: 13,
-          ),
+          style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
         ),
       );
     }

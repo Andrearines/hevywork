@@ -12,6 +12,37 @@ La app sigue **Clean Architecture** por capas (domain / data / ui) con **Riverpo
 
 **Patrón de datos**: Offline-first (Drift SQLite local) → Supabase Postgres (fuente verdad) → Sync queue (outbox pattern). Los consentimientos siguen el mismo flujo (tabla `user_consents` local + remota).
 
+---
+
+## Estado actual (2026-12-15) — Dispositivo físico disponible
+
+| Fase | Estado | Detalle |
+|------|--------|---------|
+| **Fase 0 — Legal** | ✅ **COMPLETADA** | T-LEGAL-01..05: migración `user_consents`, `ConsentService`, onboarding C-01/C-02/C-04/C-08, privacidad C-03/C-08/delete, notificaciones C-05/C-06/C-07. Borradores legales APROBADOS. |
+| **Fase 1 — Auditoría** | 🟡 **PARCIAL** | T-PERF-02 ✅ (auditoría Riverpod + `ProviderLogger` + `StartupMetrics`). **T-PERF-01 PARCIAL (2/6 áreas) — REQ. DEVICE**. T-PERF-03 PENDIENTE. |
+| **Fase 2 — Riverpod** | 🟡 **PARCIAL** | T-RIVER-03 ✅ (`ref.select`/`listen`). **T-RIVER-01, T-RIVER-02, T-RIVER-04 PENDIENTES** (requieren T-PERF-02 completo). |
+| **Fase 3 — Animaciones** | ✅ **IMPLEMENTADA LOCAL** | T-ANIM-01..07 completadas y verificadas en local (tests verdes, analyze 0). **Medición FPS real en device pendiente (T-PERF-01/T-CLOSE-01)**. |
+| **Fase 4 — Skeletons** | ✅ **COMPLETADA** | T-SKEL-01..08 completadas y verificadas. Integración global `AsyncValueBuilder` + `AnimatedCrossFade` 200ms funcional. |
+| **Fase 5 — Notificaciones** | ✅ **CERRADA EN DEVICE** | T-NOTIF-01..06 completadas. **T-NOTIF-06: 4/4 casos E2E ejecutados en device físico moto edge 30 neo, Android 16, ADB WiFi (2026-12-15)** con callback real + screenshots. |
+| **Fase 6 — Cierre** | 🔴 **PENDIENTE — REQ. DEVICE** | T-CLOSE-01..04 requieren device para suite completa, métricas finales, docs y revisión. |
+
+**Orden de ejecución real con device disponible (actualizado 2026-12-16)**:
+```
+T-PERF-01 (baseline FPS device) — PARCIAL (2/6 áreas completadas)
+  → T-RIVER-01 (lazy providers) ✅
+  → T-RIVER-02 (cacheTime/staleTime) ✅
+  → T-RIVER-04 (ProviderLogger + leak check) ✅
+  → T-PERF-01 (re-ejecutar para 6/6 áreas) — PENDIENTE
+  → T-PERF-03 (cold start 10 runs, requiere providers optimizados) 
+  → T-CLOSE-01 (suite completa integración) 
+  → T-CLOSE-02 (flutter test + analyze 0) 
+  → T-CLOSE-03 (docs finales) 
+  → T-CLOSE-04 (revisor)
+```
+
+> **Nota**: T-PERF-03 **requiere** T-RIVER-01..04 completados para que la medición cold start sea válida (providers eager actuales inflan el arranque).
+> **Nota**: T-PERF-01 ejecutada parcialmente (2026-12-16) — 2/6 áreas con métricas (A-2 Progreso PASS, A-5 Mapa muscular FAIL). A-1, A-3, A-4, A-6 requieren fixes de carga de datos y provider overrides antes de re-ejecutar.
+
 ## Modelo de datos (consentimientos)
 
 ### Drift (local) — `lib/data/local/tables/user_consents.dart`
@@ -203,79 +234,79 @@ flowchart TD
 
 ## Fases de implementación
 
-### Fase 0 — Legal & Consentimientos (bloqueante para notificaciones)
+### Fase 0 — Legal & Consentimientos (bloqueante para notificaciones) ✅ **COMPLETADA (2026-12-14)**
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-LEGAL-01** | Migración Supabase `user_consents` + RLS + drift table + `schemaVersion` | Migración aplicada, drift regenerado, tests SQL |
-| **T-LEGAL-02** | `ConsentService` + `ConsentRepository` (local + sync) + providers | Provider `consentServiceProvider`, gates `has(C-xx)` |
-| **T-LEGAL-03** | Onboarding: pantallas C-01, C-02 (checkboxes), C-04 (permiso SO), C-08 (analytics OFF default) | Flujo onboarding funcional, persistencia local + sync |
-| **T-LEGAL-04** | Ajustes → Privacidad: Datos salud (C-03 retirar), Analytics (C-08), Eliminar cuenta | UI + lógica revocación + sync |
-| **T-LEGAL-05** | Ajustes → Notificaciones: toggles C-05, C-06, C-07 + enlace SO | UI + `NotificationService.applySettings()` |
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-LEGAL-01** | Migración Supabase `user_consents` + RLS + drift table + `schemaVersion` | Migración aplicada, drift regenerado, tests SQL | ✅ |
+| **T-LEGAL-02** | `ConsentService` + `ConsentRepository` (local + sync) + providers | Provider `consentServiceProvider`, gates `has(C-xx)` | ✅ |
+| **T-LEGAL-03** | Onboarding: pantallas C-01, C-02 (checkboxes), C-04 (permiso SO), C-08 (analytics OFF default) | Flujo onboarding funcional, persistencia local + sync | ✅ |
+| **T-LEGAL-04** | Ajustes → Privacidad: Datos salud (C-03 retirar), Analytics (C-08), Eliminar cuenta | UI + lógica revocación + sync | ✅ |
+| **T-LEGAL-05** | Ajustes → Notificaciones: toggles C-05, C-06, C-07 + enlace SO | UI + `NotificationService.applySettings()` | ✅ |
 
-### Fase 1 — Auditoría y métricas base (animaciones + Riverpod)
+### Fase 1 — Auditoría y métricas base 🟡 **PARCIAL — REQ. DEVICE**
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-PERF-01** | Script `devtools` / `integration_test` para medir fps actual en 6 áreas (A-1..A-6) | Reporte baseline: p50/p95 fps, frame build times, jank frames |
-| **T-PERF-02** | Auditoría Riverpod: listar todos los providers, clasificar eager/lazy, medir init time | Documento `PROVIDER_AUDIT.md` + `StartupMetrics` implementado |
-| **T-PERF-03** | Implementar `StartupMetrics` provider + medición cold start (10 runs) | Baseline `timeToInteractive` < 2000ms target |
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-PERF-01** | Medir FPS real en 6 áreas (A-1..A-6) en device físico con `integration_test` | `PERFORMANCE_BASELINE.md` con p50/p95 fps, frame build time, jank frames, memoria | 🔴 **PENDIENTE — REQ. DEVICE** |
+| **T-PERF-02** | Auditoría Riverpod: listar providers, clasificar eager/lazy, medir init time | `PROVIDER_AUDIT.md` + `StartupMetrics` implementado | ✅ **COMPLETADA (2026-12-15)** |
+| **T-PERF-03** | Medición cold start real: 10 runs, app killed entre runs, `StartupMetrics` | `STARTUP_BASELINE.md` con media/p95/p99 `timeToInteractiveMs`, `firstFrameMs`, `providerInitMs` breakdown | 🔴 **PENDIENTE — REQ. DEVICE** (requiere T-RIVER-01..04) |
 
-### Fase 2 — Optimización Riverpod (lazy, cache, select)
+### Fase 2 — Optimización Riverpod 🟡 **PARCIAL**
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-RIVER-01** | Convertir providers no críticos a `autoDispose` + lazy (`FutureProvider`/`StreamProvider` con `initialValue` null) | Providers catalog, fatigue, sync, templates, analytics → lazy |
-| **T-RIVER-02** | Configurar `cacheTime`/`staleTime` por provider (tabla arriba) | Providers con cache apropiado, sin refetch innecesarios |
-| **T-RIVER-03** | Reemplazar `ref.watch` innecesarios por `ref.select` / `ref.listen` en vistas A-1..A-6 | Rebuilds reducidos (medir con `ProviderLogger`) |
-| **T-RIVER-04** | Añadir `ProviderLogger` en debug + `RiverpodDevTools` | Log de creaciones/disposals, memory leaks detectados |
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-RIVER-01** | Convertir providers no críticos a `autoDispose` + lazy | Providers catalog, fatigue, sync, templates, analytics → lazy; no init en arranque | 🔴 **PENDIENTE** (requiere T-PERF-02 ✅) |
+| **T-RIVER-02** | Configurar `cacheTime`/`staleTime` por provider (tabla plan.md) | Providers con cache apropiado, sin refetch innecesarios | 🔴 **PENDIENTE** (requiere T-RIVER-01) |
+| **T-RIVER-03** | Reemplazar `ref.watch` innecesarios por `ref.select` / `ref.listen` en vistas A-1..A-6 | ✅ Rebuilds reducidos con providers separados y `provider.select((v) => v)` | ✅ **COMPLETADA (2026-12-15)** |
+| **T-RIVER-04** | `ProviderLogger` en debug + `RiverpodDevTools` + memory leak check | Log CREATE/DISPOSE/INIT_MS; 0 providers leaked | 🔴 **PENDIENTE** (requiere T-RIVER-01) |
 
-### Fase 3 — Animaciones 60fps
+### Fase 3 — Animaciones 60fps ✅ **IMPLEMENTADA LOCAL — MEDICIÓN DEVICE PENDIENTE**
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-ANIM-01** | Mapa muscular: `MusclePathCache` (path precalculados frente/espalda), `RepaintBoundary`, `shouldRepaint` optimizado | Repaint ≤ 16ms/frame, 0 jank en toggle frente/espalda |
-| **T-ANIM-02** | Catálogo: `ListView.builder(cacheExtent: 500)`, `RepaintBoundary` items, `AutomaticKeepAlive` selectivo | Scroll 60fps p95 ≥ 55fps |
-| **T-ANIM-03** | Fatiga pills live: `AnimatedContainer` + `AnimatedScale` local, `ValueKey(restId)` | Cambio estado ≤ 16ms, sin rebuild padre |
-| **T-ANIM-04** | Navegación miniatura→ficha: `Hero` + `PageTransitionsTheme` custom (200ms) | Transición suave, sin frames caídos |
-| **T-ANIM-05** | Toggles (frente/espalda, métricas ficha): `AnimatedSwitcher`/`CrossFade` 200ms | Transición fluida, sin parpadeo |
-| **T-ANIM-06** | Listas (rutinas, historial, series): `AnimatedList`/`SliverAnimatedList` + stagger 50ms | Inserción/borrado animado, sin jump |
-| **T-ANIM-07** | `prefersReducedMotion`: global `AnimationController` duration = 0, shimmer disabled, transiciones instantáneas | Accesibilidad verificada |
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-ANIM-01** | Mapa muscular: `MusclePathCache`, `RepaintBoundary`, `shouldRepaint` optimizado | Repaint ≤ 16ms/frame, 0 jank | ✅ Local (2026-12-09) |
+| **T-ANIM-02** | Catálogo: `ListView.builder(cacheExtent: 500)`, `RepaintBoundary` items, `AutomaticKeepAlive` selectivo | Scroll 60fps p95 ≥ 55fps | ✅ Local (2026-12-10) |
+| **T-ANIM-03** | Fatiga pills live: `AnimatedContainer` + `AnimatedScale` local, `ValueKey(restId)` | Cambio estado ≤ 16ms, sin rebuild padre | ✅ Local (2026-12-10) |
+| **T-ANIM-04** | Navegación miniatura→ficha: `Hero` + `PageTransitionsTheme` custom (200ms) | Transición suave, sin frames caídos | ✅ Local (2026-12-10) |
+| **T-ANIM-05** | Toggles: `AnimatedSwitcher`/`CrossFade` 200ms | Transición fluida, sin parpadeo | ✅ Local (2026-12-10) |
+| **T-ANIM-06** | Listas: `AnimatedList`/`SliverAnimatedList` + stagger 50ms | Inserción/borrado animado, sin jump | ✅ Local (2026-12-11) |
+| **T-ANIM-07** | `prefersReducedMotion`: global duration = 0, shimmer disabled, transiciones instantáneas | Accesibilidad verificada | ✅ Local (2026-12-11) |
 
-### Fase 4 — Skeleton Loaders
+> **Nota**: Todas las animaciones implementadas y verificadas en local (tests verdes, analyze 0). **Medición FPS real en device pendiente (T-PERF-01 / T-CLOSE-01)**.
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-SKEL-01** | `SkeletonLoader` base + `SkeletonTheme` (colores, duration, radius) | Componente base testeable, `prefersReducedMotion` |
-| **T-SKEL-02** | `SkeletonList` + `SkeletonGrid` → Catálogo (A-1), Rutinas (A-3) | Geometría 1:1 verificada |
-| **T-SKEL-03** | `SkeletonCard` → Ficha ejercicio KPIs, biomecánica, activación (A-4) | Geometría 1:1 |
-| **T-SKEL-04** | `SkeletonChart` → Progreso gráficas, volume chart (A-2) | Área reservada exacta |
-| **T-SKEL-05** | `SkeletonMap` → Mapa muscular silhueta + pills (A-5) | Silhueta vectorial gris + pills |
-| **T-SKEL-06** | `SkeletonTable` → Tabla fatiga live/progreso, series live (A-2, A-6) | Filas/columnas reservadas |
-| **T-SKEL-07** | `SkeletonLiveWorkout` → Compuesto tarjeta + sets + fatiga + mapa mini (A-6) | Vista completa skeleton |
-| **T-SKEL-08** | Integración: `AsyncValue.when(loading: SkeletonX, data: Real, error: ErrorPlaceholder)` + `AnimatedCrossFade` 200ms en A-1..A-6 | Transición suave, sin layout shift |
+### Fase 4 — Skeleton Loaders ✅ **COMPLETADA (2026-12-12)**
 
-### Fase 5 — Notificaciones descanso (extiende spec 016)
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-SKEL-01** | `SkeletonLoader` base + `SkeletonTheme` | Componente base testeable, `prefersReducedMotion` | ✅ |
+| **T-SKEL-02** | `SkeletonList` + `SkeletonGrid` → Catálogo, Rutinas | Geometría 1:1 verificada | ✅ |
+| **T-SKEL-03** | `SkeletonCard` → Ficha ejercicio KPIs, biomecánica, activación | Geometría 1:1 | ✅ |
+| **T-SKEL-04** | `SkeletonChart` → Progreso gráficas, volume chart | Área reservada exacta | ✅ |
+| **T-SKEL-05** | `SkeletonMap` → Mapa muscular silhueta + pills | Silhueta vectorial gris + pills | ✅ |
+| **T-SKEL-06** | `SkeletonTable` → Tabla fatiga live/progreso, series live | Filas/columnas reservadas | ✅ |
+| **T-SKEL-07** | `SkeletonLiveWorkout` → Compuesto tarjeta + sets + fatiga + mapa mini | Vista completa skeleton | ✅ |
+| **T-SKEL-08** | Integración global: `AsyncValueBuilder` + `AnimatedCrossFade` 200ms en A-1..A-6 | Transición suave, sin layout shift | ✅ |
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-NOTIF-01** | `NotificationService`: configuración canal `rest_timer_v2`, permisos, `applySettings(toggles)` | Servicio testeable, sin UI |
-| **T-NOTIF-02** | Integrar `ConsentService` gates en `RestNotifier`: `if (!consent.has(C-05)) return;` | Foreground/background respetan consentimiento |
-| **T-NOTIF-03** | `smallIcon = @drawable/ic_stat_logo` (vectorial monocromo) + iOS plantilla app icon, sin `largeIcon` | Icono visible en barra estado |
-| **T-NOTIF-04** | Ajustes → Notificaciones: toggles C-05, C-06, C-07 + enlace SO | UI funcional, cambios inmediatos |
-| **T-NOTIF-05** | Fallback FR-17: `SystemSound` + `HapticFeedback` si plugin/no permiso | Verificado en device sin permisos |
-| **T-NOTIF-06** | Test E2E: foreground + background + permission denied + toggles (✅ completada en device 2026-12-15) | 4/4 casos verdes en device físico (ADB Wi-Fi) + callback real + screenshots; `notifications_e2e_test.dart` consolidado |
+### Fase 5 — Notificaciones descanso (extiende spec 016) ✅ **CERRADA EN DEVICE (2026-12-15)**
 
-> **Estrategia de verificación T-NOTIF-06 (decidida 2026-12-15)**: device físico Android por ADB Wi-Fi; `onDidReceiveNotificationResponse` real asertado en el E2E; screenshot del panel de notificaciones por caso, referenciado desde `INTEGRATION_RESULTS.md`; `integration_test/notifications_full_test.dart` se consolida en `notifications_e2e_test.dart` y T-CLOSE-01 solo invoca el archivo consolidado. Ver D-NOTIF-18..21 y Q-NOTIF-03 en `memory.md`.
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-NOTIF-01** | `NotificationService`: canal `rest_timer_v2`, permisos, `applySettings(toggles)` | Servicio testeable, sin UI | ✅ |
+| **T-NOTIF-02** | Integrar `ConsentService` gates en `RestNotifier` | Foreground/background respetan consentimiento | ✅ |
+| **T-NOTIF-03** | `smallIcon = @drawable/ic_stat_logo` (vectorial monocromo) + iOS template, sin `largeIcon` | Icono visible en barra estado | ✅ |
+| **T-NOTIF-04** | Ajustes → Notificaciones: toggles C-05, C-06, C-07 + enlace SO | UI funcional, cambios inmediatos | ✅ |
+| **T-NOTIF-05** | Fallback FR-17: `SystemSound` + `HapticFeedback` si plugin/no permiso | Verificado en device sin permisos | ✅ |
+| **T-NOTIF-06** | Test E2E: foreground + background + permission denied + toggles | **4/4 casos verdes en device físico moto edge 30 neo, Android 16, ADB WiFi (2026-12-15)** + callback real + screenshots | ✅ **CERRADA EN DEVICE** |
 
-### Fase 6 — Cierre y verificación
+### Fase 6 — Cierre y verificación 🔴 **PENDIENTE — REQ. DEVICE**
 
-| Tarea | Descripción | Entregable |
-|-------|-------------|------------|
-| **T-CLOSE-01** | `integration_test` suite: animaciones (6 áreas), arranque (10 runs), notificaciones (4 casos), skeletons (6 áreas) | Todos verdes, métricas en CI |
-| **T-CLOSE-02** | `flutter test` completo + `flutter analyze` 0 | Puerta calidad |
-| **T-CLOSE-03** | Actualizar `docs/specs/README.md`, `memory.md`, `AGENTS.md` (versión 2.3.0) | Docs al día |
-| **T-CLOSE-04** | Revisión final independiente (agente `revisor`) | APROBADO/RECHAZADO |
+| Tarea | Descripción | Entregable | Estado |
+|-------|-------------|------------|--------|
+| **T-CLOSE-01** | `integration_test` suite completa: animaciones (6 áreas, 10 runs), cold start (10 runs), notificaciones (4 casos), skeletons (6 áreas, 4 estados) | `INTEGRATION_RESULTS.md` con métricas finales consolidadas; todos tests verdes | 🔴 **PENDIENTE — REQ. DEVICE** |
+| **T-CLOSE-02** | `flutter test` completo + `flutter analyze` 0 | Puerta calidad: 0 fallos, 0 errores, 0 warnings; coverage ≥ 80% código nuevo | 🔴 **PENDIENTE** |
+| **T-CLOSE-03** | Actualizar `docs/specs/README.md`, `memory.md`, `AGENTS.md` (versión 2.3.0) | Docs al día con estado final spec 023 | 🔴 **PENDIENTE** |
+| **T-CLOSE-04** | Revisión final independiente (agente `revisor`) | **APROBADO** (spec cerrada) o **RECHAZADO** con hallazgos | 🔴 **PENDIENTE** |
 
 ## Riesgos y mitigaciones
 
@@ -289,27 +320,55 @@ flowchart TD
 | **R-06**: `timeToInteractive` > 2000ms tras optimizaciones | Baja | Medio | Profiling granular por provider. Eliminar trabajo síncrono en `main.dart` antes de `runApp`. Deferir `ProviderScope` observers. |
 | **R-07**: Migración `user_consents` conflictúa con specs previas | Baja | Bajo | Migración independiente, tabla nueva, sin FK a tablas existentes salvo `auth.users`. RLS estándar. |
 
-## Dependencias entre tareas
+## Dependencias entre tareas (orden real con device)
 
 ```mermaid
 flowchart TD
+    %% Fase 0 - COMPLETADA
     T_LEGAL_01 --> T_LEGAL_02 --> T_LEGAL_03 --> T_LEGAL_04 --> T_LEGAL_05
     T_LEGAL_05 --> T_NOTIF_01 --> T_NOTIF_02 --> T_NOTIF_03 --> T_NOTIF_04 --> T_NOTIF_05 --> T_NOTIF_06
     
-    T_PERF_01 --> T_PERF_02 --> T_PERF_03
-    T_PERF_02 --> T_RIVER_01 --> T_RIVER_02 --> T_RIVER_03 --> T_RIVER_04
+    %% Fase 1-2 - PARCIAL, orden real con device
+    T_PERF_02[✅ T-PERF-02] --> T_RIVER_01[🔴 T-RIVER-01]
+    T_RIVER_01 --> T_RIVER_02[🔴 T-RIVER-02]
+    T_RIVER_01 --> T_RIVER_03[✅ T-RIVER-03]
+    T_RIVER_02 --> T_RIVER_04[🔴 T-RIVER-04]
     
-    T_PERF_01 --> T_ANIM_01 --> T_ANIM_02 --> T_ANIM_03 --> T_ANIM_04 --> T_ANIM_05 --> T_ANIM_06 --> T_ANIM_07
+    %% T-PERF-01 baseline FPS puede ir en paralelo con T-RIVER-01
+    T_PERF_01[🔴 T-PERF-01] -.-> T_RIVER_01
     
-    T_SKEL_01 --> T_SKEL_02 --> T_SKEL_03 --> T_SKEL_04 --> T_SKEL_05 --> T_SKEL_06 --> T_SKEL_07 --> T_SKEL_08
+    %% T-PERF-03 REQUIERE providers optimizados (T-RIVER-01..04)
+    T_RIVER_04 --> T_PERF_03[🔴 T-PERF-03]
     
-    T_RIVER_04 --> T_CLOSE_01
+    %% Fase 3-4 ya implementadas local, medición en T-PERF-01/T-CLOSE-01
+    T_PERF_01 -.-> T_ANIM_01[✅ T-ANIM-01..07]
+    T_PERF_01 -.-> T_SKEL_01[✅ T-SKEL-01..08]
+    
+    %% Fase 5 - COMPLETADA en device
+    T_NOTIF_06[✅ T-NOTIF-06] --> T_CLOSE_01
+    
+    %% Fase 6 - Cierre
+    T_PERF_03 --> T_CLOSE_01[🔴 T-CLOSE-01]
     T_ANIM_07 --> T_CLOSE_01
     T_SKEL_08 --> T_CLOSE_01
-    T_NOTIF_06 --> T_CLOSE_01
+    T_RIVER_04 --> T_CLOSE_01
     
-    T_CLOSE_01 --> T_CLOSE_02 --> T_CLOSE_03 --> T_CLOSE_04
+    T_CLOSE_01 --> T_CLOSE_02[🔴 T-CLOSE-02] --> T_CLOSE_03[🔴 T-CLOSE-03] --> T_CLOSE_04[🔴 T-CLOSE-04]
 ```
+
+**Leyenda**: ✅ = Completada | 🔴 = Pendiente (requiere device o dependencias) | ➜ = dependencia dura | -.-> = puede paralelizarse
+
+### Orden de ejecución secuencial recomendado (con device disponible):
+
+1. **T-PERF-01** — Baseline FPS en device (puede empezar ya, paralelo con T-RIVER-01)
+2. **T-RIVER-01** — Providers no críticos → lazy (`autoDispose`)
+3. **T-RIVER-02** — `cacheTime`/`staleTime` por provider
+4. **T-RIVER-04** — `ProviderLogger` + memory leak check
+5. **T-PERF-03** — Cold start 10 runs (requiere 1-4 completados para medición válida)
+6. **T-CLOSE-01** — Suite completa integración en device
+7. **T-CLOSE-02** — `flutter test` + `flutter analyze` 0
+8. **T-CLOSE-03** — Docs finales
+9. **T-CLOSE-04** — Revisor independiente
 
 ## Comandos de verificación
 

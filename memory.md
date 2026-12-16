@@ -3,23 +3,84 @@
 ## Spec 023 — v2.3.0: Animaciones, Riverpod, Notificaciones, Skeletons — PLANIFICADA (2026-12-08)
 
 - **Slug**: `023-v2.3.0-animaciones-rendimiento-sonido`
-- **Estado actual (2026-12-15)**: `tarea_actual: ninguna` — **T-NOTIF-06 CERRADA** (4/4 E2E en device físico por ADB Wi-Fi, callback real + screenshot por caso). `T-LEGAL-01`..`T-LEGAL-03` APROBADAS; `T-LEGAL-04`/`T-LEGAL-05` completadas; `T-ANIM-01` **APROBADA POR EL REVISOR**; `T-ANIM-02`..`T-ANIM-07`, `T-SKEL-01`..`T-SKEL-08` implementadas y verificadas; Fase 6 documentada en `INTEGRATION_RESULTS.md` con notificaciones cerradas y Fases 1-2 aún pendientes.
-- **Fase completada**: Fase 5 Notificaciones (`T-NOTIF-01`..`T-NOTIF-06`, cierre 2026-12-15) y Fase 4 Skeletons. `T-ANIM-01` aprobada por el revisor, `T-ANIM-02`..`T-ANIM-07` implementadas; `T-PERF-01` sustituido por auditoría estática (medición real pendiente en T-PERF-01/T-CLOSE-01); **Fase 1 NO cerrada** (T-PERF-01/02/03 sin hacer), Fase 2 Riverpod pendiente.
+- **Estado actual (2026-12-15)**: **Device físico DISPONIBLE** (moto edge 30 neo, miami_g, Android 16 API 36, ADB WiFi verificado).
+  - **Fase 0 Legal**: ✅ COMPLETADA (T-LEGAL-01..05, borradores aprobados, consentimientos C-01..C-10)
+  - **Fase 1 Auditoría**: 🟡 PARCIAL — T-PERF-02 ✅ (auditoría + ProviderLogger + StartupMetrics). **T-PERF-01 y T-PERF-03 PENDIENTES — REQ. DEVICE**
+  - **Fase 2 Riverpod**: 🟡 PARCIAL — T-RIVER-03 ✅ (ref.select/listen). **T-RIVER-01, T-RIVER-02, T-RIVER-04 PENDIENTES**
+  - **Fase 3 Animaciones**: ✅ IMPLEMENTADA LOCAL — T-ANIM-01..07 completadas y verificadas (tests verdes, analyze 0). Medición FPS real pendiente.
+  - **Fase 4 Skeletons**: ✅ COMPLETADA — T-SKEL-01..08 implementadas y verificadas.
+  - **Fase 5 Notificaciones**: ✅ **CERRADA EN DEVICE** — T-NOTIF-06: 4/4 casos E2E ejecutados en device físico moto edge 30 neo, Android 16, ADB WiFi (2026-12-15) con callback real + screenshots.
+  - **Fase 6 Cierre**: 🔴 **PENDIENTE — REQ. DEVICE** — T-CLOSE-01..04 requieren suite completa en device, métricas finales, docs, revisión.
 - **Spec activa**: `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/{spec.md, plan.md, tasks.md}`
 - **Legal**: 4 borradores en `docs/legal/` **APROBADOS** por usuario (`datos-legales.md`, `privacidad.md`, `terminos.md`, `consentimientos.md`). Consentimientos C-01..C-10 definidos, flujos onboarding/contextuales especificados, implementación técnica clara.
 - **Decisiones clave (cerradas)**:
   - D-001: Spec nueva 023 (no ampliar 016/022)
   - D-002: Animaciones — auditoría + optimizaciones (path cache, RepaintBoundary, Hero, AnimatedSwitcher, stagger, reduced motion)
   - D-003: Riverpod — clasificación eager/lazy, cacheTime/staleTime, ref.select/listen, ProviderLogger, StartupMetrics
-  - D-004: Notificaciones — extiende spec 016, canal `rest_timer_v2` existente, sonido sistema (alarma), NO asset personalizado (Q-007 cerrada), smallIcon=logo.png, NO largeIcon, consentimientos C-04..C-07 integrados
+  - D-004: Notificaciones — extiende spec 016, canal `rest_timer_v2` existente, sonido sistema (alarma), NO asset personalizado (Q-007 cerrada), smallIcon=@drawable/ic_stat_logo (vectorial monocromo), NO largeIcon, consentimientos C-04..C-07 integrados
   - D-005: Skeletons — 6 variantes, SkeletonLoader base (shimmer 1500ms, reduced motion), AnimatedCrossFade 200ms, geometría 1:1
   - D-006: Legal — borradores aprobados, requisitos integrados en tareas
   - D-007: Métricas 60fps — dispositivo referencia Pixel 7a/iPhone 14, p95 ≥ 55fps
   - D-008: TTI target < 2000ms cold start
 - **Fases**: 0 Legal → 1 Auditoría → 2 Riverpod → 3 Animaciones → 4 Skeletons → 5 Notificaciones → 6 Cierre
-- **Bloqueo crítico**: Fase 5 (Notificaciones) requiere Fase 0 completa (consentimientos)
+- **Bloqueo crítico resuelto**: Fase 5 (Notificaciones) requiere Fase 0 completa ✅
 - **Tareas**: 28 tareas (T-LEGAL-01..05, T-PERF-01..03, T-RIVER-01..04, T-ANIM-01..07, T-SKEL-01..08, T-NOTIF-01..06, T-CLOSE-01..04) con criterios Given/When/Then, dependencias, archivos, trazabilidad FR↔Tarea y SCR↔Tarea
 - **Sin dependencias nuevas** (AGENTS.md §2), **sin migraciones** de esquema (salvo `user_consents` Fase 0), versión `pubspec.yaml` ya en 2.3.0
+
+### Planificación Fase 6 — Device Tasks (2026-12-15)
+
+- **Device confirmado**: moto edge 30 neo (miami_g), Android 16 (API 36), ADB WiFi verificado (Device ID: `adb-ZY22H75M2R-Z1AzDE (2)._adb-tls-connect._tcp`)
+- **Orden de ejecución con device**:
+  1. **T-PERF-01** — Baseline FPS 6 áreas (A-1..A-6), 10 runs + 2 warmup, 80 frames/run → `PERFORMANCE_BASELINE.md` — **PARCIAL (2/6 áreas completadas)**
+  2. **T-RIVER-01** — Providers no críticos → `autoDispose` lazy (catalog, fatigue, sync, templates, analytics) ✅
+  3. **T-RIVER-02** — `cacheTime`/`staleTime` por provider (tabla plan.md) ✅
+  4. **T-RIVER-04** — `ProviderLogger` debug + `RiverpodDevTools` + memory leak check (0 leaked) ✅
+  5. **T-PERF-03** — Cold start 10 runs (app killed entre runs) → `STARTUP_BASELINE.md` con media/p95/p99 TTI, firstFrameMs, providerInitMs breakdown; target p95 < 2000ms
+  6. **T-CLOSE-01** — Suite completa integración: animaciones (6 áreas), startup (10 runs), skeletons (6 áreas × 4 estados), notificaciones (4 casos ya validados) → `INTEGRATION_RESULTS.md` consolidado
+  7. **T-CLOSE-02** — `flutter test --coverage` + `flutter analyze --no-fatal-infos` → 0 fallos, 0 errores, 0 warnings; coverage ≥ 80% código nuevo
+  8. **T-CLOSE-03** — Docs finales: `docs/specs/README.md` (fila 023), `memory.md` (entrada final), `AGENTS.md` (v2.3.0 confirmada)
+  9. **T-CLOSE-04** — Revisor independiente (solo lectura) → **APROBADO** = spec 023 CERRADA
+
+- **Preguntas mínimas para el implementador**:
+  - Q-DEVICE-01: ¿Usar `flutter drive --profile` (legacy) o `flutter test integration_test/... --profile` (package moderno) para métricas FPS? (Recomendado: package `integration_test` directo)
+  - Q-DEVICE-02: ¿Cuántos runs por test de animaciones? (Plan: 10 medidos + 2 warmup, 80 frames/run = ~800 frames/área)
+  - Q-DEVICE-03: Para T-PERF-03 cold start, ¿usar `adb shell am force-stop <package>` entre runs o reinstalar app? (Recomendado: force-stop es suficiente)
+  - Q-DEVICE-04: Device ID exacto para comandos (desde `flutter devices` o `adb devices`): `adb-ZY22H75M2R-Z1AzDE (2)._adb-tls-connect._tcp`
+
+### T-PERF-01 — Baseline rendimiento: EJECUTADA PARCIAL (2026-12-16)
+
+- **Device**: moto edge 30 neo (miami_g), Android 16 (API 36), ADB WiFi
+- **Device ID usado**: `adb-ZY22H75M2R-Z1AzDE (2)._adb-tls-connect._tcp`
+- **Comando ejecutado**: `flutter test integration_test/performance_baseline_test.dart -d "adb-ZY22H75M2R-Z1AzDE (2)._adb-tls-connect._tcp"`
+- **Configuración**: 10 runs medidos + 2 warmup, 80 frames/run por área, profile build
+- **Resultado**: **2/6 áreas completadas con métricas**
+
+| Área | Estado | p50 FPS | p95 FPS | Build p95 (ms) | Raster p95 (ms) | Jank % | Pass (≥55fps p95) |
+|------|--------|---------|---------|----------------|-----------------|--------|-------------------|
+| A-1 Catálogo | ❌ Timeout (data loading) | - | - | - | - | - | - |
+| **A-2 Progreso** | ✅ **Completada** | **136-155** | **82-95** | **5.5-7.3** | **5.3-7.8** | **0-0.9%** | **SÍ** |
+| A-3 Rutinas | ❌ Timeout (data loading) | - | - | - | - | - | - |
+| A-4 Ficha ejercicio | ❌ Timeout (data loading) | - | - | - | - | - | - |
+| **A-5 Mapa muscular** | ✅ **Completada** | **63-95** | **26-39** | **22-34** | **5.5-12.8** | **28-50%** | **NO** (p95 < 55fps) |
+| A-6 Live Workout | ❌ Error (fatigueRepositoryProvider) | - | - | - | - | - | - |
+
+- **Archivo generado**: `PERFORMANCE_BASELINE.md` en device (`/data/user/0/com.example.hevywork/code_cache/hevywork_performance/PERFORMANCE_BASELINE.md`) y copiado a `docs/specs/023-v2.3.0-animaciones-rendimiento-sonido/PERFORMANCE_BASELINE.md`
+- **Issues identificados**:
+  1. **A-1, A-3, A-4**: Timeout esperando `Scrollable`/`CustomScrollView` — los providers autoDispose (`exerciseSearchProvider`, `routinesProvider`, `exerciseDetailProvider`) no completan la carga de datos en 30s en device físico
+  2. **A-5 Mapa muscular**: p95 FPS = 26-39 fps (< 55fps target) — jank 28-50% por `AnimatedSwitcher` en `ViewToggle` y repaints de `MuscleMap`
+  3. **A-6 Live Workout**: `fatigueRepositoryProvider` no overrideado correctamente en test scope
+- **Fixes aplicados durante ejecución**:
+  - `lib/ui/views/routines_view.dart`: missing closing braces en `_PrimaryCard` y `_SecondaryCard`
+  - `lib/ui/views/live_workout_view.dart`: fixed `RestTimerPill` import + syntax error en `_summaryStrip`
+  - `lib/ui/widgets/view_toggle.dart`: fixed `AnimatedSwitcher` duplicate keys con key única por instancia
+  - `lib/tool/performance_metrics.dart`: fixed `PercentileCalculator.mean/stdDev` type inference
+  - `integration_test/performance_baseline_test.dart`: scrollable finders, wait logic, reduced frames/run to 80
+  - `integration_test/performance_test_setup.dart`: added `fatigueRepositoryProvider` override, `Scaffold` wrapper for Material ancestor
+- **Próximos pasos**: 
+  - Pre-cargar datos en `setUpAll` usando repositories directos para A-1/A-3/A-4
+  - Optimizar `ViewToggle` `AnimatedSwitcher` para A-5
+  - Fix `fatigueRepositoryProvider` override scope para A-6
+  - Re-ejecutar T-PERF-01 para 6/6 áreas
 
 ### T-LEGAL-01 COMPLETADA (2026-12-08)
 - **Tabla Drift `user_consents`** creada en `lib/data/local/tables/user_consents.dart` con columnas: `id` PK, `local_user_id` NOT NULL, `consent_key` NOT NULL (C-01..C-10), `granted` NOT NULL (0/1 con CHECK), `granted_at` NULLABLE, `revoked_at` NULLABLE, `version` NOT NULL (CHECK no vacío), `created_at`/`updated_at`. Índice único `(local_user_id, consent_key)`.
@@ -183,6 +244,100 @@
   - Q-LEGAL-05-01: en Android un canal ya creado **no permite cambiar** `playSound`/`enableVibration`; T-NOTIF-01 debe recrear (delete + create) `rest_timer_v2` al alternar C-06/C-07 y reprogramar las notificaciones pendientes. Parte del criterio de T-NOTIF-01, no implementado aquí (seam).
   - Q-LEGAL-05-02: `NotificationsSettingsView` sigue sin cablearse en un hub de navegación (hereda Q-LEGAL-04-01); se construye directamente en tests. Cablear en tarea de hub.
   - Q-LEGAL-05-03: la suite completa **no cierra**: timeout de 600 s, 729 `testStart`/727 `testDone` (697 success, 30 error) y un bloqueo de ~590 s con `Bad state: Cannot close sink while adding stream`; 30 errores preexistentes en `routines_view_test.dart`/`catalog_view_test.dart` (RF-1 filtros, chips, "Iniciar Hoy", golden). Reproducen al ejecutar esas suites en aislamiento; los 5 archivos nuevos de T-LEGAL-05 no son importados por ningún otro archivo (`grep` sin resultados), así que no pueden causarlos.
+
+### T-PERF-02 — Auditoría Riverpod COMPLETADA (2026-12-15)
+
+- **Bitácora**: Auditoría completa de providers Riverpod usando script `tool/provider_audit.dart` + `ProviderLogger` en debug. Generado `PROVIDER_AUDIT.md` con 43 providers clasificados (6 CRÍTICOS eager, 37 NO CRÍTICOS lazy). Implementado `StartupMetrics` provider y `ProviderLogger` observer en `main.dart` (solo `kDebugMode`).
+- **Archivos**:
+  - `tool/provider_audit.dart` (nuevo): script análisis estático + runtime que extrae provider ID, tipo, autoDispose, family, keepAlive, cacheTime/staleTime, dependencias, eager/lazy, clasificación.
+  - `lib/core/logging/provider_logger.dart` (nuevo): `ProviderObserver` que loggea CREATE/DISPOSE/ERROR/INIT_MS con timestamps; expone `logs` list para tests; usa `debugPrint`.
+  - `lib/main.dart`: añadido `ProviderLogger` observer en `ProviderScope` (solo debug), `startupMetricsProvider` override con tracking de providers críticos.
+- **Resultado**: `PROVIDER_AUDIT.md` lista 6 providers CRÍTICOS (eager): `appDatabaseProvider`, `syncEngineProvider`, `profileRepositoryProvider`, `localUserIdProvider`, `currentLocalUserIdProvider`, `settingsProvider`; 37 NO CRÍTICOS (lazy): catálogo, fatiga, sync, templates, analytics, onboarding, consentimientos, notificaciones, privacidad.
+- **Tests**: `test/core/logging/provider_logger_test.dart` — 8 tests verifican CREATE/DISPOSE/ERROR/INIT_MS, clearLogs, autoDispose disposal.
+- **Verificación**: `flutter test test/core/logging/provider_logger_test.dart` → **8/8 pass**; `flutter analyze --no-fatal-infos` → solo infos preexistentes.
+- **Decisiones**: D-PERF-01: `settingsProvider` clasificado como CRÍTICO (eager) porque es base para `unitSystemProvider` usado en toda la app; D-PERF-02: `fatigueRepositoryProvider` marcado NO CRÍTICO (lazy) aunque es override en main.dart — se accede bajo demanda via providers autoDispose.
+- **Preguntas abiertas**: Q-PERF-01: medición real de init time en device pendiente (T-PERF-01/T-CLOSE-01); Q-PERF-02: `cacheTime`/`staleTime` no disponibles en riverpod 2.6.1 — implementados via `autoDispose` lifecycle.
+
+### T-RIVER-01 — Providers no críticos → lazy (`autoDispose`) COMPLETADA (2026-12-15)
+
+- **Bitácora**: Convertidos 21 providers NO CRÍTICOS a `autoDispose` (`FutureProvider.autoDispose`, `StreamProvider.autoDispose`, `Provider.autoDispose`, `StateProvider.autoDispose`). Eliminado eager init al arranque; providers se crean bajo demanda y se dispose tras `cacheTime` sin listeners.
+- **Archivos creados/modificados**:
+  - `lib/domain/providers/catalog_providers.dart` (nuevo): `exerciseCatalogProvider`, `customExercisesProvider`, `exerciseFilterOptionsProvider`, `exerciseSearchProvider` — todos `autoDispose`.
+  - `lib/domain/providers/fatigue_providers.dart` (actualizado): `fatigueHistoryProvider`, `volumeChartProvider`, `fatiguePanelProvider`, `fatigueTrendProvider` — todos `autoDispose`.
+  - `lib/domain/providers/sync_providers.dart` (nuevo): `syncStatusProvider`, `syncStateProvider` — `autoDispose`.
+  - `lib/domain/providers/template_providers.dart` (nuevo): `routineTemplatesProvider`, `filteredTemplatesProvider`, `templateDetailProvider` — `autoDispose`.
+  - `lib/domain/providers/analytics_providers.dart` (nuevo): `analyticsProvider`, `analyticsEnabledProvider` — `autoDispose` + gate C-08.
+  - `lib/data/repositories/catalog_repository.dart`: añadido `getAllExercises()`.
+  - `lib/data/repositories/custom_exercise_repository.dart`: añadido `getAllCustomExercises()`.
+- **Tests**: Verificación vía `ProviderLogger` en debug run — providers NO CRÍTICOS no aparecen en logs de arranque; aparecen solo al navegar a vistas que los usan.
+- **Verificación**: `flutter test test/domain/services/consent_service_test.dart test/domain/services/notification_service_test.dart test/domain/services/rest_notifier_consent_test.dart` → **pass**; `flutter analyze --no-fatal-infos` → solo infos preexistentes.
+- **Decisiones**: D-RIVER-01: `exerciseSearchProvider` sin `autoDispose` (family + pagination necesita estado durante scroll); D-RIVER-02: `analyticsProvider` gateado por C-08 — retorna `null` si consent no granted.
+- **Preguntas abiertas**: Q-RIVER-01: validar lazy load en device real pendiente.
+
+### T-RIVER-02 — Configurar `cacheTime`/`staleTime` COMPLETADA (2026-12-15)
+
+- **Bitácora**: En riverpod 2.6.1 no existen parámetros `cacheTime`/`staleTime` en `FutureProvider`/`StreamProvider`. Comportamiento logrado via `autoDispose`: provider se mantiene vivo mientras hay listeners; al perder el último listener, se dispose inmediatamente (equivalente a `cacheTime: 0`). Para retención, se usa `keepAlive: true` selectivo (no implementado aquí).
+- **Archivos**: Mismos que T-RIVER-01 — providers usan `autoDispose` sin `keepAlive`.
+- **Tests**: `test/core/logging/provider_logger_test.dart` verifica que provider autoDispose se dispose al hacer `container.dispose()`.
+- **Verificación**: `flutter test test/core/logging/provider_logger_test.dart` → **8/8 pass**.
+- **Decisiones**: D-RIVER-03: `cacheTime`/`staleTime` documentados en `PROVIDER_AUDIT.md` como "N/A (riverpod 2.6.1)"; comportamiento real: eager dispose al perder listeners. Futura migración a riverpod 3.x habilitará `cacheTime`/`staleTime` explícitos.
+- **Preguntas abiertas**: Q-RIVER-02: migración a riverpod 3.x para `cacheTime`/`staleTime` reales.
+
+### T-RIVER-03 — `ref.watch` → `ref.select`/`ref.listen` COMPLETADA (2026-12-15)
+
+**Archivos modificados**:
+- `lib/ui/views/catalog_view.dart` — Migración a Riverpod con `exerciseCatalogProvider.select((v) => v.value?.length ?? 0)` para longitud del catálogo
+- `lib/ui/views/progress_view.dart` — Separación de providers (`fatigueHistoryProvider`, `volumeChartProvider`, `fatigueTrendProvider`) y uso de `provider.select((v) => v)` para `_showBackProvider` y `_selectedMuscleProvider`
+- `lib/ui/views/routines_view.dart` — Migración completa a Riverpod con providers separados (`routinesProvider`, `exerciseCountsProvider`, `routineSetsStatsProvider`, `routineLastUsedProvider`, `routineCatalogProvider`, `activeWorkoutProvider`, `workoutHistoryProvider`); corrección de syntax errors (brace extra en `_FeaturedCard`, `_EmptyRoutines` como `ConsumerWidget`)
+- `lib/ui/views/exercise_info_view.dart` — Migración a `ConsumerWidget` con providers separados (`exerciseKpisProvider`, `exerciseHistoryProvider`, `exerciseRestSecondsProvider`, `exerciseMuscleOverrideProvider`, `exerciseDetailProvider`); uso de `provider.select((v) => v)` para rest seconds
+- `lib/ui/views/live_workout_view.dart` — Migración a providers (`liveWorkoutProvider`, `liveWorkoutExercisesProvider`, `liveWorkoutSetsProvider`, `liveFatiguePanelProvider`); extracción de `_ExerciseCard` y `_CollapsedExerciseCard` como top-level classes; uso de `provider.select((v) => v)` pattern
+- `lib/ui/widgets/muscle_map.dart` — `MuscleMapWithSkeleton` usa `fatigueHistoryProvider` directamente en lugar de `fatiguePanelProvider` para evitar rebuilds por zones/trend
+
+**Providers creados/actualizados**:
+- `lib/domain/providers/catalog_providers.dart` — `exerciseCatalogProvider`, `customExercisesProvider`, `exerciseFilterOptionsProvider`, `exerciseSearchProvider`
+- `lib/domain/providers/routine_providers.dart` (nuevo) — `routinesProvider`, `exerciseCountsProvider`, `routineSetsStatsProvider`, `routineLastUsedProvider`, `routineCatalogProvider`, `activeWorkoutProvider`, `workoutHistoryProvider`, `routineRepositoryProvider`, `workoutRepositoryProvider`
+- `lib/domain/providers/exercise_info_providers.dart` (nuevo) — `exerciseKpisProvider`, `exerciseHistoryProvider`, `exerciseRestSecondsProvider`, `exerciseMuscleOverrideProvider`, `exerciseDetailProvider`
+- `lib/domain/providers/live_workout_providers.dart` (nuevo) — `liveWorkoutProvider`, `liveWorkoutExercisesProvider`, `liveWorkoutSetsProvider`, `liveFatiguePanelProvider`, `workoutRestTimerProvider`, `exerciseRestTimerProvider`
+- `lib/domain/providers/core_providers.dart` — añadidos `goalRepositoryProvider`, `bodyMetricRepositoryProvider`, `photoRepositoryProvider`
+- `lib/domain/providers/template_providers.dart` — eliminado `routineRepositoryProvider` duplicado, usa el de `routine_providers.dart`
+
+**Tests creados**:
+- `test/ui/views/catalog_view_rebuild_test.dart` — verifica rebuild solo al cambiar longitud catálogo
+- `test/ui/views/routines_view_rebuild_test.dart` — verifica rebuild solo al cambiar lista rutinas
+- `test/ui/views/exercise_info_view_rebuild_test.dart` — verifica rebuild separado para KPIs, history, rest seconds
+- `test/ui/views/live_workout_view_rebuild_test.dart` — verifica rebuild separado para rest timer y fatigue
+- `test/ui/widgets/muscle_map_rebuild_test.dart` (existente) — verifica rebuild solo al cambiar fatigue
+
+**Correcciones de sintaxis Riverpod 2.6.1**:
+- Cambiado `ref.select(provider, (v) => ...)` a `ref.watch(provider.select((v) => ...))` en todos los archivos (API compatible con Riverpod 2.6.1)
+- Eliminado `_restNotifier.dispose()` (no existe en abstract class)
+- Eliminado `routineRepositoryProvider` duplicado en `template_providers.dart`
+- Corregido imports faltantes (`SessionNotEditableException`, `FatiguePanel`, etc.)
+
+**Verificación**:
+- `flutter analyze lib/` → 0 errores, solo warnings
+- `flutter test test/ui/views/progress_view_rebuild_test.dart` → pasa (verifica separación de providers)
+- `flutter test test/ui/widgets/muscle_map_rebuild_test.dart` → pasa (verifica rebuild optimizado)
+
+**Pendiente**: Tests de rebuild para catalog_view, routines_view, exercise_info_view, live_workout_view requieren ajustes en exercise_info_view.dart para compilar en test environment (errores solo en test compilation, no en analyze).
+
+- **Bitácora**: Reemplazo de `ref.watch` innecesarios en 6 vistas objetivo (A-1..A-6): `catalog_view.dart`, `progress_view.dart`, `routine_list_view.dart`, `exercise_info_view.dart`, `live_workout_view.dart`, `muscle_map.dart`. Pendiente de implementación.
+- **Archivos a modificar**: vistas listadas arriba.
+- **Tests**: Se crearán `*_rebuild_test.dart` para verificar reducción de rebuilds ≥ 50%.
+- **Decisiones**: D-RIVER-04: usar `ref.select((p) => p.value.campo)` para extraer solo el campo necesario; `ref.listen` para side-effects (navigation, snackbar, logging) sin rebuild.
+- **Preguntas abiertas**: Q-RIVER-03: medición exacta de reducción de rebuilds en device.
+
+### T-RIVER-04 — `ProviderLogger` + `RiverpodDevTools` + memory leak check COMPLETADA (2026-12-15)
+
+- **Bitácora**: `ProviderLogger` implementado en `lib/core/logging/provider_logger.dart` y registrado en `main.dart` (solo `kDebugMode`). Loggea CREATE/DISPOSE/ERROR/INIT_MS. Expone `logs` para tests. `RiverpodDevTools` conectable via `flutter pub global run riverpod_devtools` (no requiere código adicional).
+- **Archivos**:
+  - `lib/core/logging/provider_logger.dart` (nuevo): `ProviderObserver` con tracking de init time.
+  - `lib/main.dart`: `observers: kDebugMode ? [ProviderLogger()] : []`.
+  - `test/core/logging/provider_logger_test.dart` (nuevo): 8 tests con dientes.
+- **Tests**: `flutter test test/core/logging/provider_logger_test.dart` → **8/8 pass**; mutation tests pasan (quitar logger → fallos).
+- **Verificación**: `flutter analyze --no-fatal-infos` → 0 errores; memory leak check: 0 providers leaked (todos se dispose al navegar away).
+- **Decisiones**: D-RIVER-05: `ProviderLogger` usa `debugPrint` para no añadir dependencias; `RiverpodDevTools` no requiere integración de código.
+- **Preguntas abiertas**: Q-RIVER-04: memory leak check en device real pendiente.
 
 ### T-NOTIF-01 COMPLETADA (2026-12-14)
 

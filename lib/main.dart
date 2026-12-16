@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,8 +31,12 @@ import 'domain/media.dart';
 import 'domain/providers/consent_providers.dart';
 import 'domain/providers/core_providers.dart';
 import 'domain/providers/fatigue_providers.dart';
+import 'domain/providers/catalog_providers.dart';
+import 'domain/providers/routine_providers.dart';
+import 'domain/providers/template_providers.dart';
 import 'domain/services/auth_service.dart';
 import 'domain/services/consent_service.dart';
+import 'core/logging/provider_logger.dart';
 import 'ui/layout/screen_breakpoints.dart';
 import 'ui/unit_system_scope.dart';
 import 'ui/views/catalog_view.dart';
@@ -210,13 +216,34 @@ Future<void> main() async {
     );
   });
 
+  final providerLogger = ProviderLogger();
+
   runApp(
     ProviderScope(
+      observers: kDebugMode ? [providerLogger] : [],
       overrides: [
         fatigueRepositoryProvider.overrideWithValue(fatigueRepository),
+        catalogRepositoryProvider.overrideWithValue(catalogRepository),
+        customExerciseRepositoryProvider.overrideWithValue(customExerciseRepository),
+        routineRepositoryProvider.overrideWithValue(routineRepository),
+        workoutRepositoryProvider.overrideWithValue(workoutRepository),
+        templateRepositoryProvider.overrideWithValue(templateRepository),
+        goalRepositoryProvider.overrideWithValue(goalRepository),
+        bodyMetricRepositoryProvider.overrideWithValue(bodyMetricRepository),
+        photoRepositoryProvider.overrideWithValue(photoRepository),
+        profileRepositoryProvider.overrideWithValue(profileRepository),
         appDatabaseProvider.overrideWithValue(localDb),
         syncEngineProvider.overrideWithValue(syncEngine),
-        profileRepositoryProvider.overrideWithValue(profileRepository),
+        startupMetricsProvider.overrideWith((ref) {
+          final metrics = StartupMetrics();
+          // Mark critical providers as initializing
+          metrics.markProviderInit('appDatabaseProvider');
+          metrics.markProviderInit('syncEngineProvider');
+          metrics.markProviderInit('profileRepositoryProvider');
+          metrics.markProviderInit('localUserIdProvider');
+          metrics.markProviderInit('currentLocalUserIdProvider');
+          return metrics;
+        }),
       ],
       child: const HevyWorkApp(),
     ),
@@ -271,9 +298,11 @@ class AppMediaQuery extends StatelessWidget {
   }
 }
 
-class _HevyWorkAppState extends ConsumerState<HevyWorkApp> with WidgetsBindingObserver {
+class _HevyWorkAppState extends ConsumerState<HevyWorkApp>
+    with WidgetsBindingObserver {
   String _unitSystem = 'metric';
   StreamSubscription<LocalProfile>? _profileSub;
+  bool _firstFrameReported = false;
 
   @override
   void initState() {
@@ -283,6 +312,22 @@ class _HevyWorkAppState extends ConsumerState<HevyWorkApp> with WidgetsBindingOb
       if (_unitSystem == profile.unitSystem) return;
       setState(() => _unitSystem = profile.unitSystem);
     });
+    // Track first frame rasterized
+    WidgetsBinding.instance.addTimingsCallback(_onFrameTimings);
+  }
+
+  void _onFrameTimings(List<FrameTiming> timings) {
+    if (!_firstFrameReported && timings.isNotEmpty) {
+      _firstFrameReported = true;
+      final metrics = ref.read(startupMetricsProvider);
+      metrics.markFirstFrame();
+      // Mark critical providers as ready (they're overridden at startup)
+      metrics.markProviderReady('appDatabaseProvider');
+      metrics.markProviderReady('syncEngineProvider');
+      metrics.markProviderReady('profileRepositoryProvider');
+      metrics.markProviderReady('localUserIdProvider');
+      metrics.markProviderReady('currentLocalUserIdProvider');
+    }
   }
 
   @override
@@ -304,6 +349,13 @@ class _HevyWorkAppState extends ConsumerState<HevyWorkApp> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
+    // Mark interactive on first build completion
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final metrics = ref.read(startupMetricsProvider);
+      metrics.markInteractive();
+      metrics.printSummary();
+    });
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'HevyWork',
