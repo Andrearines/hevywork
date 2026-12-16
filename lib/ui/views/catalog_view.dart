@@ -11,7 +11,7 @@ import '../../data/repositories/workout_repository.dart'
 import '../../domain/exercise_filter.dart';
 import '../../domain/providers/catalog_providers.dart';
 import '../../domain/providers/routine_providers.dart'
-    show activeWorkoutProvider, customExerciseRepositoryProvider, workoutRepositoryProvider;
+    show activeWorkoutProvider, workoutRepositoryProvider;
 import '../theme/colors.dart';
 import '../widgets/exercise_filter_bar.dart';
 import '../widgets/exercise_list.dart'

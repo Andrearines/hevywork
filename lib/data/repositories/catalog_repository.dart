@@ -341,8 +341,15 @@ class CatalogRepository {
   Future<String> _localUserId() async {
     final profile = await (_db.select(
       _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile != null) return profile.localUserId;
+    // Crear perfil por defecto si no existe
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+    final newProfile = await (_db.select(
+      _db.localProfiles,
     )..where((t) => t.id.equals(1))).getSingle();
-    return profile.localUserId;
+    return newProfile.localUserId;
   }
 
   Future<Map<String, ExercisePreference>> _preferencesFor(

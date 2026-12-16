@@ -22,7 +22,8 @@ import '../../domain/use_cases/workout_manager.dart';
 import '../../domain/providers/consent_providers.dart';
 import '../../domain/providers/live_workout_providers.dart';
 import '../../domain/providers/routine_providers.dart'
-    show routineRepositoryProvider;
+    show routineRepositoryProvider, workoutRepositoryProvider;
+import '../../domain/providers/fatigue_providers.dart' show fatigueRepositoryProvider;
 import '../../data/repositories/fatigue_repository.dart' show FatiguePanel;
 import '../../domain/progression.dart' show ProgressionSuggestion;
 import '../theme/colors.dart';

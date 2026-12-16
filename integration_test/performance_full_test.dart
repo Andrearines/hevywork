@@ -237,6 +237,7 @@ void main() {
         collector: collector,
         db: db,
         engine: engine,
+        repositories: repositories,
       );
       allResults.add(result);
     }, timeout: const Timeout(Duration(minutes: 5)));
@@ -354,6 +355,7 @@ Future<AreaResult> _runMapPerfTest({
   required FrameTimingCollector collector,
   required AppDatabase db,
   required SyncEngine engine,
+  required setup.TestRepositories repositories,
 }) async {
   final measurements = <AreaMeasurement>[];
 
@@ -366,6 +368,7 @@ Future<AreaResult> _runMapPerfTest({
         child: const _MapHarness(),
         db: db,
         engine: engine,
+        repositories: repositories,
       ),
     );
     await tester.pumpAndSettle();

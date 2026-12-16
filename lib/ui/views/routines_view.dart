@@ -438,10 +438,7 @@ class _RoutinesContent extends ConsumerWidget {
           syncDisplayedRoutines(routines, activeWorkout, lastUsed);
         });
 
-        final isLoading =
-            routines.isEmpty && counts.isEmpty && setStats.isEmpty;
-
-        if (isLoading) {
+        if (routinesAsync.isLoading) {
           return const _SkeletonRoutinesView();
         }
 
@@ -509,7 +506,6 @@ class _RoutinesContent extends ConsumerWidget {
         : now.difference(firstSession).inDays ~/ 7 + 1;
 
     return ListView(
-      shrinkWrap: true,
       physics: const ClampingScrollPhysics(),
       padding: EdgeInsets.zero,
       children: [

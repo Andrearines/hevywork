@@ -186,9 +186,8 @@ Widget buildPerformanceTestApp({
       syncEngineProvider.overrideWithValue(engine),
       profileRepositoryProvider.overrideWithValue(repos.profileRepository),
       consentServiceProvider.overrideWithValue(testConsentService),
-      // Override both fatigueRepositoryProvider definitions (fatigue_providers and live_workout_providers)
+      // Override fatigueRepositoryProvider (fatigue_providers.dart)
       fatigueRepositoryProvider.overrideWithValue(repos.fatigueRepository),
-      live_workout_providers.fatigueRepositoryProvider.overrideWithValue(repos.fatigueRepository),
       // Override repositories directly to avoid lazy provider loading during tests
       catalogRepositoryProvider.overrideWithValue(repos.catalogRepository),
       routineRepositoryProvider.overrideWithValue(repos.routineRepository),

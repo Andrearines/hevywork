@@ -1,27 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hevywork/data/local/database.dart';
-import 'package:hevywork/data/repositories/workout_repository.dart'
-    show WorkoutRepository;
 import 'package:hevywork/data/repositories/fatigue_repository.dart';
 import 'package:hevywork/data/repositories/routine_repository.dart'
     show ProgressionSuggestion;
 import 'package:hevywork/domain/rest_timer.dart';
 import 'package:hevywork/domain/providers/fatigue_providers.dart'
-    show FatiguePanel;
-
-/// Provider for the workout repository instance.
-final workoutRepositoryProvider = Provider<WorkoutRepository>((ref) {
-  throw UnimplementedError(
-    'workoutRepositoryProvider must be overridden with a concrete WorkoutRepository instance',
-  );
-});
-
-/// Provider for the fatigue repository instance.
-final fatigueRepositoryProvider = Provider<FatigueRepository>((ref) {
-  throw UnimplementedError(
-    'fatigueRepositoryProvider must be overridden with a concrete FatigueRepository instance',
-  );
-});
+    show FatiguePanel, fatigueRepositoryProvider;
+import 'package:hevywork/domain/providers/routine_providers.dart'
+    show routineRepositoryProvider, workoutRepositoryProvider;
 
 /// Provider for the list of exercises in the current workout.
 /// Lazy-loaded with autoDispose; disposed when no listeners.
@@ -73,12 +59,17 @@ final exerciseRestTimerProvider = StreamProvider.family.autoDispose<RestTimer, S
   workoutExerciseId,
 ) {
   final repository = ref.watch(workoutRepositoryProvider);
-  return repository
-      .watchExercises('') // We need a different approach here
-      .map((exercises) {
-    // This is a placeholder - in reality we'd watch a specific exercise's rest timer
-    // For now, return idle
-    return const RestTimer();
+  return repository.watchExercises('').asyncMap((exercises) async {
+    final entry = exercises.firstWhere(
+      (e) => e.item.id == workoutExerciseId,
+      orElse: () => exercises.first,
+    );
+    return RestTimer(
+      endsAt: entry.item.restEndsAt,
+      pausedRemaining: entry.item.restPausedSeconds == null
+          ? null
+          : Duration(seconds: entry.item.restPausedSeconds!),
+    );
   });
 });
 
@@ -93,7 +84,6 @@ final liveWorkoutProvider = StreamProvider.family.autoDispose<Workout?, String>(
 /// Lazy-loaded with autoDispose; disposed when no listeners.
 final liveProgressionSuggestionsProvider = FutureProvider.family.autoDispose<
     List<ProgressionSuggestion>, String>((ref, workoutId) async {
-  final repository = ref.watch(workoutRepositoryProvider);
-  // This would need a routine repository - simplified for now
-  return const <ProgressionSuggestion>[];
+  final repository = ref.watch(routineRepositoryProvider);
+  return repository.progressionSuggestions(workoutId);
 });
