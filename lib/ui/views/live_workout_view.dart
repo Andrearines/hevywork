@@ -23,7 +23,8 @@ import '../../domain/providers/consent_providers.dart';
 import '../../domain/providers/live_workout_providers.dart';
 import '../../domain/providers/routine_providers.dart'
     show routineRepositoryProvider, workoutRepositoryProvider;
-import '../../domain/providers/fatigue_providers.dart' show fatigueRepositoryProvider;
+import '../../domain/providers/fatigue_providers.dart'
+    show fatigueRepositoryProvider;
 import '../../data/repositories/fatigue_repository.dart' show FatiguePanel;
 import '../../domain/progression.dart' show ProgressionSuggestion;
 import '../theme/colors.dart';
@@ -55,6 +56,7 @@ typedef UpdateSetCallback = Future<void> Function(
 typedef DeleteSetCallback = Future<void> Function(String setId);
 
 typedef UnconfirmSetCallback = Future<void> Function(String setId);
+typedef ConfirmSetCallback = Future<void> Function(String setId);
 
 const _setTypeLabels = {
   'warmup': 'CALENTAMIENTO',
@@ -513,6 +515,12 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
                                 .setSetCompleted(setId, false);
                             await _refreshSuggestions();
                           },
+                          onConfirmSet: (setId) async {
+                            await ref
+                                .read(workoutRepositoryProvider)
+                                .setSetCompleted(setId, true);
+                            await _refreshSuggestions();
+                          },
                           onDeleteSet: (setId) async {
                             final confirmed = await _confirmDeleteSet();
                             if (!confirmed) return;
@@ -626,6 +634,7 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
                           required setType,
                         }) async {},
                         onUnconfirmSet: (_) async {},
+                        onConfirmSet: (_) async {},
                         onDeleteSet: (_) async {},
                         onReplaceExercise: () async {},
                         onDeleteExercise: () async {},
@@ -679,9 +688,37 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
           return Scaffold(
             backgroundColor: kSurface,
             body: Center(
-              child: Text(
-                'Sesión no encontrada',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.fitness_center,
+                    size: 64,
+                    color: kOnSurfaceVariant,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Sesión no encontrada',
+                    style: TextStyle(
+                      color: kOnSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'El entrenamiento no se pudo cargar. '
+                    'Intenta iniciarlo de nuevo desde Entrenar.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Volver'),
+                  ),
+                ],
               ),
             ),
           );
@@ -1419,6 +1456,24 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
 
   Future<void> _finish(List<WorkoutSet> sets) async {
     if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('¿Terminar entrenamiento?'),
+        content: const Text('Se guardará esta sesión y volverás al resumen.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Seguir entrenando'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Terminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
       await ref.read(workoutRepositoryProvider).finishWorkout(widget.workoutId);
@@ -1454,6 +1509,7 @@ class _ExerciseCard extends StatelessWidget {
   final LogSetCallback onLogSet;
   final UpdateSetCallback onUpdateSet;
   final UnconfirmSetCallback onUnconfirmSet;
+  final ConfirmSetCallback onConfirmSet;
   final DeleteSetCallback onDeleteSet;
   final VoidCallback onReplaceExercise;
   final VoidCallback onDeleteExercise;
@@ -1470,6 +1526,7 @@ class _ExerciseCard extends StatelessWidget {
     required this.onLogSet,
     required this.onUpdateSet,
     required this.onUnconfirmSet,
+    required this.onConfirmSet,
     required this.onDeleteSet,
     required this.onReplaceExercise,
     required this.onDeleteExercise,
@@ -1479,6 +1536,8 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final unitSystem = UnitSystemScope.of(context);
+    final unit = weightUnitOf(unitSystem);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       padding: const EdgeInsets.all(16),
@@ -1491,6 +1550,8 @@ class _ExerciseCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              ExerciseThumb(exercise: exercise, size: 48),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   exercise.name,
@@ -1505,10 +1566,99 @@ class _ExerciseCard extends StatelessWidget {
           ),
           restModule,
           const SizedBox(height: 12),
-          // Set list would go here
-          Text(
-            '${sets.length} series',
-            style: TextStyle(color: kOnSurfaceVariant),
+          for (var index = 0; index < sets.length; index++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 24,
+                    child: Text(
+                      '${index + 1}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: kOnSurfaceVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey('set-weight-${sets[index].id}'),
+                      controller: TextEditingController(
+                        text: displayWeightKg(
+                          sets[index].weightKg,
+                          unitSystem,
+                        ).toStringAsFixed(1),
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        suffixText: unit,
+                      ),
+                      onSubmitted: (value) {
+                        final weight = double.tryParse(
+                          value.replaceAll(',', '.'),
+                        );
+                        if (weight != null)
+                          onUpdateSet(
+                            sets[index].id,
+                            weightKg: toKg(weight, unitSystem),
+                            reps: sets[index].reps,
+                            rir: sets[index].rir ?? 0,
+                            setType: sets[index].setType,
+                          );
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey('set-reps-${sets[index].id}'),
+                      controller: TextEditingController(
+                        text: '${sets[index].reps}',
+                      ),
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        suffixText: 'reps',
+                      ),
+                      onSubmitted: (value) {
+                        final reps = int.tryParse(value);
+                        if (reps != null)
+                          onUpdateSet(
+                            sets[index].id,
+                            weightKg: sets[index].weightKg,
+                            reps: reps,
+                            rir: sets[index].rir ?? 0,
+                            setType: sets[index].setType,
+                          );
+                      },
+                    ),
+                  ),
+                  Checkbox(
+                    value: sets[index].completed,
+                    onChanged: (checked) => checked == true
+                        ? onConfirmSet(sets[index].id)
+                        : onUnconfirmSet(sets[index].id),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                final last = sets.isEmpty ? null : sets.last;
+                onLogSet(
+                  last?.weightKg ?? 0,
+                  last?.reps ?? 8,
+                  last?.rir ?? 0,
+                  last?.setType ?? 'normal',
+                );
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Añadir serie'),
+            ),
           ),
         ],
       ),

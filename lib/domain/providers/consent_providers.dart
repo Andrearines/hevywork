@@ -36,11 +36,12 @@ final consentServiceProvider = Provider.autoDispose<ConsentService>((ref) {
 
 /// Provider reactivo del estado de un consentimiento específico.
 /// Útil en widgets que necesitan reaccionar a cambios de un gate (C-05, C-06, C-07, etc.).
-final consentStateProvider =
-    StreamProvider.family.autoDispose<bool, ConsentId>((ref, consentId) {
-  final service = ref.watch(consentServiceProvider);
-  return service.watch(consentId);
-});
+final consentStateProvider = StreamProvider.family.autoDispose<bool, ConsentId>(
+  (ref, consentId) {
+    final service = ref.watch(consentServiceProvider);
+    return service.watch(consentId);
+  },
+);
 
 /// Provider reactivo de todos los consentimientos del usuario.
 final allConsentsProvider = StreamProvider.autoDispose<List<UserConsentRecord>>(

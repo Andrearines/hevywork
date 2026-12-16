@@ -5,6 +5,7 @@ import 'package:hevywork/data/repositories/profile_repository.dart';
 import 'package:hevywork/data/repositories/goal_repository.dart';
 import 'package:hevywork/data/repositories/body_metric_repository.dart';
 import 'package:hevywork/data/repositories/photo_repository.dart';
+import 'package:uuid/uuid.dart';
 
 /// Provider de la base de datos local Drift (AppDatabase).
 /// Se sobrescribe en main.dart con la instancia global `localDb`.
@@ -34,7 +35,8 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
 /// Se usa como clave foránea en todas las tablas locales (user_consents, workouts, etc.).
 final localUserIdProvider = StreamProvider.autoDispose<String>((ref) {
   final profileRepository = ref.watch(profileRepositoryProvider);
-  return profileRepository.watchProfile().map((p) => p.localUserId);
+  return Stream.value(const Uuid().v4())
+      .asyncExpand((_) => profileRepository.watchProfile().map((p) => p.localUserId));
 });
 
 /// Provider síncrono del `localUserId` actual (para uso en servicios no-UI).

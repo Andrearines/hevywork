@@ -224,7 +224,9 @@ Future<void> main() async {
       overrides: [
         fatigueRepositoryProvider.overrideWithValue(fatigueRepository),
         catalogRepositoryProvider.overrideWithValue(catalogRepository),
-        customExerciseRepositoryProvider.overrideWithValue(customExerciseRepository),
+        customExerciseRepositoryProvider.overrideWithValue(
+          customExerciseRepository,
+        ),
         routineRepositoryProvider.overrideWithValue(routineRepository),
         workoutRepositoryProvider.overrideWithValue(workoutRepository),
         templateRepositoryProvider.overrideWithValue(templateRepository),
@@ -377,6 +379,10 @@ class _OnboardingGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final localUserId = ref.watch(localUserIdProvider);
+    if (!localUserId.hasValue) {
+      return const _LoadingScreen();
+    }
     final consentService = ref.watch(consentServiceProvider);
 
     // Check if required consentimientos (C-01, C-02) are granted
