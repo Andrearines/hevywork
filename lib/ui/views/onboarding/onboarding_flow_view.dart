@@ -21,6 +21,7 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
   bool _privacyAccepted = false;
   bool _notificationPermissionGranted = false;
   bool _analyticsEnabled = false;
+  bool _completing = false;
 
   static const int _totalSteps = 4;
 
@@ -30,18 +31,14 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: SafeArea(
-        child: _buildCurrentStep(),
-      ),
+      body: SafeArea(child: _buildCurrentStep()),
     );
   }
 
   Widget _buildCurrentStep() {
     switch (_currentStep) {
       case 0:
-        return WelcomeView(
-          onContinue: () => _nextStep(),
-        );
+        return WelcomeView(onContinue: () => _nextStep());
       case 1:
         return TermsPrivacyConsentView(
           onContinue: () => _nextStep(),
@@ -50,13 +47,15 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
         );
       case 2:
         return NotificationPermissionView(
-          onPermissionResult: (granted) => _notificationPermissionGranted = granted,
+          onPermissionResult: (granted) =>
+              _notificationPermissionGranted = granted,
           onContinue: () => _nextStep(),
         );
       case 3:
         return AnalyticsConsentView(
           onContinue: _completeOnboarding,
           onAnalyticsChanged: (value) => _analyticsEnabled = value,
+          isCompleting: _completing,
         );
       default:
         return const SizedBox.shrink();
@@ -70,39 +69,55 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
   }
 
   Future<void> _completeOnboarding() async {
-    final consentService = ref.read(consentServiceProvider);
+    if (_completing) return;
+    setState(() => _completing = true);
+
     const termsVersion = 'terminos-v1.0';
     const privacyVersion = 'privacidad-v1.0';
     const notificationsVersion = 'notificaciones-v1.0';
     const analyticsVersion = 'analytics-v1.0';
 
-    // Grant consentimientos based on user choices
-    if (_termsAccepted) {
-      await consentService.grant(ConsentId.terms, termsVersion);
-    }
-    if (_privacyAccepted) {
-      await consentService.grant(ConsentId.privacy, privacyVersion);
-    }
-    if (_notificationPermissionGranted) {
-      await consentService.grant(ConsentId.notifications, notificationsVersion);
-      await consentService.grant(
-        ConsentId.restNotifications,
-        notificationsVersion,
+    try {
+      final consentService = ref.read(consentServiceProvider);
+      if (_termsAccepted) {
+        await consentService.grant(ConsentId.terms, termsVersion);
+      }
+      if (_privacyAccepted) {
+        await consentService.grant(ConsentId.privacy, privacyVersion);
+      }
+      if (_notificationPermissionGranted) {
+        await consentService.grant(
+          ConsentId.notifications,
+          notificationsVersion,
+        );
+        await consentService.grant(
+          ConsentId.restNotifications,
+          notificationsVersion,
+        );
+        await consentService.grant(ConsentId.restSound, notificationsVersion);
+        await consentService.grant(
+          ConsentId.restVibration,
+          notificationsVersion,
+        );
+      }
+      if (_analyticsEnabled) {
+        await consentService.grant(ConsentId.analytics, analyticsVersion);
+      }
+      if (!mounted) return;
+      ref.read(onboardingCompleteProvider.notifier).state = true;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo guardar la configuración. Inténtalo de nuevo.',
+          ),
+        ),
       );
-      await consentService.grant(ConsentId.restSound, notificationsVersion);
-      await consentService.grant(
-        ConsentId.restVibration,
-        notificationsVersion,
-      );
+    } finally {
+      if (mounted) {
+        setState(() => _completing = false);
+      }
     }
-    if (_analyticsEnabled) {
-      await consentService.grant(ConsentId.analytics, analyticsVersion);
-    }
-
-    // Mark onboarding as complete
-    ref.read(onboardingCompleteProvider.notifier).state = true;
-
-    // The _OnboardingGate will automatically switch to MainNavigator
-    // when it detects the required consentimientos are granted.
   }
 }

@@ -14,10 +14,62 @@ import 'package:hevywork/data/repositories/profile_repository.dart';
 import 'package:hevywork/data/repositories/user_consent_repository.dart'
     show UserConsentRepository;
 import 'package:hevywork/data/sync/sync_engine.dart';
+import 'package:hevywork/domain/providers/consent_providers.dart';
 import 'package:hevywork/domain/providers/core_providers.dart';
+import 'package:hevywork/domain/providers/notification_providers.dart';
 import 'package:hevywork/domain/services/consent_service.dart';
+import 'package:hevywork/domain/services/notification_service.dart';
 import 'package:hevywork/ui/views/onboarding/notification_permission_view.dart';
 import 'package:hevywork/ui/views/onboarding/onboarding_flow_view.dart';
+
+class _StubNotificationService implements NotificationService {
+  _StubNotificationService({required this.permissionGranted});
+
+  final bool permissionGranted;
+  int permissionRequests = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> applySettings({
+    required bool restEnabled,
+    required bool soundEnabled,
+    required bool vibrationEnabled,
+  }) async {}
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return permissionGranted;
+  }
+
+  @override
+  Future<bool> areNotificationsEnabled() async => false;
+
+  @override
+  Future<void> scheduleAt(
+    DateTime when, {
+    String timerKey = NotificationService.legacyTimerKey,
+    String title = NotificationService.defaultTitle,
+    String body = NotificationService.defaultBody,
+  }) async {}
+
+  @override
+  Future<void> showNow({
+    String timerKey = NotificationService.legacyTimerKey,
+    String title = NotificationService.defaultTitle,
+    String body = NotificationService.defaultBody,
+  }) async {}
+
+  @override
+  Future<void> cancel({
+    String timerKey = NotificationService.legacyTimerKey,
+  }) async {}
+
+  @override
+  Future<void> openSystemSettings() async {}
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -65,12 +117,17 @@ void main() {
   Widget createTestApp({
     required AppDatabase db,
     required SyncEngine syncEngine,
+    NotificationService? notificationService,
   }) {
     final repo = ConsentRepositoryImpl(
       UserConsentRepository(
         db,
         enqueue: (op, table, json) => enqueueToSyncEngine(
-            syncEngine, op, table, jsonDecode(json) as Map<String, dynamic>),
+          syncEngine,
+          op,
+          table,
+          jsonDecode(json) as Map<String, dynamic>,
+        ),
       ),
     );
 
@@ -78,8 +135,13 @@ void main() {
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         syncEngineProvider.overrideWithValue(syncEngine),
-        profileRepositoryProvider.overrideWithValue(
-          ProfileRepository(db),
+        profileRepositoryProvider.overrideWithValue(ProfileRepository(db)),
+        consentServiceProvider.overrideWithValue(
+          ConsentService(repo, localUserId: 'test-local-user-id'),
+        ),
+        notificationServiceProvider.overrideWithValue(
+          notificationService ??
+              _StubNotificationService(permissionGranted: false),
         ),
       ],
       child: MaterialApp(
@@ -95,110 +157,157 @@ void main() {
   }
 
   group('Onboarding Flow', () {
-    testWidgets('Usuario nuevo abre app → onboarding muestra checkboxes C-01+C-02',
-        (WidgetTester tester) async {
-      final db = await createDb();
-      final syncEngine = createSyncEngine(db);
+    testWidgets(
+      'Usuario nuevo abre app → onboarding muestra checkboxes C-01+C-02',
+      (WidgetTester tester) async {
+        final db = await createDb();
+        final syncEngine = createSyncEngine(db);
 
-      await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
+        await tester.pumpAndSettle();
 
-      // Should start at welcome screen (step 0)
-      expect(find.text('Bienvenido a hevywork'), findsOneWidget);
-      expect(find.text('Empezar'), findsOneWidget);
+        // Should start at welcome screen (step 0)
+        expect(find.text('Bienvenido a hevywork'), findsOneWidget);
+        expect(find.text('Empezar'), findsOneWidget);
 
-      // Tap "Empezar" to go to terms/privacy screen
-      await tester.tap(find.text('Empezar'));
-      await tester.pumpAndSettle();
+        // Tap "Empezar" to go to terms/privacy screen
+        await tester.tap(find.text('Empezar'));
+        await tester.pumpAndSettle();
 
-      // Should show terms and privacy checkboxes
-      // Use byWidgetPredicate to find RichText content
-      expect(find.byWidgetPredicate((widget) =>
-          widget is RichText &&
-          widget.text.toPlainText().contains('Acepto los Términos y Condiciones')),
-          findsOneWidget);
-      expect(find.byWidgetPredicate((widget) =>
-          widget is RichText &&
-          widget.text.toPlainText().contains('He leído y acepto la Política de Privacidad')),
-          findsOneWidget);
-      expect(find.text('Obligatorio para continuar'), findsNWidgets(2));
+        // Should show terms and privacy checkboxes
+        // Use byWidgetPredicate to find RichText content
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().contains(
+                  'Acepto los Términos y Condiciones',
+                ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().contains(
+                  'He leído y acepto la Política de Privacidad',
+                ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Obligatorio para continuar'), findsNWidgets(2));
 
-      await db.close();
-    });
+        await db.close();
+      },
+    );
 
-    testWidgets('Marca C-01+C-02 → botón "Continuar" habilitado; sin marcar → deshabilitado',
-        (WidgetTester tester) async {
-      final db = await createDb();
-      final syncEngine = createSyncEngine(db);
+    testWidgets(
+      'Marca C-01+C-02 → botón "Continuar" habilitado; sin marcar → deshabilitado',
+      (WidgetTester tester) async {
+        final db = await createDb();
+        final syncEngine = createSyncEngine(db);
 
-      await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
+        await tester.pumpAndSettle();
 
-      // Go to terms/privacy screen
-      await tester.tap(find.text('Empezar'));
-      await tester.pumpAndSettle();
+        // Go to terms/privacy screen
+        await tester.tap(find.text('Empezar'));
+        await tester.pumpAndSettle();
 
-      // Tap first checkbox (terms) - tap the CheckboxListTile
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('Acepto los Términos y Condiciones')));
-      await tester.pumpAndSettle();
+        // Tap first checkbox (terms) - tap the CheckboxListTile
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CheckboxListTile &&
+                widget.title is RichText &&
+                (widget.title as RichText).text.toPlainText().contains(
+                  'Acepto los Términos y Condiciones',
+                ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Tap second checkbox (privacy)
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('He leído y acepto la Política de Privacidad')));
-      await tester.pumpAndSettle();
+        // Tap second checkbox (privacy)
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CheckboxListTile &&
+                widget.title is RichText &&
+                (widget.title as RichText).text.toPlainText().contains(
+                  'He leído y acepto la Política de Privacidad',
+                ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
 
-      // Should advance to notification permission screen
-      // Wait for permission request to complete
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
+        // Should advance to notification permission screen
+        // Wait for permission request to complete
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
 
-      // Check that notification permission screen is shown
-      expect(find.byType(NotificationPermissionView), findsOneWidget);
+        // Check that notification permission screen is shown
+        expect(find.byType(NotificationPermissionView), findsOneWidget);
 
-      await db.close();
-    });
+        await db.close();
+      },
+    );
 
-    testWidgets('Permite permiso notificaciones SO → C-04 = true; deniega → C-04 = false',
-        (WidgetTester tester) async {
-      final db = await createDb();
-      final syncEngine = createSyncEngine(db);
+    testWidgets(
+      'Permite permiso notificaciones SO → C-04 = true; deniega → C-04 = false',
+      (WidgetTester tester) async {
+        final db = await createDb();
+        final syncEngine = createSyncEngine(db);
 
-      await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(createTestApp(db: db, syncEngine: syncEngine));
+        await tester.pumpAndSettle();
 
-      // Navigate to notification permission screen (step 2)
-      await tester.tap(find.text('Empezar'));
-      await tester.pumpAndSettle();
+        // Navigate to notification permission screen (step 2)
+        await tester.tap(find.text('Empezar'));
+        await tester.pumpAndSettle();
 
-      // Check both checkboxes
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('Acepto los Términos y Condiciones')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('He leído y acepto la Política de Privacidad')));
-      await tester.pumpAndSettle();
+        // Check both checkboxes
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CheckboxListTile &&
+                widget.title is RichText &&
+                (widget.title as RichText).text.toPlainText().contains(
+                  'Acepto los Términos y Condiciones',
+                ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CheckboxListTile &&
+                widget.title is RichText &&
+                (widget.title as RichText).text.toPlainText().contains(
+                  'He leído y acepto la Política de Privacidad',
+                ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
 
-      // Wait for navigation to notification permission screen
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
+        // Wait for navigation to notification permission screen
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
 
-      // The notification permission screen should appear
-      expect(find.byType(NotificationPermissionView), findsOneWidget);
+        // The notification permission screen should appear
+        expect(find.byType(NotificationPermissionView), findsOneWidget);
 
-      await db.close();
-    });
+        await db.close();
+      },
+    );
 
-    testWidgets('Analytics toggle OFF por defecto (C-08 = false)',
-        (WidgetTester tester) async {
+    testWidgets('Analytics toggle OFF por defecto (C-08 = false)', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
@@ -209,26 +318,37 @@ void main() {
       await tester.tap(find.text('Empezar'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('Acepto los Términos y Condiciones')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CheckboxListTile &&
+              widget.title is RichText &&
+              (widget.title as RichText).text.toPlainText().contains(
+                'Acepto los Términos y Condiciones',
+              ),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('He leído y acepto la Política de Privacidad')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CheckboxListTile &&
+              widget.title is RichText &&
+              (widget.title as RichText).text.toPlainText().contains(
+                'He leído y acepto la Política de Privacidad',
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
       // Wait for notification permission screen
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
 
-      // Continue to analytics
-      if (find.text('Continuar').evaluate().isNotEmpty) {
-        await tester.tap(find.text('Continuar'));
-        await tester.pumpAndSettle();
-      }
+      await tester.tap(find.text('Continuar sin notificaciones'));
+      await tester.pumpAndSettle();
 
       // Analytics toggle should be OFF by default
       final switchFinder = find.byType(Switch);
@@ -240,38 +360,102 @@ void main() {
       await db.close();
     });
 
-    testWidgets('ConsentService.has refleja elecciones tras completar onboarding',
-        (WidgetTester tester) async {
+    testWidgets('Permiso concedido y finalización guarda C-04 a C-07', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
+      final notifications = _StubNotificationService(permissionGranted: true);
 
-      final repo = ConsentRepositoryImpl(
-        UserConsentRepository(
-          db,
-          enqueue: (op, table, json) => enqueueToSyncEngine(syncEngine, op, table, jsonDecode(json) as Map<String, dynamic>),
+      await tester.pumpWidget(
+        createTestApp(
+          db: db,
+          syncEngine: syncEngine,
+          notificationService: notifications,
         ),
       );
-      const localUserId = 'test-local-user-id';
-      final service = ConsentService(repo, localUserId: localUserId);
+      await tester.pumpAndSettle();
 
-      // Initially no consentimientos
-      expect(await service.has(ConsentId.terms), isFalse);
-      expect(await service.has(ConsentId.privacy), isFalse);
-      expect(await service.has(ConsentId.notifications), isFalse);
-      expect(await service.has(ConsentId.analytics), isFalse);
+      await tester.tap(find.text('Empezar'));
+      await tester.pumpAndSettle();
+      for (final label in const [
+        'Acepto los Términos y Condiciones',
+        'He leído y acepto la Política de Privacidad',
+      ]) {
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is CheckboxListTile &&
+                widget.title is RichText &&
+                (widget.title as RichText).text.toPlainText().contains(label),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
 
-      // Grant consentimientos
-      await service.grant(ConsentId.terms, 'terminos-v1.0');
-      await service.grant(ConsentId.privacy, 'privacidad-v1.0');
-      await service.grant(ConsentId.notifications, 'notificaciones-v1.0');
+      expect(find.text('Ayúdanos a mejorar'), findsOneWidget);
+      expect(notifications.permissionRequests, 1);
 
-      expect(await service.has(ConsentId.terms), isTrue);
-      expect(await service.has(ConsentId.privacy), isTrue);
-      expect(await service.has(ConsentId.notifications), isTrue);
-      expect(await service.has(ConsentId.analytics), isFalse); // Default OFF
+      await tester.tap(find.text('Finalizar configuración'));
+      await tester.pumpAndSettle();
+
+      final rows =
+          await (db.select(db.userConsents)..where(
+                (t) => t.consentKey.isIn(['C-04', 'C-05', 'C-06', 'C-07']),
+              ))
+              .get();
+      expect(rows.map((r) => r.consentKey).toSet(), {
+        'C-04',
+        'C-05',
+        'C-06',
+        'C-07',
+      });
+      expect(rows.every((r) => r.granted == 1), isTrue);
 
       await db.close();
     });
+
+    testWidgets(
+      'ConsentService.has refleja elecciones tras completar onboarding',
+      (WidgetTester tester) async {
+        final db = await createDb();
+        final syncEngine = createSyncEngine(db);
+
+        final repo = ConsentRepositoryImpl(
+          UserConsentRepository(
+            db,
+            enqueue: (op, table, json) => enqueueToSyncEngine(
+              syncEngine,
+              op,
+              table,
+              jsonDecode(json) as Map<String, dynamic>,
+            ),
+          ),
+        );
+        const localUserId = 'test-local-user-id';
+        final service = ConsentService(repo, localUserId: localUserId);
+
+        // Initially no consentimientos
+        expect(await service.has(ConsentId.terms), isFalse);
+        expect(await service.has(ConsentId.privacy), isFalse);
+        expect(await service.has(ConsentId.notifications), isFalse);
+        expect(await service.has(ConsentId.analytics), isFalse);
+
+        // Grant consentimientos
+        await service.grant(ConsentId.terms, 'terminos-v1.0');
+        await service.grant(ConsentId.privacy, 'privacidad-v1.0');
+        await service.grant(ConsentId.notifications, 'notificaciones-v1.0');
+
+        expect(await service.has(ConsentId.terms), isTrue);
+        expect(await service.has(ConsentId.privacy), isTrue);
+        expect(await service.has(ConsentId.notifications), isTrue);
+        expect(await service.has(ConsentId.analytics), isFalse); // Default OFF
+
+        await db.close();
+      },
+    );
 
     testWidgets('Datos persisten en Drift + sync', (WidgetTester tester) async {
       final db = await createDb();
@@ -308,8 +492,9 @@ void main() {
       await db.close();
     });
 
-    testWidgets('Sin overflow a 320dp/textScaler 1.3',
-        (WidgetTester tester) async {
+    testWidgets('Sin overflow a 320dp/textScaler 1.3', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
@@ -328,15 +513,29 @@ void main() {
       await tester.tap(find.text('Empezar'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('Acepto los Términos y Condiciones')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CheckboxListTile &&
+              widget.title is RichText &&
+              (widget.title as RichText).text.toPlainText().contains(
+                'Acepto los Términos y Condiciones',
+              ),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('He leído y acepto la Política de Privacidad')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CheckboxListTile &&
+              widget.title is RichText &&
+              (widget.title as RichText).text.toPlainText().contains(
+                'He leído y acepto la Política de Privacidad',
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
 
       // Should not have any overflow errors
@@ -347,8 +546,9 @@ void main() {
   });
 
   group('Onboarding Flow - Tests con dientes (mutación)', () {
-    testWidgets('FALLA si checkbox C-01 no gatea el botón continuar',
-        (WidgetTester tester) async {
+    testWidgets('FALLA si checkbox C-01 no gatea el botón continuar', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
@@ -359,10 +559,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // Only check C-01, not C-02
-      await tester.tap(find.byWidgetPredicate((widget) =>
-          widget is CheckboxListTile &&
-          widget.title is RichText &&
-          (widget.title as RichText).text.toPlainText().contains('Acepto los Términos y Condiciones')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CheckboxListTile &&
+              widget.title is RichText &&
+              (widget.title as RichText).text.toPlainText().contains(
+                'Acepto los Términos y Condiciones',
+              ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Should NOT advance to next step because both checkboxes are required
@@ -372,15 +578,21 @@ void main() {
       await db.close();
     });
 
-    testWidgets('FALLA si C-04 no se guarda cuando se concede permiso',
-        (WidgetTester tester) async {
+    testWidgets('FALLA si C-04 no se guarda cuando se concede permiso', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
       final repo = ConsentRepositoryImpl(
         UserConsentRepository(
           db,
-          enqueue: (op, table, json) => enqueueToSyncEngine(syncEngine, op, table, jsonDecode(json) as Map<String, dynamic>),
+          enqueue: (op, table, json) => enqueueToSyncEngine(
+            syncEngine,
+            op,
+            table,
+            jsonDecode(json) as Map<String, dynamic>,
+          ),
         ),
       );
       const localUserId = 'test-local-user-id';
@@ -394,24 +606,30 @@ void main() {
       expect(granted, isTrue);
 
       // If the implementation didn't store it, this would fail
-      final rows = await (db.select(db.userConsents)
-          ..where((t) => t.consentKey.equals('C-04')))
-          .get();
+      final rows = await (db.select(
+        db.userConsents,
+      )..where((t) => t.consentKey.equals('C-04'))).get();
       expect(rows, hasLength(1));
       expect(rows.single.granted, 1);
 
       await db.close();
     });
 
-    testWidgets('FALLA si analytics default no es OFF (C-08 = false)',
-        (WidgetTester tester) async {
+    testWidgets('FALLA si analytics default no es OFF (C-08 = false)', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
       final repo = ConsentRepositoryImpl(
         UserConsentRepository(
           db,
-          enqueue: (op, table, json) => enqueueToSyncEngine(syncEngine, op, table, jsonDecode(json) as Map<String, dynamic>),
+          enqueue: (op, table, json) => enqueueToSyncEngine(
+            syncEngine,
+            op,
+            table,
+            jsonDecode(json) as Map<String, dynamic>,
+          ),
         ),
       );
       const localUserId = 'test-local-user-id';
@@ -425,15 +643,21 @@ void main() {
       await db.close();
     });
 
-    testWidgets('FALLA si C-04 denegado no deshabilita C-05/C-06/C-07',
-        (WidgetTester tester) async {
+    testWidgets('FALLA si C-04 denegado no deshabilita C-05/C-06/C-07', (
+      WidgetTester tester,
+    ) async {
       final db = await createDb();
       final syncEngine = createSyncEngine(db);
 
       final repo = ConsentRepositoryImpl(
         UserConsentRepository(
           db,
-          enqueue: (op, table, json) => enqueueToSyncEngine(syncEngine, op, table, jsonDecode(json) as Map<String, dynamic>),
+          enqueue: (op, table, json) => enqueueToSyncEngine(
+            syncEngine,
+            op,
+            table,
+            jsonDecode(json) as Map<String, dynamic>,
+          ),
         ),
       );
       const localUserId = 'test-local-user-id';

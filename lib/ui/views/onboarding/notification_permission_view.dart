@@ -1,9 +1,7 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:hevywork/domain/providers/notification_providers.dart';
+import 'package:hevywork/domain/services/notification_service.dart';
 import 'package:hevywork/ui/widgets/onboarding/onboarding_step_indicator.dart';
 
 class NotificationPermissionView extends ConsumerStatefulWidget {
@@ -11,29 +9,36 @@ class NotificationPermissionView extends ConsumerStatefulWidget {
     super.key,
     required this.onPermissionResult,
     required this.onContinue,
+    this.notificationService,
   });
 
   final ValueChanged<bool> onPermissionResult;
   final VoidCallback onContinue;
+  final NotificationService? notificationService;
 
   @override
-  ConsumerState<NotificationPermissionView> createState() => _NotificationPermissionViewState();
+  ConsumerState<NotificationPermissionView> createState() =>
+      _NotificationPermissionViewState();
 }
 
-class _NotificationPermissionViewState extends ConsumerState<NotificationPermissionView> {
+class _NotificationPermissionViewState
+    extends ConsumerState<NotificationPermissionView> {
   bool _permissionRequested = false;
   bool _permissionGranted = false;
   bool _isLoading = false;
+  late final NotificationService _service;
 
   @override
   void initState() {
     super.initState();
+    _service =
+        widget.notificationService ?? ref.read(notificationServiceProvider);
     _checkAndRequestPermission();
   }
 
   Future<void> _checkAndRequestPermission() async {
-    // First check if notifications are already enabled
-    final alreadyEnabled = await _areNotificationsEnabled();
+    await _service.initialize();
+    final alreadyEnabled = await _service.areNotificationsEnabled();
     if (alreadyEnabled) {
       setState(() {
         _permissionGranted = true;
@@ -47,56 +52,13 @@ class _NotificationPermissionViewState extends ConsumerState<NotificationPermiss
     await _requestPermission();
   }
 
-  Future<bool> _areNotificationsEnabled() async {
-    final plugin = FlutterLocalNotificationsPlugin();
-    try {
-      if (Platform.isAndroid) {
-        final androidImpl = plugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-        if (androidImpl != null) {
-          return await androidImpl.areNotificationsEnabled() ?? false;
-        }
-      } else if (Platform.isIOS || Platform.isMacOS) {
-        final iosImpl = plugin.resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
-        if (iosImpl != null) {
-          return await iosImpl.requestPermissions(alert: true, badge: true, sound: true) ?? false;
-        }
-      }
-    } catch (_) {
-      // Ignore errors, fallback to requesting
-    }
-    return false;
-  }
-
   Future<void> _requestPermission() async {
     if (_permissionRequested) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final plugin = FlutterLocalNotificationsPlugin();
-      bool granted = false;
-
-      if (Platform.isAndroid) {
-        final androidImpl = plugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-        if (androidImpl != null) {
-          final result = await androidImpl.requestNotificationsPermission();
-          granted = result ?? false;
-        }
-      } else if (Platform.isIOS || Platform.isMacOS) {
-        final iosImpl = plugin.resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
-        if (iosImpl != null) {
-          final result = await iosImpl.requestPermissions(
-            alert: true,
-            badge: true,
-            sound: true,
-          );
-          granted = result ?? false;
-        }
-      }
+      final granted = await _service.requestPermission();
 
       setState(() {
         _permissionGranted = granted;
@@ -105,47 +67,20 @@ class _NotificationPermissionViewState extends ConsumerState<NotificationPermiss
       });
 
       widget.onPermissionResult(granted);
-      widget.onContinue();
-    } catch (e) {
+      if (granted) {
+        widget.onContinue();
+      }
+    } catch (_) {
       setState(() {
         _permissionGranted = false;
         _permissionRequested = true;
         _isLoading = false;
       });
       widget.onPermissionResult(false);
-      widget.onContinue();
     }
   }
 
-  Future<void> _openSystemSettings() async {
-    try {
-      if (Platform.isAndroid) {
-        const MethodChannel('flutter.baseflow.com/app_settings')
-            .invokeMethod('openAppSettings');
-      } else if (Platform.isIOS) {
-        // iOS doesn't have a direct URL scheme for app settings
-        // The user needs to manually go to Settings
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Ve a Ajustes → hevywork → Notificaciones para activarlas',
-            ),
-            duration: Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No se pudo abrir ajustes. Ve a Ajustes del sistema manualmente.',
-          ),
-        ),
-      );
-    }
-  }
+  Future<void> _openSystemSettings() => _service.openSystemSettings();
 
   @override
   Widget build(BuildContext context) {

@@ -366,8 +366,7 @@ class NotificationServiceImpl implements NotificationService {
 
   static Future<void> _defaultOpenSystemSettings() async {
     try {
-      await const MethodChannel('flutter.baseflow.com/app_settings')
-          .invokeMethod('openAppSettings');
+      await FlutterLocalNotificationsPlugin().openAppNotificationSettings();
     } catch (_) {}
   }
 }

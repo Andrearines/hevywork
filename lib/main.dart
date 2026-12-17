@@ -30,6 +30,7 @@ import 'domain/media.dart';
 import 'domain/providers/consent_providers.dart';
 import 'domain/providers/core_providers.dart';
 import 'domain/providers/fatigue_providers.dart';
+import 'domain/providers/onboarding_providers.dart';
 import 'domain/providers/catalog_providers.dart';
 import 'domain/providers/routine_providers.dart';
 import 'domain/providers/template_providers.dart';
@@ -368,13 +369,17 @@ class _HevyWorkAppState extends ConsumerState<HevyWorkApp>
           child: child ?? const SizedBox.shrink(),
         ),
       ),
-      home: const _OnboardingGate(),
+      home: const OnboardingGate(),
     );
   }
 }
 
-class _OnboardingGate extends ConsumerWidget {
-  const _OnboardingGate();
+class OnboardingGate extends ConsumerWidget {
+  const OnboardingGate({super.key, this.mainBuilder = _defaultMain});
+
+  final WidgetBuilder mainBuilder;
+
+  static Widget _defaultMain(BuildContext context) => const MainNavigator();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -382,6 +387,7 @@ class _OnboardingGate extends ConsumerWidget {
     if (!localUserId.hasValue) {
       return const _LoadingScreen();
     }
+    final onboardingComplete = ref.watch(onboardingCompleteProvider);
     final consentService = ref.watch(consentServiceProvider);
 
     // Check if required consentimientos (C-01, C-02) are granted
@@ -393,13 +399,13 @@ class _OnboardingGate extends ConsumerWidget {
         }
 
         final requiredConsentsGranted = snapshot.data ?? false;
-        final showOnboarding = !requiredConsentsGranted;
+        final showOnboarding = !onboardingComplete && !requiredConsentsGranted;
 
         if (showOnboarding) {
           return const OnboardingFlowView();
         }
 
-        return const MainNavigator();
+        return mainBuilder(context);
       },
     );
   }

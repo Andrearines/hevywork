@@ -9,13 +9,16 @@ class AnalyticsConsentView extends ConsumerStatefulWidget {
     super.key,
     required this.onContinue,
     required this.onAnalyticsChanged,
+    this.isCompleting = false,
   });
 
   final VoidCallback onContinue;
   final ValueChanged<bool> onAnalyticsChanged;
+  final bool isCompleting;
 
   @override
-  ConsumerState<AnalyticsConsentView> createState() => _AnalyticsConsentViewState();
+  ConsumerState<AnalyticsConsentView> createState() =>
+      _AnalyticsConsentViewState();
 }
 
 class _AnalyticsConsentViewState extends ConsumerState<AnalyticsConsentView> {
@@ -120,16 +123,25 @@ class _AnalyticsConsentViewState extends ConsumerState<AnalyticsConsentView> {
             width: double.infinity,
             height: 56,
             child: FilledButton(
-              onPressed: widget.onContinue,
+              onPressed: widget.isCompleting ? null : widget.onContinue,
               style: FilledButton.styleFrom(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              child: const Text(
-                'Finalizar configuración',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
+              child: widget.isCompleting
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text(
+                      'Finalizar configuración',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
             ),
           ),
           const SizedBox(height: 16),
