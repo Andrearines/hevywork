@@ -368,6 +368,8 @@ class _ExerciseCard extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => ExerciseInfoView(
           exercise: exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
         ),
       ),
     );

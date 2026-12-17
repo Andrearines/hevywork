@@ -381,6 +381,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final info = tester.widget<ExerciseInfoView>(find.byType(ExerciseInfoView));
+    expect(info.database, same(localDb));
+    expect(info.workoutRepository, same(workoutRepository));
     expect(find.text('2 registros'), findsOneWidget);
     expect(find.byKey(chartPlotKey), findsOneWidget);
     expect(find.text('Sin datos en esta ventana'), findsNothing);

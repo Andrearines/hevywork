@@ -302,6 +302,8 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
       MaterialPageRoute<void>(
         builder: (_) => ExerciseInfoView(
           exercise: draft.exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
         ),
       ),
     );

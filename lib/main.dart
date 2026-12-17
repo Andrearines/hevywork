@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -56,7 +55,7 @@ late final AppDatabase localDb;
 late final SyncEngine syncEngine;
 late final CatalogRepository catalogRepository;
 late final CustomExerciseRepository customExerciseRepository;
-late final WorkoutRepository workoutRepository;
+late WorkoutRepository workoutRepository;
 late final RoutineRepository routineRepository;
 late final GoalRepository goalRepository;
 late final BodyMetricRepository bodyMetricRepository;

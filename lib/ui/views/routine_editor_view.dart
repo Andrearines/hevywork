@@ -313,6 +313,8 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
       MaterialPageRoute<void>(
         builder: (_) => ExerciseInfoView(
           exercise: exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
         ),
       ),
     );

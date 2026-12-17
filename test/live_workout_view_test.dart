@@ -53,6 +53,34 @@ class FakeRestNotifier implements RestNotificationService {
   }
 }
 
+class SlowWorkoutRepository extends WorkoutRepository {
+  final Duration delay;
+  final List<String> writes = [];
+
+  SlowWorkoutRepository(super.db, {this.delay = Duration.zero, super.enqueue});
+
+  @override
+  Future<WorkoutSet> updateSet({
+    required String setId,
+    required double weightKg,
+    required int reps,
+    required int rir,
+    String setType = 'normal',
+    bool? completed,
+  }) async {
+    writes.add('$setId:${completed ?? 'draft'}');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return super.updateSet(
+      setId: setId,
+      weightKg: weightKg,
+      reps: reps,
+      rir: rir,
+      setType: setType,
+      completed: completed,
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -84,6 +112,7 @@ void main() {
     await localDb.delete(localDb.workoutExercises).go();
     await localDb.delete(localDb.workouts).go();
     await localDb.delete(localDb.exercisePreferences).go();
+    await fatigueRepository.recalculate();
   });
 
   tearDownAll(() => localDb.close());
@@ -95,6 +124,8 @@ void main() {
     RestNotificationService? notifier,
     DateTime Function()? clock,
     double textScale = 1.0,
+    WorkoutRepository? repository,
+    bool disableAnimations = false,
   }) async {
     // Viewport de móvil alto (800×1600): la tarjeta de sesión con acciones
     // ocupa más de la mitad de un viewport de 600 y empuja las filas al
@@ -109,8 +140,10 @@ void main() {
       MaterialApp(
         theme: buildAppTheme(),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: disableAnimations,
+          ),
           child: child ?? const SizedBox.shrink(),
         ),
         home: const Scaffold(body: SizedBox()),
@@ -123,6 +156,7 @@ void main() {
           workoutId: workoutId,
           restNotifier: notifier ?? FakeRestNotifier(),
           clock: clock,
+          repository: repository,
         ),
       ),
     );
@@ -140,6 +174,12 @@ void main() {
   Future<WorkoutExercise> storedItem(String id) {
     return (localDb.select(
       localDb.workoutExercises,
+    )..where((row) => row.id.equals(id))).getSingle();
+  }
+
+  Future<WorkoutSet> storedSet(String id) {
+    return (localDb.select(
+      localDb.workoutSets,
     )..where((row) => row.id.equals(id))).getSingle();
   }
 
@@ -1607,6 +1647,319 @@ void main() {
     },
   );
 
+  testWidgets('debounce de 400 ms agrupa la escritura del borrador', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final set = await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+      completed: false,
+    );
+    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+    final weight = find.byKey(Key('set-weight-${set.id}'));
+
+    await tester.enterText(weight, '80');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(weight, '82.5');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect((await storedSet(set.id)).weightKg, 60);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect((await storedSet(set.id)).weightKg, 82.5);
+    await unmount(tester);
+  });
+
+  testWidgets('flush en deactivate guarda el borrador pendiente', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final set = await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+      completed: false,
+    );
+    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+    await tester.enterText(find.byKey(Key('set-weight-${set.id}')), '70');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final stored = await storedSet(set.id);
+    expect(stored.weightKg, 70);
+    expect(stored.completed, isFalse);
+    await unmount(tester);
+  });
+
+  testWidgets('carrera borrador-checkbox conserva completed=true', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final set = await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+      completed: false,
+    );
+    final slow = SlowWorkoutRepository(
+      localDb,
+      delay: const Duration(milliseconds: 300),
+    );
+    await pumpView(
+      tester,
+      workout.id,
+      clock: () => DateTime(2026, 3, 1, 12),
+      repository: slow,
+    );
+
+    await tester.enterText(find.byKey(Key('set-weight-${set.id}')), '70');
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(Key('set-check-${set.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+
+    final stored = await (localDb.select(localDb.workoutSets).getSingle());
+    expect(stored.completed, isTrue);
+    expect(stored.weightKg, 70);
+    expect(stored.reps, 8);
+    expect(slow.writes.where((w) => w.endsWith(':true')), hasLength(1));
+    await unmount(tester);
+  });
+
+  testWidgets('un borrador en vuelo no revierte la confirmación del checkbox', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final set = await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+      completed: false,
+    );
+    final slow = SlowWorkoutRepository(
+      localDb,
+      delay: const Duration(milliseconds: 400),
+    );
+    await pumpView(
+      tester,
+      workout.id,
+      clock: () => DateTime(2026, 3, 1, 12),
+      repository: slow,
+    );
+
+    // Arranca un guardado inmediato y lo deja escribiendo en segundo plano.
+    await tester.enterText(find.byKey(Key('set-weight-${set.id}')), '70');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    // Confirma mientras el borrador todavía no ha terminado de escribir.
+    await tester.tap(find.byKey(Key('set-check-${set.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+
+    final stored = await storedSet(set.id);
+    expect(stored.completed, isTrue);
+    expect(stored.weightKg, 70);
+    expect(slow.writes, contains('${set.id}:draft'));
+    expect(slow.writes.where((w) => w.endsWith(':true')), hasLength(1));
+    await unmount(tester);
+  });
+
+  testWidgets('guardar un borrador no inicia descanso ni cambia completed', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final set = await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+      completed: false,
+    );
+    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+    await tester.enterText(find.byKey(Key('set-reps-${set.id}')), '10');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final stored = await storedSet(set.id);
+    expect(stored.restSeconds, isNull);
+    expect(stored.completed, isFalse);
+    expect(stored.reps, 10);
+    expect(find.byKey(Key('rest-island')), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('isla de descanso muestra countdown y controles', (tester) async {
+    final now = DateTime(2026, 3, 1, 12);
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    await workoutRepository.startRestTimer(
+      workoutExerciseId: item.id,
+      plannedRestSeconds: 120,
+      now: now,
+    );
+    await pumpView(tester, workout.id, clock: () => now);
+
+    expect(find.byKey(const Key('rest-island')), findsOneWidget);
+    expect(find.byKey(const Key('rest-island-countdown')), findsOneWidget);
+    expect(find.text('2:00'), findsWidgets);
+    await tester.ensureVisible(find.byKey(const Key('rest-island-plus')));
+    await tester.tap(find.byKey(const Key('rest-island-plus')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await storedItem(item.id)).restEndsAt, isNotNull);
+    await tester.tap(find.byKey(const Key('rest-island-toggle')));
+    await tester.pump();
+    expect(find.text('EN PAUSA'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await unmount(tester);
+  });
+
+  testWidgets('quitar ejercicio desde el menú borra series y encola sync', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final second = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    await workoutRepository.logSet(
+      workoutExerciseId: second.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+    );
+    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+
+    await tester.ensureVisible(find.byKey(Key('expand-${second.id}')));
+    await tester.tap(find.byKey(Key('expand-${second.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.byKey(Key('exercise-menu-${second.id}')));
+    await tester.tap(find.byKey(Key('exercise-menu-${second.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Eliminar'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Quitar ejercicio'), findsOneWidget);
+    await tester.tap(find.text('Quitar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final items = await localDb.select(localDb.workoutExercises).get();
+    expect(items.map((e) => e.id), [item.id]);
+    expect(items.single.orderIndex, 1);
+    expect((await localDb.select(localDb.workoutSets).get()), isEmpty);
+    await unmount(tester);
+  });
+
+  testWidgets('reemplazar ejercicio desde el menú descarta series y encola el '
+      'upsert (RF-3)', (tester) async {
+    await localDb.into(localDb.exercises).insert(
+      ExercisesCompanion.insert(
+        id: 'squat-replace',
+        name: 'Sentadilla con pausa',
+        bodyPart: 'legs',
+        equipment: 'barbell',
+        target: 'quadriceps',
+        muscleGroup: 'legs',
+      ),
+    );
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    await workoutRepository.logSet(
+      workoutExerciseId: item.id,
+      weightKg: 60,
+      reps: 8,
+      rir: 2,
+    );
+    final mutations = <(String, String, String)>[];
+    final tracked = WorkoutRepository(
+      localDb,
+      enqueue: (operation, table, payload) async {
+        mutations.add((operation, table, payload));
+      },
+    );
+    await pumpView(
+      tester,
+      workout.id,
+      clock: () => DateTime(2026, 3, 1, 12),
+      repository: tracked,
+    );
+
+    // El primer ejercicio nace expandido; su menú ya está disponible.
+    await tester.ensureVisible(find.byKey(Key('exercise-menu-${item.id}')));
+    await tester.tap(find.byKey(Key('exercise-menu-${item.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Reemplazar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final search = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'Buscar ejercicio...',
+    );
+    await tester.enterText(search, 'Sentadilla con pausa');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data == 'Sentadilla con pausa',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final items = await localDb.select(localDb.workoutExercises).get();
+    expect(items.single.exerciseId, 'squat-replace');
+    expect(await localDb.select(localDb.workoutSets).get(), isEmpty);
+    expect(
+      mutations.where(
+        (row) => row.$1 == 'upsert' && row.$2 == 'workout_exercises',
+      ),
+      isNotEmpty,
+    );
+    await unmount(tester);
+  });
+
   testWidgets('golden: LiveWorkoutView con datos (T-009 / SCR-03)', (
     tester,
   ) async {
@@ -1625,6 +1978,7 @@ void main() {
       workout.id,
       clock: () => fixedNow,
       viewport: const Size(800, 1600),
+      disableAnimations: true,
     );
 
     await expectLater(

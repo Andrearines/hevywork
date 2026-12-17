@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
+import '../../main.dart';
 import '../../data/repositories/routine_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/routine_overview.dart';
@@ -1416,7 +1417,11 @@ class _ExerciseThumbStrip extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => ExerciseInfoView(exercise: exercise),
+                builder: (_) => ExerciseInfoView(
+                  exercise: exercise,
+                  database: localDb,
+                  workoutRepository: workoutRepository,
+                ),
               ),
             ),
             child: ExerciseThumb(exercise: exercise, size: 44),

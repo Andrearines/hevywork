@@ -410,9 +410,46 @@ void main() {
       expect(stored.reps, 10);
       expect(stored.setType, 'normal');
       expect(enqueued, hasLength(3));
+
+      await expectLater(
+        repo.updateSet(setId: set.id, weightKg: 70, reps: 1000, rir: 2),
+        throwsA(isA<SetValidationException>()),
+      );
+      expect(enqueued, hasLength(3));
     });
 
-    test('editar una serie deshecha la vuelve a confirmar', () async {
+    test('guardar un borrador conserva la serie pendiente y su cola', () async {
+      final workout = await startWithExercise();
+      final item = await (db.select(
+        db.workoutExercises,
+      )..where((t) => t.workoutId.equals(workout.id))).getSingle();
+      final set = await repo.logSet(
+        workoutExerciseId: item.id,
+        weightKg: 70,
+        reps: 10,
+        rir: 3,
+      );
+      await repo.setSetCompleted(set.id, false);
+
+      final updated = await repo.updateSet(
+        setId: set.id,
+        weightKg: 72.5,
+        reps: 8,
+        rir: 2,
+      );
+
+      expect(updated.completed, isFalse);
+      final stored = await (db.select(
+        db.workoutSets,
+      )..where((t) => t.id.equals(set.id))).getSingle();
+      expect(stored.completed, isFalse);
+      expect(stored.reps, 8);
+      expect(enqueued.last.table, 'workout_sets');
+      expect(enqueued.last.operation, 'upsert');
+      expect(payloadOf(enqueued.length - 1)['completed'], isFalse);
+    });
+
+    test('editar una serie deshecha la mantiene pendiente', () async {
       final workout = await startWithExercise();
       final item = await (db.select(
         db.workoutExercises,
@@ -432,8 +469,9 @@ void main() {
         rir: 2,
       );
 
-      expect(updated.completed, isTrue);
+      expect(updated.completed, isFalse);
       expect(updated.reps, 8);
+      expect(payloadOf(enqueued.length - 1)['completed'], isFalse);
     });
 
     test('una sesión cerrada no admite deshacer ni edición', () async {
@@ -1408,9 +1446,21 @@ void main() {
       expect(rows.map((s) => s.orderIndex), [1, 2]);
       expect(rows.map((s) => s.weightKg), [70.0, 80.0]);
 
-      expect(enqueued.last.operation, 'delete');
-      expect(enqueued.last.table, 'workout_sets');
-      expect(payloadOf(enqueued.length - 1)['id'], second.id);
+      final deleteIndex = enqueued.indexWhere(
+        (e) =>
+            e.operation == 'delete' &&
+            payloadOf(enqueued.indexOf(e))['id'] == second.id,
+      );
+      expect(deleteIndex, isNot(-1));
+      expect(enqueued[deleteIndex].table, 'workout_sets');
+      final reindexIndex = enqueued.lastIndexWhere(
+        (e) =>
+            e.operation == 'upsert' &&
+            e.table == 'workout_sets' &&
+            payloadOf(enqueued.indexOf(e))['id'] == third.id,
+      );
+      expect(reindexIndex, isNot(-1));
+      expect(payloadOf(reindexIndex)['order_index'], 2);
     });
 
     test(

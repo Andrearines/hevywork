@@ -69,6 +69,8 @@ void main() {
       MaterialApp(
         home: ExerciseInfoView(
           exercise: exercise,
+          database: db,
+          workoutRepository: WorkoutRepository(db),
         ),
       ),
     );

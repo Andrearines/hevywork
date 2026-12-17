@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
+import '../../main.dart';
 import '../../data/repositories/catalog_repository.dart'
     show CatalogRepository, ExercisesPage;
 import '../../data/repositories/workout_repository.dart'
@@ -14,8 +15,7 @@ import '../../domain/providers/routine_providers.dart'
     show activeWorkoutProvider, workoutRepositoryProvider;
 import '../theme/colors.dart';
 import '../widgets/exercise_filter_bar.dart';
-import '../widgets/exercise_list.dart'
-    show ExerciseList;
+import '../widgets/exercise_list.dart' show ExerciseList;
 import '../widgets/skeleton/error_placeholder.dart';
 import '../widgets/skeleton/skeleton_grid.dart';
 import 'custom_exercise_editor_view.dart';
@@ -70,24 +70,28 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
-      ref.invalidate(exerciseSearchProvider((
-        query: _effectiveQuery,
-        filter: _filter,
-        offset: 0,
-        pageSize: _pageSize,
-      )));
+      ref.invalidate(
+        exerciseSearchProvider((
+          query: _effectiveQuery,
+          filter: _filter,
+          offset: 0,
+          pageSize: _pageSize,
+        )),
+      );
     });
   }
 
   void _clearFilters() {
     _searchDebounce?.cancel();
     setState(() => _filter = const ExerciseFilter());
-    ref.invalidate(exerciseSearchProvider((
-      query: _effectiveQuery,
-      filter: _filter,
-      offset: 0,
-      pageSize: _pageSize,
-    )));
+    ref.invalidate(
+      exerciseSearchProvider((
+        query: _effectiveQuery,
+        filter: _filter,
+        offset: 0,
+        pageSize: _pageSize,
+      )),
+    );
   }
 
   Future<void> _createCustom() async {
@@ -103,7 +107,8 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
   }
 
   Future<void> _startOrResume(Workout? active) async {
-    final workout = active ?? await ref.read(workoutRepositoryProvider).startWorkout();
+    final workout =
+        active ?? await ref.read(workoutRepositoryProvider).startWorkout();
     if (!mounted) return;
     await Navigator.push(
       context,
@@ -117,6 +122,8 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
       MaterialPageRoute(
         builder: (_) => ExerciseInfoView(
           exercise: exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
         ),
       ),
     );
@@ -125,18 +132,24 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
   @override
   Widget build(BuildContext context) {
     // Select only the catalog length to avoid rebuilds when the full list changes
-    final catalogLength = ref.watch(exerciseCatalogProvider.select((AsyncValue<List<Exercise>> value) => value.value?.length ?? 0));
+    final catalogLength = ref.watch(
+      exerciseCatalogProvider.select(
+        (AsyncValue<List<Exercise>> value) => value.value?.length ?? 0,
+      ),
+    );
     // Select only the filter options
     final optionsAsync = ref.watch(exerciseFilterOptionsProvider);
     // Select only the active workout
     final activeWorkoutAsync = ref.watch(activeWorkoutProvider);
     // Watch the search results for current query/filter
-    final searchAsync = ref.watch(exerciseSearchProvider((
-      query: _effectiveQuery,
-      filter: _filter,
-      offset: 0,
-      pageSize: _pageSize,
-    )));
+    final searchAsync = ref.watch(
+      exerciseSearchProvider((
+        query: _effectiveQuery,
+        filter: _filter,
+        offset: 0,
+        pageSize: _pageSize,
+      )),
+    );
 
     return Column(
       children: [
@@ -197,12 +210,14 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
             onChanged: (filter) {
               _searchDebounce?.cancel();
               setState(() => _filter = filter);
-              ref.invalidate(exerciseSearchProvider((
-                query: _effectiveQuery,
-                filter: filter,
-                offset: 0,
-                pageSize: _pageSize,
-              )));
+              ref.invalidate(
+                exerciseSearchProvider((
+                  query: _effectiveQuery,
+                  filter: filter,
+                  offset: 0,
+                  pageSize: _pageSize,
+                )),
+              );
             },
           ),
           loading: () => const SizedBox.shrink(),
@@ -213,15 +228,17 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
           filter: _filter,
           onClear: _clearFilters,
         ),
-        Expanded(child: _CatalogBody(
-          searchAsync: searchAsync,
-          scrollCtrl: _scrollCtrl,
-          filter: _filter,
-          query: _effectiveQuery,
-          pageSize: _pageSize,
-          onExerciseTap: _openExercise,
-          loadMore: _loadMore,
-        )),
+        Expanded(
+          child: _CatalogBody(
+            searchAsync: searchAsync,
+            scrollCtrl: _scrollCtrl,
+            filter: _filter,
+            query: _effectiveQuery,
+            pageSize: _pageSize,
+            onExerciseTap: _openExercise,
+            loadMore: _loadMore,
+          ),
+        ),
       ],
     );
   }
@@ -355,12 +372,14 @@ class _CatalogBodyState extends ConsumerState<_CatalogBody> {
     setState(() => _loadingMore = true);
 
     try {
-      final page = await ref.read(exerciseSearchProvider((
-        query: widget.query,
-        filter: widget.filter,
-        offset: _exercises.length,
-        pageSize: widget.pageSize,
-      )).future);
+      final page = await ref.read(
+        exerciseSearchProvider((
+          query: widget.query,
+          filter: widget.filter,
+          offset: _exercises.length,
+          pageSize: widget.pageSize,
+        )).future,
+      );
 
       if (!mounted || generation != _generation) {
         if (mounted) setState(() => _loadingMore = false);
@@ -395,8 +414,8 @@ class _CatalogBodyState extends ConsumerState<_CatalogBody> {
           crossFadeState: _error != null
               ? CrossFadeState.showSecond
               : (_exercises.isEmpty && !_loadingMore
-                  ? CrossFadeState.showFirst
-                  : CrossFadeState.showSecond),
+                    ? CrossFadeState.showFirst
+                    : CrossFadeState.showSecond),
           firstChild: SkeletonGrid(
             itemCount: 6,
             shrinkWrap: true,
@@ -412,16 +431,19 @@ class _CatalogBodyState extends ConsumerState<_CatalogBody> {
     if (_error != null) {
       return ErrorPlaceholder(
         message: 'Error al cargar el catálogo',
-        onRetry: () => ref.invalidate(exerciseSearchProvider((
-          query: widget.query,
-          filter: widget.filter,
-          offset: 0,
-          pageSize: widget.pageSize,
-        ))),
+        onRetry: () => ref.invalidate(
+          exerciseSearchProvider((
+            query: widget.query,
+            filter: widget.filter,
+            offset: 0,
+            pageSize: widget.pageSize,
+          )),
+        ),
       );
     }
     if (_exercises.isEmpty) {
-      final isFiltered = widget.query.isNotEmpty || widget.filter.activeCount > 0;
+      final isFiltered =
+          widget.query.isNotEmpty || widget.filter.activeCount > 0;
       return Center(
         child: Text(
           isFiltered ? 'Prueba otros filtros' : 'No hay ejercicios',

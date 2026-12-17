@@ -611,18 +611,21 @@ void main() {
           weightKg: 62.5,
           reps: 9,
           rir: 1,
+          completed: true,
         );
         await workouts.updateSet(
           setId: wSets[1].id,
           weightKg: 62.5,
           reps: 9,
           rir: 1,
+          completed: true,
         );
         await workouts.updateSet(
           setId: wSets[2].id,
           weightKg: 65,
           reps: 8,
           rir: 1,
+          completed: true,
         );
 
         await repo.persistSessionValues(started.workout.id);
