@@ -8,19 +8,22 @@ import '../../data/local/database.dart';
 import '../../data/repositories/catalog_repository.dart';
 import '../../data/repositories/custom_exercise_repository.dart';
 import '../../data/repositories/fatigue_repository.dart';
+import '../../data/repositories/gif_cache.dart';
 import '../../data/repositories/goal_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/exercise_stats.dart';
 import '../../domain/media.dart';
 import '../../domain/units.dart';
 import '../../domain/weight_progress.dart';
-import '../../main.dart' show customExerciseRepository;
+import '../../main.dart' show customExerciseRepository, gifCache;
 import '../../app/theme/palette.dart' as palette;
 import '../unit_system_scope.dart';
 import '../widgets/chart_enums.dart';
 import '../widgets/exercise_thumb.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/exercise_progress_chart.dart' as chart_widget;
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_card.dart';
 import 'custom_exercise_editor_view.dart';
 import 'exercise_muscle_editor_view.dart';
 
@@ -29,6 +32,7 @@ class ExerciseInfoView extends StatefulWidget {
   final AppDatabase? database;
   final WorkoutRepository? workoutRepository;
   final CustomExerciseRepository? customExerciseRepository;
+  final GifCache? gifCache;
 
   const ExerciseInfoView({
     super.key,
@@ -36,6 +40,7 @@ class ExerciseInfoView extends StatefulWidget {
     this.database,
     this.workoutRepository,
     this.customExerciseRepository,
+    this.gifCache,
   });
 
   @override
@@ -59,7 +64,19 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
   bool _historyLoaded = false;
   bool _historyLoading = false;
 
+  /// Loading states per section for skeleton crossfade
+  bool _stepsLoading = true;
+  bool _analyticsLoading = true;
+  bool _exerciseLoading = true;
+
+  /// Error states per section
+  Object? _stepsError;
+  Object? _analyticsError;
+  Object? _exerciseError;
+
   Workout? _activeWorkout;
+  bool _activeWorkoutResolved = false;
+  bool _ctaBusy = false;
   StreamSubscription<Workout?>? _activeWorkoutSubscription;
   StreamSubscription<int>? _restSubscription;
   StreamSubscription<Exercise?>? _exerciseSubscription;
@@ -80,35 +97,84 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
     _loadSteps();
     _loadInitialHistory();
     _gifFile = null;
+    _loadGif();
     _activeWorkout = null;
+    _activeWorkoutResolved = widget.workoutRepository == null;
     _listenActiveWorkout();
+
+    // If no database, mark loading as complete immediately
+    if (widget.database == null) {
+      _stepsLoading = false;
+      _analyticsLoading = false;
+      _exerciseLoading = false;
+    }
   }
 
-  void _loadSteps() async {
-    if (widget.database == null) return;
-    final database = widget.database!;
-    final rows = await (database.select(
-      database.exerciseInstructions,
-    )..where((t) => t.exerciseId.equals(widget.exercise.id))).get();
-
-    final grouped = <String, List>{};
-    for (final row in rows) {
-      grouped.putIfAbsent(row.language, () => []).add(row);
+  Future<void> _loadSteps() async {
+    if (widget.database == null) {
+      if (!mounted) return;
+      setState(() {
+        _stepsLoading = false;
+        _stepsError = null;
+      });
+      return;
     }
+    final database = widget.database!;
+    try {
+      final rows = await (database.select(
+        database.exerciseInstructions,
+      )..where((t) => t.exerciseId.equals(widget.exercise.id))).get();
 
-    final steps = <String, List<String>>{};
-    grouped.forEach((language, list) {
-      list.sort((a, b) => a.stepNumber.compareTo(b.stepNumber));
-      steps[language] = [for (final step in list) step.instruction];
-    });
-
-    if (!mounted) return;
-    setState(() {
-      _steps = steps;
-      if (!steps.containsKey(_language) && steps.isNotEmpty) {
-        _language = steps.keys.first;
+      final grouped = <String, List>{};
+      for (final row in rows) {
+        grouped.putIfAbsent(row.language, () => []).add(row);
       }
-    });
+
+      final steps = <String, List<String>>{};
+      grouped.forEach((language, list) {
+        list.sort((a, b) => a.stepNumber.compareTo(b.stepNumber));
+        steps[language] = [for (final step in list) step.instruction];
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _steps = steps;
+        _stepsLoading = false;
+        _stepsError = null;
+        if (!steps.containsKey(_language) && steps.isNotEmpty) {
+          _language = steps.keys.first;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _stepsLoading = false;
+        _stepsError = e;
+      });
+    }
+  }
+
+  GifCache? _resolvedGifCache() {
+    final injected = widget.gifCache;
+    if (injected != null) return injected;
+    try {
+      return gifCache;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _loadGif() async {
+    final gifPath = _exercise.gifPath;
+    if (gifPath == null || gifPath.isEmpty) return;
+    final cache = _resolvedGifCache();
+    if (cache == null) return;
+    final file = await cache.ensureCached(
+      exerciseId: _exercise.id,
+      gifPath: gifPath,
+    );
+    if (file == null || !mounted) return;
+    setState(() => _gifFile = file);
   }
 
   void _listenRest() {
@@ -124,13 +190,33 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
 
   void _listenExercise() {
     final repository = _catalogRepository;
-    if (repository == null) return;
+    if (repository == null) {
+      if (!mounted) return;
+      setState(() {
+        _exerciseLoading = false;
+        _exerciseError = null;
+      });
+      return;
+    }
     _exerciseSubscription = repository
         .watchExerciseById(widget.exercise.id)
-        .listen((exercise) {
-          if (!mounted || exercise == null) return;
-          setState(() => _exercise = exercise);
-        });
+        .listen(
+          (exercise) {
+            if (!mounted || exercise == null) return;
+            setState(() {
+              _exercise = exercise;
+              _exerciseLoading = false;
+              _exerciseError = null;
+            });
+          },
+          onError: (error) {
+            if (!mounted) return;
+            setState(() {
+              _exerciseLoading = false;
+              _exerciseError = error;
+            });
+          },
+        );
     _overrideSubscription = repository
         .watchHasMuscleOverride(widget.exercise.id)
         .listen((hasOverride) {
@@ -144,6 +230,17 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
     if (database == null) return;
     await FatigueRepository(database).recalculate();
     await GoalRepository(database).recalculate();
+  }
+
+  void _retrySteps() => _loadSteps();
+
+  void _retryAnalytics() => _loadInitialHistory();
+
+  void _retryExercise() {
+    if (_catalogRepository == null) return;
+    _exerciseSubscription?.cancel();
+    _overrideSubscription?.cancel();
+    _listenExercise();
   }
 
   Future<void> _editMuscles() async {
@@ -166,12 +263,14 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
 
   void _listenActiveWorkout() {
     if (widget.workoutRepository == null) return;
+    _activeWorkoutResolved = false;
     _activeWorkoutSubscription = widget.workoutRepository!
         .watchActiveWorkout()
         .listen((Workout? workout) {
           if (!mounted) return;
           setState(() {
             _activeWorkout = workout;
+            _activeWorkoutResolved = true;
           });
         });
   }
@@ -188,7 +287,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
   @override
   Widget build(BuildContext context) {
     final exercise = _exercise;
-    final kpis = _historyLoaded
+    final kpis = _historyLoaded && !_analyticsLoading
         ? exerciseKpis(_analyticsHistory)
         : ExerciseKpis.empty;
 
@@ -237,25 +336,12 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
                             ],
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.star_border_rounded, size: 22),
-                          tooltip: 'Favorito',
-                          onPressed: () {},
-                          color: palette.kOnSurfaceVariant,
-                        ),
                         if (exercise.origin == 'custom')
                           IconButton(
                             key: const Key('custom-edit'),
                             icon: const Icon(Icons.edit_outlined, size: 22),
                             tooltip: 'Editar ejercicio',
                             onPressed: _editCustom,
-                            color: palette.kOnSurfaceVariant,
-                          )
-                        else
-                          IconButton(
-                            icon: const Icon(Icons.more_vert, size: 22),
-                            tooltip: 'Más opciones',
-                            onPressed: () {},
                             color: palette.kOnSurfaceVariant,
                           ),
                       ],
@@ -273,19 +359,22 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
                   // SCR-3: Media / GIF
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: _buildMedia(exercise),
+                    child: ExerciseHero(
+                      tag: exerciseHeroTag(exercise.id),
+                      child: _buildMedia(exercise),
+                    ),
                   ),
-                  // SCR-4: KPI 2×2
+                  // SCR-4: KPI 2×2 with skeleton
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                    child: _buildKpiGrid(kpis),
+                    child: _buildKpiSection(kpis),
                   ),
-                  // SCR-5: Gráfico de progresión
+                  // SCR-5: Gráfico de progresión with skeleton
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                    child: _buildProgressChartSection(),
+                    child: _buildChartSection(),
                   ),
-                  // SCR-6: Biomecánica & Cues
+                  // SCR-6: Biomecánica & Cues with skeleton
                   const Padding(
                     padding: EdgeInsets.fromLTRB(0, 24, 0, 0),
                     child: Divider(
@@ -293,15 +382,15 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
                       color: palette.kSurfaceContainerHighest,
                     ),
                   ),
-                  _buildCuesSection(exercise),
+                  _buildBiomechanicsSection(exercise),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: _buildActivationBar(exercise),
+                    child: _buildActivationSection(exercise),
                   ),
-                  // SCR-7: Historial de sesiones
+                  // SCR-7: Historial de sesiones with skeleton
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                    child: _buildSessionHistory(),
+                    child: _buildHistorySection(),
                   ),
                   // SCR-9: Descanso
                   Padding(
@@ -357,6 +446,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
                     scale: 1.0,
                     cacheWidth: dpi,
                     cacheHeight: dpi,
+                    errorBuilder: (_, _, _) => local,
                   );
                 }
                 return local;
@@ -405,32 +495,18 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
   Widget _buildIdentityBadgesWithTitle(Exercise exercise) {
     final muscleLabelText = muscleLabel(exercise.target);
     final exerciseName = Flexible(
-      child: Text(
-        exercise.name,
-        style: const TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
-          color: palette.kOnSurface,
-          height: 1.2,
-        ),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-
-    // TIER S · 1RM chip alongside the title (conserved from spec 015/019 convention)
-    final tierChip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: palette.kSurfaceContainerHighest,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: const Text(
-        'TIER S · 1RM',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: palette.kPrimary,
+      child: ExerciseHero(
+        tag: exerciseHeroNameTag(exercise.id),
+        child: Text(
+          exercise.name,
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: palette.kOnSurface,
+            height: 1.2,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -440,7 +516,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
-          children: [exerciseName, const Spacer(), tierChip],
+          children: [exerciseName],
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -576,66 +652,87 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
 
   Widget _buildRestSetting() {
     final theme = Theme.of(context);
+    final label = Text(
+      'Descanso por defecto',
+      style: theme.textTheme.bodyLarge?.copyWith(color: palette.kOnSurface),
+    );
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$_restSeconds s',
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: palette.kPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        IconButton(
+          key: const Key('rest-detail-minus'),
+          tooltip: 'Reducir 15 s',
+          onPressed: _restSeconds > 15 ? () => _changeRest(-15) : null,
+          icon: const Icon(
+            Icons.remove_rounded,
+            color: palette.kOnSurfaceVariant,
+          ),
+          visualDensity: VisualDensity.standard,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          style: IconButton.styleFrom(
+            backgroundColor: palette.kSurfaceContainerHighest,
+            shape: const StadiumBorder(),
+          ),
+        ),
+        IconButton(
+          key: const Key('rest-detail-plus'),
+          tooltip: 'Aumentar 15 s',
+          onPressed: _restSeconds < 300 ? () => _changeRest(15) : null,
+          icon: const Icon(Icons.add_rounded, color: palette.kOnSurfaceVariant),
+          visualDensity: VisualDensity.standard,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          style: IconButton.styleFrom(
+            backgroundColor: palette.kSurfaceContainerHighest,
+            shape: const StadiumBorder(),
+          ),
+        ),
+      ],
+    );
+    const icon = Icon(
+      Icons.timer_outlined,
+      size: 18,
+      color: palette.kOnSurfaceVariant,
+    );
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
       decoration: BoxDecoration(
         color: palette.kSurfaceContainer,
         borderRadius: const BorderRadius.all(Radius.circular(8)),
       ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.timer_outlined,
-            size: 18,
-            color: palette.kOnSurfaceVariant,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Descanso por defecto',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: palette.kOnSurface,
-              ),
-            ),
-          ),
-          Text(
-            '$_restSeconds s',
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: palette.kPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          IconButton(
-            key: const Key('rest-detail-minus'),
-            tooltip: 'Reducir 15 s',
-            onPressed: _restSeconds > 15 ? () => _changeRest(-15) : null,
-            icon: const Icon(
-              Icons.remove_rounded,
-              color: palette.kOnSurfaceVariant,
-            ),
-            visualDensity: VisualDensity.standard,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            style: IconButton.styleFrom(
-              backgroundColor: palette.kSurfaceContainerHighest,
-              shape: const StadiumBorder(),
-            ),
-          ),
-          IconButton(
-            key: const Key('rest-detail-plus'),
-            tooltip: 'Aumentar 15 s',
-            onPressed: _restSeconds < 300 ? () => _changeRest(15) : null,
-            icon: const Icon(
-              Icons.add_rounded,
-              color: palette.kOnSurfaceVariant,
-            ),
-            visualDensity: VisualDensity.standard,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            style: IconButton.styleFrom(
-              backgroundColor: palette.kSurfaceContainerHighest,
-              shape: const StadiumBorder(),
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 280) {
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Expanded(child: label),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerRight, child: controls),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              icon,
+              const SizedBox(width: 10),
+              Expanded(child: label),
+              controls,
+            ],
+          );
+        },
       ),
     );
   }
@@ -644,6 +741,122 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
     final next = (_restSeconds + deltaSeconds).clamp(15, 300);
     setState(() => _restSeconds = next);
     await _catalogRepository?.updateRestSeconds(widget.exercise.id, next);
+  }
+
+  Duration _animationDuration(BuildContext context) {
+    return MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+  }
+
+  CrossFadeState _crossFadeState(bool loading, Object? error) {
+    if (error != null) return CrossFadeState.showSecond;
+    return loading ? CrossFadeState.showFirst : CrossFadeState.showSecond;
+  }
+
+  Widget _sectionCrossFade({
+    required CrossFadeState state,
+    required Widget first,
+    required Widget second,
+  }) {
+    final child = state == CrossFadeState.showFirst ? first : second;
+    if (MediaQuery.of(context).disableAnimations) return child;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      switchInCurve: Curves.easeInOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      child: KeyedSubtree(key: ValueKey<CrossFadeState>(state), child: child),
+    );
+  }
+
+  Widget _buildKpiSection(ExerciseKpis kpis) {
+    return _sectionCrossFade(
+      state: _crossFadeState(_analyticsLoading, _analyticsError),
+      first: const SkeletonCard(
+        variant: SkeletonCardVariant.kpis,
+        enabled: true,
+      ),
+      second: _analyticsError != null
+          ? ErrorPlaceholder(
+              message: 'Error al cargar los KPIs',
+              onRetry: _retryAnalytics,
+            )
+          : _buildKpiGrid(kpis),
+    );
+  }
+
+  Widget _buildChartSection() {
+    return _sectionCrossFade(
+      state: _crossFadeState(_analyticsLoading, _analyticsError),
+      first: const SkeletonCard(
+        variant: SkeletonCardVariant.chart,
+        enabled: true,
+      ),
+      second: _analyticsError != null
+          ? ErrorPlaceholder(
+              message: 'Error al cargar el gráfico',
+              onRetry: _retryAnalytics,
+            )
+          : _buildProgressChartSection(),
+    );
+  }
+
+  Widget _buildBiomechanicsSection(Exercise exercise) {
+    final isExpanded = true; // ExpansionTile starts expanded
+    final stepCount = _steps[_language]?.length ?? 0;
+    return _sectionCrossFade(
+      state: _crossFadeState(_stepsLoading, _stepsError),
+      first: SkeletonCard(
+        variant: SkeletonCardVariant.biomechanics,
+        enabled: true,
+        isExpanded: isExpanded,
+        rowCount: stepCount > 0 ? stepCount : 4,
+      ),
+      second: _stepsError != null
+          ? ErrorPlaceholder(
+              message: 'Error al cargar la biomecánica',
+              onRetry: _retrySteps,
+            )
+          : _buildCuesSection(exercise),
+    );
+  }
+
+  Widget _buildActivationSection(Exercise exercise) {
+    return _sectionCrossFade(
+      state: _crossFadeState(_exerciseLoading, _exerciseError),
+      first: const SkeletonCard(
+        variant: SkeletonCardVariant.activation,
+        enabled: true,
+      ),
+      second: _exerciseError != null
+          ? ErrorPlaceholder(
+              message: 'Error al cargar la activación',
+              onRetry: _retryExercise,
+            )
+          : _buildActivationBar(exercise),
+    );
+  }
+
+  Widget _buildHistorySection() {
+    return _sectionCrossFade(
+      state: _crossFadeState(
+        _analyticsLoading || !_historyLoaded,
+        _analyticsError,
+      ),
+      first: const SkeletonCard(
+        variant: SkeletonCardVariant.history,
+        enabled: true,
+        rowCount: 4,
+      ),
+      second: _analyticsError != null
+          ? ErrorPlaceholder(
+              message: 'Error al cargar el historial',
+              onRetry: _retryAnalytics,
+            )
+          : _buildSessionHistory(),
+    );
   }
 
   Widget _buildProgressChartSection() {
@@ -656,12 +869,30 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
         // Timeframe filters (1M / 3M / 6M / 1A / Todo)
         _buildChartWindowTabs(),
         const SizedBox(height: 12),
-        chart_widget.ExerciseProgressChart(
-          sessions: _analyticsHistory,
-          metric: _selectedMetric,
-          window: _selectedWindow,
-          onMetricChanged: (metric) => setState(() => _selectedMetric = metric),
-          onWindowChanged: (window) => setState(() => _selectedWindow = window),
+        AnimatedSwitcher(
+          duration: _animationDuration(context),
+          switchInCurve: Curves.easeInOutCubic,
+          switchOutCurve: Curves.easeInOutCubic,
+          transitionBuilder: (child, animation) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+          layoutBuilder: (currentChild, previousChildren) {
+            final children = <Widget>[...previousChildren];
+            if (currentChild != null) {
+              children.add(currentChild);
+            }
+            return Stack(fit: StackFit.passthrough, children: children);
+          },
+          child: chart_widget.ExerciseProgressChart(
+            key: ValueKey<ProgressMetric>(_selectedMetric),
+            sessions: _analyticsHistory,
+            metric: _selectedMetric,
+            window: _selectedWindow,
+            onMetricChanged: (metric) =>
+                setState(() => _selectedMetric = metric),
+            onWindowChanged: (window) =>
+                setState(() => _selectedWindow = window),
+          ),
         ),
       ],
     );
@@ -1528,38 +1759,57 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
 
   Future<void> _loadInitialHistory() async {
     final repo = widget.workoutRepository;
-    if (repo == null) return;
-    final first = await repo.exerciseHistory(
-      exerciseId: widget.exercise.id,
-      limit: _historyPageSize,
-      offset: 0,
-    );
-    var next = const <ExerciseSessionSummary>[];
-    if (first.length == _historyPageSize) {
-      next = await repo.exerciseHistory(
+    if (repo == null) {
+      if (!mounted) return;
+      setState(() {
+        _analyticsLoading = false;
+        _analyticsError = null;
+        _historyLoaded = true;
+      });
+      return;
+    }
+    try {
+      final first = await repo.exerciseHistory(
         exerciseId: widget.exercise.id,
         limit: _historyPageSize,
-        offset: first.length,
+        offset: 0,
       );
+      var next = const <ExerciseSessionSummary>[];
+      if (first.length == _historyPageSize) {
+        next = await repo.exerciseHistory(
+          exerciseId: widget.exercise.id,
+          limit: _historyPageSize,
+          offset: first.length,
+        );
+      }
+      final analytics = <ExerciseSessionSummary>[...first, ...next];
+      var analyticsPage = next;
+      while (analyticsPage.length == _historyPageSize) {
+        final page = await repo.exerciseHistory(
+          exerciseId: widget.exercise.id,
+          limit: _historyPageSize,
+          offset: analytics.length,
+        );
+        analytics.addAll(page);
+        analyticsPage = page;
+      }
+      if (!mounted) return;
+      setState(() {
+        _history.addAll(first);
+        _historyUpcoming = next;
+        _analyticsHistory = analytics;
+        _historyLoaded = true;
+        _analyticsLoading = false;
+        _analyticsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _analyticsLoading = false;
+        _analyticsError = e;
+        _historyLoaded = true;
+      });
     }
-    final analytics = <ExerciseSessionSummary>[...first, ...next];
-    var analyticsPage = next;
-    while (analyticsPage.length == _historyPageSize) {
-      final page = await repo.exerciseHistory(
-        exerciseId: widget.exercise.id,
-        limit: _historyPageSize,
-        offset: analytics.length,
-      );
-      analytics.addAll(page);
-      analyticsPage = page;
-    }
-    if (!mounted) return;
-    setState(() {
-      _history.addAll(first);
-      _historyUpcoming = next;
-      _analyticsHistory = analytics;
-      _historyLoaded = true;
-    });
   }
 
   Future<void> _loadMoreHistory() async {
@@ -1571,16 +1821,25 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
       _historyUpcoming = const [];
       _historyLoading = true;
     });
-    final next = await repo.exerciseHistory(
-      exerciseId: widget.exercise.id,
-      limit: _historyPageSize,
-      offset: _history.length,
-    );
-    if (!mounted) return;
-    setState(() {
-      _historyUpcoming = next;
-      _historyLoading = false;
-    });
+    try {
+      final next = await repo.exerciseHistory(
+        exerciseId: widget.exercise.id,
+        limit: _historyPageSize,
+        offset: _history.length,
+      );
+      if (!mounted) return;
+      setState(() {
+        _historyUpcoming = next;
+        _historyLoading = false;
+        _analyticsError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _historyLoading = false;
+        _analyticsError = error;
+      });
+    }
   }
 
   String _sessionDateLabel(DateTime endedAt) {
@@ -1620,6 +1879,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
 
   Widget _buildCTABar() {
     final hasActiveWorkout = _activeWorkout != null;
+    final ctaEnabled = _activeWorkoutResolved && !_ctaBusy;
     return Semantics(
       button: true,
       label: hasActiveWorkout
@@ -1637,33 +1897,46 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: const BorderRadius.all(Radius.circular(12)),
-            onTap: () async {
-              final workoutRepo = widget.workoutRepository;
-              if (workoutRepo == null) return;
-              if (hasActiveWorkout) {
-                await workoutRepo.addExercise(
-                  workoutId: _activeWorkout!.id,
-                  exerciseId: widget.exercise.id,
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('¡Añadido a la sesión activa!')),
-                );
-              } else {
-                final newWorkout = await workoutRepo.startWorkout();
-                if (!mounted) return;
-                await workoutRepo.addExercise(
-                  workoutId: newWorkout.id,
-                  exerciseId: widget.exercise.id,
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Sesión iniciada con el ejercicio'),
-                  ),
-                );
-              }
-            },
+            onTap: ctaEnabled
+                ? () async {
+                    final workoutRepo = widget.workoutRepository;
+                    if (workoutRepo == null ||
+                        !_activeWorkoutResolved ||
+                        _ctaBusy) {
+                      return;
+                    }
+                    setState(() => _ctaBusy = true);
+                    try {
+                      if (hasActiveWorkout) {
+                        await workoutRepo.addExercise(
+                          workoutId: _activeWorkout!.id,
+                          exerciseId: widget.exercise.id,
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('¡Añadido a la sesión activa!'),
+                          ),
+                        );
+                      } else {
+                        final newWorkout = await workoutRepo.startWorkout();
+                        if (!mounted) return;
+                        await workoutRepo.addExercise(
+                          workoutId: newWorkout.id,
+                          exerciseId: widget.exercise.id,
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Sesión iniciada con el ejercicio'),
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _ctaBusy = false);
+                    }
+                  }
+                : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(

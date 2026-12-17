@@ -34,8 +34,8 @@ class _RestTimerPillState extends State<RestTimerPill>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncPing();
   }
 
@@ -46,8 +46,9 @@ class _RestTimerPillState extends State<RestTimerPill>
   }
 
   void _syncPing() {
-    if (widget.pulsing) {
-      _ping.repeat(reverse: true);
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    if (widget.pulsing && !reduceMotion) {
+      if (!_ping.isAnimating) _ping.repeat(reverse: true);
     } else {
       _ping.stop();
       _ping.value = 1;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../ui/theme/colors.dart';
+import '../../ui/widgets/skeleton/skeleton_theme.dart';
 
 /// Tema global "Obsidian Kinetic" (docs/designer.md §3, §5, §6, §7 y §14).
 ThemeData buildAppTheme() {
@@ -143,6 +144,15 @@ ThemeData buildAppTheme() {
     highlightColor: Colors.transparent,
     hoverColor: kSurfaceContainerHigh,
     focusColor: kSurfaceContainerHigh,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _AppPageTransitionsBuilder(),
+        TargetPlatform.iOS: _AppPageTransitionsBuilder(),
+        TargetPlatform.macOS: _AppPageTransitionsBuilder(),
+        TargetPlatform.linux: _AppPageTransitionsBuilder(),
+        TargetPlatform.windows: _AppPageTransitionsBuilder(),
+      },
+    ),
     iconTheme: const IconThemeData(color: kOnSurfaceVariant, size: 20),
     dividerColor: kOutlineVariant,
     appBarTheme: const AppBarTheme(
@@ -214,8 +224,33 @@ ThemeData buildAppTheme() {
         color: kOnSurface,
       ),
     ),
-    extensions: const [HevyColors.dark],
+    extensions: const [HevyColors.dark, SkeletonTheme.standard],
   );
+}
+
+/// 200ms cross-fade used for every route push/pop.
+class _AppPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _AppPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 200);
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeInOutCubic,
+      reverseCurve: Curves.easeInOutCubic,
+    );
+    return FadeTransition(opacity: curved, child: child);
+  }
 }
 
 /// Colores semánticos sin equivalente en `ColorScheme` (designer.md §2.4).

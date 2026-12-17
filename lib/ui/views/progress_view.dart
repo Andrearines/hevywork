@@ -1,26 +1,33 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/local/database.dart';
 import '../../data/repositories/body_metric_repository.dart';
 import '../../domain/body_composition.dart';
 import '../../domain/body_metrics.dart';
+import '../../domain/fatigue_trend.dart';
 import '../../domain/goals.dart';
 import '../../domain/muscle_fatigue.dart';
 import '../../domain/muscle_map_adaptor.dart';
 import '../../domain/progress_photos.dart';
+import '../../domain/providers/fatigue_providers.dart';
 import '../../domain/units.dart';
 import '../../domain/weight_progress.dart';
 import '../../main.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
+import '../widgets/animated_list_item.dart';
 import '../widgets/capped_scroll.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/measure_evolution.dart';
+import '../widgets/async_value_builder.dart';
+import '../widgets/skeleton/skeleton_chart.dart';
 import '../widgets/zone_volume_chart.dart' as zvc;
 import '../widgets/weight_trend.dart';
+import '../widgets/view_toggle.dart';
 import 'body_metric_editor_view.dart';
 import 'goal_editor_view.dart';
 import 'measures_view.dart';
@@ -42,7 +49,6 @@ class ProgressView extends StatefulWidget {
 class _ProgressViewState extends State<ProgressView> {
   late final Stream<List<Goal>> _goals;
   late final Stream<List<BodyMetric>> _records;
-  late final Stream<Map<String, double>> _fatigue;
   late final Stream<LocalProfile> _profile;
   Map<String, String> _exerciseNames = const {};
   int _range = 30;
@@ -52,7 +58,6 @@ class _ProgressViewState extends State<ProgressView> {
     super.initState();
     _goals = goalRepository.watchGoals();
     _records = bodyMetricRepository.watchRecords();
-    _fatigue = fatigueRepository.watchFatigue();
     _profile = profileRepository.watchProfile();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await goalRepository.recalculate();
@@ -160,47 +165,58 @@ class _ProgressViewState extends State<ProgressView> {
                     );
                   }
                   final records = recordsSnap.data ?? const <BodyMetric>[];
-                  return StreamBuilder<Map<String, double>>(
-                    stream: _fatigue,
-                    builder: (context, fatigueSnap) {
-                      return ListView(
+                  final sections = <Widget>[
+                    RepaintBoundary(child: _rangeHeader()),
+                    RepaintBoundary(
+                      child: _MetricsSection(
+                        range: _range,
+                        records: records,
+                        weightGoal: goals == null
+                            ? null
+                            : _activeWeightGoal(goals),
+                        onEdit: _editRecord,
+                        onDelete: _deleteRecord,
+                      ),
+                    ),
+                    RepaintBoundary(
+                      child: StreamBuilder<LocalProfile>(
+                        stream: _profile,
+                        builder: (context, profileSnap) => _CompositionSection(
+                          records: records,
+                          onAdd: _addRecord,
+                          sex: profileSnap.data?.sex,
+                          heightCm: profileSnap.data?.heightCm,
+                        ),
+                      ),
+                    ),
+                    RepaintBoundary(child: const _FatigueSection()),
+                    if (goals != null)
+                      ..._goalSection(goals)
+                          .map((w) => RepaintBoundary(child: w)),
+                    RepaintBoundary(child: const _MeasuresEntry()),
+                    RepaintBoundary(
+                      child: _MeasuresInline(
+                        records: records,
+                        range: _range,
+                        weightGoal: goals == null
+                            ? null
+                            : _activeWeightGoal(goals),
+                      ),
+                    ),
+                    RepaintBoundary(child: const _PhotosSection()),
+                    RepaintBoundary(child: _MeasuresHistory(records: records)),
+                  ];
+
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        children: [
-                          _rangeHeader(),
-                          _MetricsSection(
-                            range: _range,
-                            records: records,
-                            weightGoal: goals == null
-                                ? null
-                                : _activeWeightGoal(goals),
-                            onEdit: _editRecord,
-                            onDelete: _deleteRecord,
-                          ),
-                          StreamBuilder<LocalProfile>(
-                            stream: _profile,
-                            builder: (context, profileSnap) =>
-                                _CompositionSection(
-                                  records: records,
-                                  onAdd: _addRecord,
-                                  sex: profileSnap.data?.sex,
-                                  heightCm: profileSnap.data?.heightCm,
-                                ),
-                          ),
-                          _FatigueSection(fatigue: fatigueSnap.data),
-                          if (goals != null) ..._goalSection(goals),
-                          const _MeasuresEntry(),
-                          _MeasuresInline(
-                            records: records,
-                            range: _range,
-                            weightGoal: goals == null
-                                ? null
-                                : _activeWeightGoal(goals),
-                          ),
-                          const _PhotosSection(),
-                          _MeasuresHistory(records: records),
-                        ],
-                      );
-                    },
+                        sliver: SliverList.builder(
+                          itemCount: sections.length,
+                          itemBuilder: (context, index) => sections[index],
+                        ),
+                      ),
+                    ],
                   );
                 },
               );
@@ -391,121 +407,27 @@ class _ProgressViewState extends State<ProgressView> {
 /// vectorial frente/espalda coloreado con la fatiga normalizada 0–1 por
 /// músculo (RF-2/RF-3), leyenda por rango, contador de zonas, hint
 /// «Interactivo» y lista scrolleable de zonas con volumen semanal y estado.
-/// Lee el cache local (RF-6); el recálculo se dispara al abrir el tab,
-/// cerrar sesión o sync.
-class _FatigueSection extends StatefulWidget {
-  final Map<String, double>? fatigue;
-
-  const _FatigueSection({required this.fatigue});
+/// Usa providers Riverpod (AsyncValue) para loading/error/data states.
+/// Optimizado con providers separados para evitar rebuilds innecesarios (T-RIVER-03).
+class _FatigueSection extends ConsumerWidget {
+  const _FatigueSection();
 
   @override
-  State<_FatigueSection> createState() => _FatigueSectionState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Use separate providers for fatigue, zones, and trend to avoid rebuilds
+    // when only one field changes (T-RIVER-03).
+    final fatigueAsync = ref.watch(fatigueHistoryProvider);
+    final zonesAsync = ref.watch(volumeChartProvider);
+    final trendAsync = ref.watch(fatigueTrendProvider);
 
-class _FatigueSectionState extends State<_FatigueSection> {
-  bool _showBack = false;
-  String? _selectedMuscle;
-
-  /// Desglose semanal por zona (RF-24); se recarga al cambiar de vista para
-  /// que el orden por volumen acompañe al mapa.
-  late Future<List<MuscleZoneStats>> _zones;
-
-  @override
-  void initState() {
-    super.initState();
-    _zones = fatigueRepository.weeklyZoneStats();
-  }
-
-  @override
-  void didUpdateWidget(covariant _FatigueSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_sameFatigue(oldWidget.fatigue, widget.fatigue)) {
-      // El cache cambió (recálculo al abrir el tab o al sincronizar): las
-      // filas se releen para que su estado salga de los mismos valores que
-      // el color del mapa.
-      setState(() {
-        _zones = fatigueRepository.weeklyZoneStats();
-      });
-    }
-  }
-
-  static bool _sameFatigue(Map<String, double>? a, Map<String, double>? b) {
-    if (identical(a, b)) return true;
-    if (a == null || b == null || a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (b[entry.key] != entry.value) return false;
-    }
-    return true;
-  }
-
-  void _toggleView(bool back) {
-    if (_showBack == back) return;
-    setState(() {
-      _showBack = back;
-      _selectedMuscle = null;
-    });
-  }
-
-  /// Alinea la fila resaltada con la vista actual: si la zona seleccionada no
-  /// pinta en la vista, se limpia.
-  void _syncSelection(Map<String, double> fatigue) {
-    final selected = _selectedMuscle;
-    if (selected == null) return;
-    final visible = _showBack ? kBackCanonicals : kFrontCanonicals;
-    if (!visible.contains(selected) || !fatigue.containsKey(selected)) {
-      _selectedMuscle = null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.local_fire_department,
-                size: 18,
-                color: kOnSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Distribución Muscular',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: kOnSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Volumen semanal y estado de fatiga',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: kOnSurfaceVariant, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: _ViewToggle(
-                    showBack: _showBack,
-                    onChanged: _toggleView,
-                  ),
-                ),
-              ),
-            ],
+          _FatigueHeader(
+            onToggleView: (showBack) =>
+                ref.read(_showBackProvider.notifier).state = showBack,
           ),
           const SizedBox(height: 12),
           Container(
@@ -515,110 +437,10 @@ class _FatigueSectionState extends State<_FatigueSection> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: kSurfaceContainerHighest),
             ),
-            child: Builder(
-              builder: (context) {
-                final fatigue = widget.fatigue;
-                if (fatigue == null) {
-                  return const SizedBox(height: 300);
-                }
-                _syncSelection(fatigue);
-                return FutureBuilder<List<MuscleZoneStats>>(
-                  future: _zones,
-                  builder: (context, zonesSnap) {
-                    final zones = zonesSnap.data ?? const [];
-                    final byMuscle = {
-                      for (final zone in zones) zone.muscle: zone,
-                    };
-                    final totalZones = kCanonicalMuscles.length;
-                    final rows = [
-                      for (final canonical in kCanonicalMuscles)
-                        (
-                          muscle: canonical,
-                          fatigue: fatigue[canonical] ?? 0,
-                          weeklyVolume: byMuscle[canonical]?.weeklyVolume ?? 0,
-                          sets: byMuscle[canonical]?.sets ?? 0,
-                        ),
-                    ];
-                    // Amenda de secundarios (2026-10-18): la lista muestra
-                    // todas las zonas del mapa, entrenadas o no; sin ninguna
-                    // actividad se mantiene el mensaje de bienvenida.
-                    final hasActivity = rows.any(
-                      (row) => row.weeklyVolume > 0 || row.fatigue > 0,
-                    );
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _ZoneLegend(count: totalZones),
-                        const SizedBox(height: 12),
-                        MuscleMap(
-                          fatigue: fatigue,
-                          showBack: _showBack,
-                          height: 300,
-                          selected: _selectedMuscle,
-                          onMuscleTapped: (muscle) => setState(
-                            () => _selectedMuscle = _selectedMuscle == muscle
-                                ? null
-                                : muscle,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Align(
-                          alignment: Alignment.centerRight,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.touch_app,
-                                size: 14,
-                                color: kOnSurfaceVariant,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Interactivo',
-                                style: TextStyle(
-                                  color: kOnSurfaceVariant,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        if (!hasActivity)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 12),
-                            child: Text(
-                              'Termina sesiones de entrenamiento para ver qué '
-                              'músculos están fatigados y cuáles están frescos.',
-                              style: TextStyle(
-                                color: kOnSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                          )
-                        else
-                          _ZoneList(
-                            rows: rows,
-                            selected: _selectedMuscle,
-                            onSelected: (muscle) => setState(() {
-                              _selectedMuscle = muscle;
-                              // La fila resaltada siempre se ve en el mapa:
-                              // si la zona no pinta en la vista actual, se
-                              // cambia a la vista donde sí pinta.
-                              if (kBackCanonicals.contains(muscle) &&
-                                  !kFrontCanonicals.contains(muscle)) {
-                                _showBack = true;
-                              } else if (kFrontCanonicals.contains(muscle) &&
-                                  !kBackCanonicals.contains(muscle)) {
-                                _showBack = false;
-                              }
-                            }),
-                          ),
-                      ],
-                    );
-                  },
-                );
-              },
+            child: _FatigueContent(
+              fatigueAsync: fatigueAsync,
+              zonesAsync: zonesAsync,
+              trendAsync: trendAsync,
             ),
           ),
         ],
@@ -626,6 +448,234 @@ class _FatigueSectionState extends State<_FatigueSection> {
     );
   }
 }
+
+/// Header with title and view toggle.
+/// Uses ref.select for _showBackProvider to avoid rebuild when other state changes.
+class _FatigueHeader extends ConsumerWidget {
+  final ValueChanged<bool> onToggleView;
+
+  const _FatigueHeader({required this.onToggleView});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final showBack = ref.watch(_showBackProvider.select((bool value) => value));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(
+          Icons.local_fire_department,
+          size: 18,
+          color: kOnSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Distribución Muscular',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: kOnSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Volumen semanal y estado de fatiga',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: kOnSurfaceVariant, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ViewToggle(showBack: showBack, onChanged: onToggleView),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Content with muscle map and zone list using AsyncValue crossfades.
+/// Uses ref.select for UI state providers to minimize rebuilds (T-RIVER-03).
+class _FatigueContent extends ConsumerWidget {
+  final AsyncValue<Map<String, double>> fatigueAsync;
+  final AsyncValue<List<MuscleZoneStats>> zonesAsync;
+  final AsyncValue<List<FatigueTrendPoint>> trendAsync;
+
+  const _FatigueContent({
+    required this.fatigueAsync,
+    required this.zonesAsync,
+    required this.trendAsync,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Use ref.select to only rebuild when the specific value changes
+    final showBack = ref.watch(_showBackProvider.select((bool value) => value));
+    final selectedMuscle = ref.watch(
+      _selectedMuscleProvider.select((String? value) => value),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ZoneLegend(count: kCanonicalMuscles.length),
+        const SizedBox(height: 12),
+        // MuscleMap with skeleton while fatigue is loading
+        _MuscleMapCrossFade(
+          fatigueAsync: fatigueAsync,
+          showBack: showBack,
+          selectedMuscle: selectedMuscle,
+          onMuscleTapped: (muscle) =>
+              ref.read(_selectedMuscleProvider.notifier).state =
+                  selectedMuscle == muscle ? null : muscle,
+        ),
+        const SizedBox(height: 8),
+        const Align(
+          alignment: Alignment.centerRight,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.touch_app, size: 14, color: kOnSurfaceVariant),
+              SizedBox(width: 4),
+              Text(
+                'Interactivo',
+                style: TextStyle(color: kOnSurfaceVariant, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        // Zone list with skeleton while zones are loading
+        _ZoneListCrossFade(
+          zonesAsync: zonesAsync,
+          fatigueAsync: fatigueAsync,
+          showBack: showBack,
+          selectedMuscle: selectedMuscle,
+          onMuscleSelected: (muscle) {
+            ref.read(_selectedMuscleProvider.notifier).state = muscle;
+            if (kBackCanonicals.contains(muscle) &&
+                !kFrontCanonicals.contains(muscle)) {
+              ref.read(_showBackProvider.notifier).state = true;
+            } else if (kFrontCanonicals.contains(muscle) &&
+                !kBackCanonicals.contains(muscle)) {
+              ref.read(_showBackProvider.notifier).state = false;
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// MuscleMap with AsyncValueMapBuilder for unified crossfade.
+class _MuscleMapCrossFade extends ConsumerWidget {
+  final AsyncValue<Map<String, double>> fatigueAsync;
+  final bool showBack;
+  final String? selectedMuscle;
+  final ValueChanged<String> onMuscleTapped;
+
+  const _MuscleMapCrossFade({
+    required this.fatigueAsync,
+    required this.showBack,
+    required this.selectedMuscle,
+    required this.onMuscleTapped,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AsyncValueMapBuilder(
+      value: fatigueAsync,
+      buildMap: (fatigue) => MuscleMap(
+        fatigue: fatigue,
+        showBack: showBack,
+        height: 300,
+        selected: selectedMuscle,
+        onMuscleTapped: onMuscleTapped,
+      ),
+      showBack: showBack,
+      height: 300,
+      selected: selectedMuscle,
+      onMuscleTapped: onMuscleTapped,
+      onRetry: () => ref.invalidate(fatigueHistoryProvider),
+      reservedHeight: 300,
+    );
+  }
+}
+
+/// Zone list with AsyncValueBuilder for unified crossfade.
+class _ZoneListCrossFade extends ConsumerWidget {
+  final AsyncValue<List<MuscleZoneStats>> zonesAsync;
+  final AsyncValue<Map<String, double>> fatigueAsync;
+  final bool showBack;
+  final String? selectedMuscle;
+  final ValueChanged<String> onMuscleSelected;
+
+  const _ZoneListCrossFade({
+    required this.zonesAsync,
+    required this.fatigueAsync,
+    required this.showBack,
+    required this.selectedMuscle,
+    required this.onMuscleSelected,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AsyncValueBuilder<List<MuscleZoneStats>>(
+      value: zonesAsync,
+      data: (zones) => _buildZoneList(zones, fatigueAsync.value ?? {}),
+      skeleton: const SkeletonZoneVolumeChart(enabled: true, barCount: 6),
+      errorMessage: 'Error cargando zonas',
+      onRetry: () => ref.invalidate(volumeChartProvider),
+      reservedHeight: 300,
+    );
+  }
+
+  Widget _buildZoneList(
+    List<MuscleZoneStats> zones,
+    Map<String, double> fatigue,
+  ) {
+    final byMuscle = {for (final zone in zones) zone.muscle: zone};
+    final rows = [
+      for (final canonical in kCanonicalMuscles)
+        (
+          muscle: canonical,
+          fatigue: fatigue[canonical] ?? 0,
+          weeklyVolume: byMuscle[canonical]?.weeklyVolume ?? 0,
+          sets: byMuscle[canonical]?.sets ?? 0,
+        ),
+    ];
+    final hasActivity = rows.any(
+      (row) => row.weeklyVolume > 0 || row.fatigue > 0,
+    );
+    if (!hasActivity) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: Text(
+          'Termina sesiones de entrenamiento para ver qué '
+          'músculos están fatigados y cuáles están frescos.',
+          style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
+        ),
+      );
+    }
+    return _ZoneList(
+      rows: rows,
+      selected: selectedMuscle,
+      onSelected: onMuscleSelected,
+    );
+  }
+}
+
+/// Providers for UI state (showBack, selectedMuscle).
+final _showBackProvider = StateProvider<bool>((ref) => false);
+final _selectedMuscleProvider = StateProvider<String?>((ref) => null);
 
 /// Leyenda por rango (Alto / Óptimo / Recuperado) + contador de zonas del
 /// mockup (RF-24).
@@ -701,76 +751,6 @@ class _ZoneChip extends StatelessWidget {
   }
 }
 
-/// Toggle pill Frente/Espalda del mockup (RF-24), sin sombras.
-class _ViewToggle extends StatelessWidget {
-  final bool showBack;
-  final ValueChanged<bool> onChanged;
-
-  const _ViewToggle({required this.showBack, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: kSurfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ToggleSegment(
-            label: 'Frente',
-            selected: !showBack,
-            onTap: () => onChanged(false),
-          ),
-          _ToggleSegment(
-            label: 'Espalda',
-            selected: showBack,
-            onTap: () => onChanged(true),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleSegment extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ToggleSegment({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? kOnSurface : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? kSurface : kOnSurfaceVariant,
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Lista de zonas del mockup (RF-24): las 17 filas del mapa con nombre ES,
 /// series, volumen semanal y chip de estado; la seleccionada resalta.
 class _ZoneList extends StatelessWidget {
@@ -839,7 +819,9 @@ class _ZoneRow extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: MediaQuery.of(context).disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -1221,10 +1203,74 @@ class _MeasuresInline extends StatelessWidget {
   }
 }
 
-class _MeasuresHistory extends StatelessWidget {
+class _MeasuresHistory extends StatefulWidget {
   final List<BodyMetric> records;
 
   const _MeasuresHistory({required this.records});
+
+  @override
+  State<_MeasuresHistory> createState() => _MeasuresHistoryState();
+}
+
+class _MeasuresHistoryState extends State<_MeasuresHistory> {
+  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
+  late List<BodyMetric> _displayedRecords;
+  static const Duration _animationDuration = Duration(milliseconds: 300);
+
+  Duration get _motionDuration => MediaQuery.of(context).disableAnimations
+      ? Duration.zero
+      : _animationDuration;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayedRecords = List.from(widget.records);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MeasuresHistory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncRecords(widget.records);
+  }
+
+  void _syncRecords(List<BodyMetric> newRecords) {
+    final oldRecords = _displayedRecords;
+
+    // Find removed records
+    for (int i = oldRecords.length - 1; i >= 0; i--) {
+      if (!newRecords.any((r) => r.date == oldRecords[i].date)) {
+        _removeRecordAt(i, oldRecords[i]);
+      }
+    }
+
+    // Find inserted records
+    for (int i = 0; i < newRecords.length; i++) {
+      if (!oldRecords.any((r) => r.date == newRecords[i].date)) {
+        _insertRecordAt(i, newRecords[i]);
+      }
+    }
+
+    _displayedRecords = List.from(newRecords);
+  }
+
+  void _insertRecordAt(int index, BodyMetric record) {
+    if (!mounted) return;
+    _listKey.currentState?.insertItem(index, duration: _motionDuration);
+  }
+
+  void _removeRecordAt(int index, BodyMetric record) {
+    if (!mounted) return;
+    _listKey.currentState?.removeItem(
+      index,
+      (context, animation) => _buildRecordItem(
+        record: record,
+        animation: animation,
+        index: index,
+        isRemoving: true,
+      ),
+      duration: _motionDuration,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1242,7 +1288,7 @@ class _MeasuresHistory extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          if (records.isEmpty)
+          if (_displayedRecords.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
@@ -1264,18 +1310,65 @@ class _MeasuresHistory extends StatelessWidget {
                 color: kSurfaceContainer,
                 borderRadius: BorderRadius.all(Radius.circular(12)),
               ),
-              child: Column(
-                children: [
-                  for (var index = 0; index < records.length; index++) ...[
-                    if (index > 0)
-                      Container(height: 1, color: kSurfaceContainerHighest),
-                    _HistoryRow(record: records[index]),
-                  ],
-                ],
+              child: AnimatedList(
+                key: _listKey,
+                initialItemCount: _displayedRecords.length,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemBuilder: (context, index, animation) {
+                  final record = _displayedRecords[index];
+                  return _buildRecordItem(
+                    record: record,
+                    animation: animation,
+                    index: index,
+                  );
+                },
               ),
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRecordItem({
+    required BodyMetric record,
+    required Animation<double> animation,
+    required int index,
+    bool isRemoving = false,
+  }) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final itemKey = ValueKey('measure-${record.date.toIso8601String()}');
+
+    final child = Column(
+      children: [
+        if (index > 0) Container(height: 1, color: kSurfaceContainerHighest),
+        _HistoryRow(record: record),
+      ],
+    );
+
+    if (reduceMotion || isRemoving) {
+      return FadeTransition(
+        key: itemKey,
+        opacity: isRemoving
+            ? ReverseAnimation(animation)
+            : const AlwaysStoppedAnimation(1.0),
+        child: SlideTransition(
+          position: isRemoving
+              ? Tween<Offset>(
+                  begin: Offset.zero,
+                  end: const Offset(0, -0.3),
+                ).animate(animation)
+              : const AlwaysStoppedAnimation(Offset.zero),
+          child: child,
+        ),
+      );
+    }
+
+    return AnimatedListItem(
+      key: itemKey,
+      index: index,
+      animation: animation,
+      child: child,
     );
   }
 }

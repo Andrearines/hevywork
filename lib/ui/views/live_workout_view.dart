@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
 import '../../data/repositories/routine_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/previous_sets.dart';
+import '../../domain/providers/notification_providers.dart';
 import '../../domain/rest_timer.dart';
+import '../../domain/services/notification_service.dart';
 import '../../domain/services/rest_notifier.dart';
 import '../../domain/units.dart';
 import '../../domain/use_cases/fatigue_notifier.dart';
@@ -19,6 +23,10 @@ import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_thumb.dart';
 import '../views/exercise_info_view.dart';
 import '../widgets/live_fatigue_section.dart';
+import '../widgets/rest_pill.dart';
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_live_workout.dart';
+import '../../domain/providers/consent_providers.dart';
 
 typedef LogSetCallback = Future<void> Function(
   double weightKg,
@@ -29,6 +37,14 @@ typedef LogSetCallback = Future<void> Function(
 
 typedef UpdateSetCallback = Future<void> Function(
   String setId, {
+  required double weightKg,
+  required int reps,
+  required int rir,
+  required String setType,
+});
+
+typedef SaveDraftCallback = Future<String?> Function(
+  String? setId, {
   required double weightKg,
   required int reps,
   required int rir,
@@ -46,23 +62,27 @@ const _setTypeLabels = {
   'drop': 'DROP',
 };
 
-class LiveWorkoutView extends StatefulWidget {
+class LiveWorkoutView extends ConsumerStatefulWidget {
   final String workoutId;
   final RestNotificationService? restNotifier;
+  final NotificationService? notificationService;
   final DateTime Function()? clock;
+  final WorkoutRepository? repository;
 
   const LiveWorkoutView({
     super.key,
     required this.workoutId,
     this.restNotifier,
+    this.notificationService,
     this.clock,
+    this.repository,
   });
 
   @override
-  State<LiveWorkoutView> createState() => _LiveWorkoutViewState();
+  ConsumerState<LiveWorkoutView> createState() => _LiveWorkoutViewState();
 }
 
-class _LiveWorkoutViewState extends State<LiveWorkoutView>
+class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
     with WidgetsBindingObserver {
   final WorkoutManager _manager = WorkoutManager();
   late final RestNotificationService _restNotifier;
@@ -85,22 +105,41 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   bool _disposed = false;
   final bool _showBack = false;
   final Set<String> _expandedExerciseIds = {};
+  final Map<String, String> _heroEntryByExercise = {};
   FatigueNotifier? _fatigueNotifier;
   List<({WorkoutExercise item, Exercise exercise})> _currentEntries = const [];
   final Map<String, RestTimerPhase> _lastRestPhases = {};
   final Set<String> _managedRestKeys = {};
 
+  // Skeleton loading state
+  late final ValueNotifier<bool> _exercisesLoading = ValueNotifier(true);
+  late final ValueNotifier<bool> _setsLoading = ValueNotifier(true);
+  late final ValueNotifier<bool> _fatigueLoading = ValueNotifier(true);
+  late final ValueNotifier<Object?> _setsError = ValueNotifier(null);
+  late final ValueNotifier<Object?> _fatigueError = ValueNotifier(null);
+
   DateTime _timeNow() => widget.clock?.call() ?? DateTime.now();
+
+  WorkoutRepository get _repo => widget.repository ?? workoutRepository;
 
   @override
   void initState() {
     super.initState();
-    _restNotifier = widget.restNotifier ?? RestNotifier();
+    final notifier = widget.restNotifier;
+    if (notifier != null) {
+      _restNotifier = notifier;
+    } else {
+      _restNotifier = RestNotifier(
+        consent: ref.read(consentServiceProvider),
+        notificationService:
+            widget.notificationService ?? ref.read(notificationServiceProvider),
+      );
+    }
     _now = ValueNotifier(_timeNow());
     WidgetsBinding.instance.addObserver(this);
-    _workout = workoutRepository.watchWorkout(widget.workoutId);
-    _exercises = workoutRepository.watchExercises(widget.workoutId);
-    _sets = workoutRepository.watchSets(widget.workoutId);
+    _workout = _repo.watchWorkout(widget.workoutId);
+    _exercises = _repo.watchExercises(widget.workoutId);
+    _sets = _repo.watchSets(widget.workoutId);
     _fatiguePanel = fatigueRepository.watchFatiguePanel();
     // Use FatigueNotifier con debounce para actualizar fatiga en tiempo real
     // cuando cambian las series durante el entrenamiento en vivo.
@@ -181,7 +220,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _lastRestPhases[item.id] = RestTimerPhase.running;
     await _restNotifier.cancel(timerKey: item.id);
     await _restNotifier.cancel();
-    await workoutRepository.startRestTimer(
+    await _repo.startRestTimer(
       workoutExerciseId: item.id,
       plannedRestSeconds: restSeconds,
       now: _timeNow(),
@@ -191,7 +230,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   /// Series de la última sesión terminada, por ejercicio (RF-13/RF-14 de la
   /// 008). No cambian mientras la sesión está activa: se cargan una vez.
   Future<void> _loadPrevious() async {
-    final map = await workoutRepository.previousSets(before: _startedAt!);
+    final map = await _repo.previousSets(before: _startedAt!);
     if (!mounted) return;
     setState(() => _previousByExercise = map);
   }
@@ -203,7 +242,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     final workout = _currentWorkout;
     if (workout == null) return;
     final timer = transform(_restOf(workout), now);
-    await workoutRepository.saveRestTimer(
+    await _repo.saveRestTimer(
       widget.workoutId,
       endsAt: timer.endsAt,
       pausedRemaining: timer.pausedRemaining,
@@ -235,7 +274,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _managedRestKeys.add(RestNotificationService.legacyKey);
     _lastRestPhases[RestNotificationService.legacyKey] = RestTimerPhase.idle;
     unawaited(_restNotifier.cancel());
-    unawaited(workoutRepository.saveRestTimer(widget.workoutId));
+    unawaited(_repo.saveRestTimer(widget.workoutId));
   }
 
   Future<void> _toggleExerciseRest(WorkoutExercise item) async {
@@ -247,9 +286,9 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _managedRestKeys.add(item.id);
     await _restNotifier.cancel(timerKey: item.id);
     if (phase == RestTimerPhase.paused) {
-      await workoutRepository.resumeRestTimer(item.id, now);
+      await _repo.resumeRestTimer(item.id, now);
     } else {
-      await workoutRepository.pauseRestTimer(item.id, now);
+      await _repo.pauseRestTimer(item.id, now);
     }
   }
 
@@ -258,7 +297,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     int deltaSeconds,
   ) async {
     _managedRestKeys.add(item.id);
-    await workoutRepository.adjustRestTimer(
+    await _repo.adjustRestTimer(
       workoutExerciseId: item.id,
       requestedDeltaSeconds: deltaSeconds,
       now: _timeNow(),
@@ -269,7 +308,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Future<void> _skipExerciseRest(String workoutExerciseId) async {
     _managedRestKeys.add(workoutExerciseId);
     _lastRestPhases[workoutExerciseId] = RestTimerPhase.idle;
-    await workoutRepository.skipRestTimer(workoutExerciseId);
+    await _repo.skipRestTimer(workoutExerciseId);
     await _restNotifier.cancel(timerKey: workoutExerciseId);
   }
 
@@ -304,8 +343,9 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       final key = entry.item.id;
       itemIds.add(key);
       final phase = _restOfExercise(entry.item).phaseAt(now);
-      if (phase == RestTimerPhase.done &&
-          _lastRestPhases[key] != RestTimerPhase.done) {
+      final previouslyDone = _lastRestPhases[key] == RestTimerPhase.done;
+      final isDone = phase == RestTimerPhase.done;
+      if (isDone && !previouslyDone) {
         _managedRestKeys.add(key);
         unawaited(_restNotifier.cancel(timerKey: key));
         unawaited(_restNotifier.alertNow(timerKey: key));
@@ -321,15 +361,34 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     if (workout == null) return;
     const legacyKey = RestNotificationService.legacyKey;
     final legacyPhase = _restOf(workout).phaseAt(now);
-    if (legacyPhase == RestTimerPhase.done) {
+    final legacyPreviouslyDone = _lastRestPhases[legacyKey] ==
+        RestTimerPhase.done;
+    if (legacyPhase == RestTimerPhase.done &&
+        !legacyPreviouslyDone) {
       _managedRestKeys.add(legacyKey);
       unawaited(_restNotifier.cancel());
-      if (_lastRestPhases[legacyKey] != RestTimerPhase.done) {
-        unawaited(_restNotifier.alertNow());
-        unawaited(workoutRepository.saveRestTimer(workout.id));
-      }
+      unawaited(_restNotifier.alertNow());
+      unawaited(_repo.saveRestTimer(workout.id));
     }
     _lastRestPhases[legacyKey] = legacyPhase;
+  }
+
+  void _retrySets() {
+    if (_disposed) return;
+    setState(() {
+      _sets = _repo.watchSets(widget.workoutId);
+      _setsLoading.value = true;
+      _setsError.value = null;
+    });
+  }
+
+  void _retryFatigue() {
+    if (_disposed) return;
+    setState(() {
+      _fatiguePanel = fatigueRepository.watchFatiguePanel();
+      _fatigueLoading.value = true;
+      _fatigueError.value = null;
+    });
   }
 
   String _formatTime(Duration elapsed) {
@@ -348,320 +407,566 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     return '$minutes:$seconds';
   }
 
+  /// Builds the skeleton content used during loading state.
+  /// This matches the 1:1 geometry of the real content.
+  Widget _buildSkeletonContent() {
+    return const SingleChildScrollView(
+      child: SkeletonLiveWorkout(
+        enabled: true,
+        exerciseCount: 3,
+        setCountPerExercise: 4,
+        showMap: true,
+        showFatiguePills: true,
+        mapHeight: 150,
+      ),
+    );
+  }
+
+  /// Builds the actual workout content with all data loaded.
+  Widget _buildWorkoutContent({
+    required Workout workout,
+    required List<({WorkoutExercise item, Exercise exercise})> entries,
+    required AsyncSnapshot<List<WorkoutSet>> setsSnapshot,
+    required AsyncSnapshot<FatiguePanel> fatigueSnap,
+  }) {
+    if (!setsSnapshot.hasData) {
+      return _buildEmptySetsContent(workout, entries);
+    }
+
+    final sets = setsSnapshot.data!;
+
+    // Pre-group sets by workoutExerciseId to avoid filtering in builder
+    final setsByExercise = <String, List<WorkoutSet>>{};
+    for (final set in sets) {
+      setsByExercise.putIfAbsent(set.workoutExerciseId, () => []).add(set);
+    }
+
+    return Stack(
+      children: [
+        CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: _summaryStrip(workout, sets)),
+            SliverToBoxAdapter(child: _progressionStrip()),
+            // Fatigue section after progression strip
+            _buildFatigueSectionSliver(fatigueSnap),
+            if (entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    'Añade tu primer ejercicio para empezar',
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 0, 80),
+                sliver: SliverList.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) => _exerciseCard(
+                    entry: entries[index],
+                    sets:
+                        setsByExercise[entries[index].item.id] ??
+                        const <WorkoutSet>[],
+                    isFirst: index == 0,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        _restIsland(),
+      ],
+    );
+  }
+
+  /// Builds content when sets are still loading but exercises are loaded.
+  Widget _buildEmptySetsContent(
+    Workout workout,
+    List<({WorkoutExercise item, Exercise exercise})> entries,
+  ) {
+    return Stack(
+      children: [
+        CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: _summaryStrip(workout, const [])),
+            SliverToBoxAdapter(child: _progressionStrip()),
+            if (entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    'Añade tu primer ejercicio para empezar',
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 0, 160),
+                sliver: SliverList.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) => _exerciseCard(
+                    entry: entries[index],
+                    sets: const <WorkoutSet>[],
+                    isFirst: index == 0,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        _restIsland(),
+      ],
+    );
+  }
+
+  /// Solo una tarjeta por ejercicio posee el Hero: la primera aparición, o la
+  /// última miniatura pulsada. Evita tags duplicados al navegar con ejercicios
+  /// repetidos en la misma sesión.
+  bool _ownsHero({required String exerciseId, required String entryId}) {
+    final ids = <String>[];
+    for (final entry in _currentEntries) {
+      if (entry.exercise.id == exerciseId) ids.add(entry.item.id);
+    }
+    if (ids.isEmpty) return true;
+    final designated = _heroEntryByExercise[exerciseId];
+    return designated != null && ids.contains(designated)
+        ? designated == entryId
+        : ids.first == entryId;
+  }
+
+  VoidCallback _heroSelected({
+    required String exerciseId,
+    required String entryId,
+  }) =>
+      () => setState(() => _heroEntryByExercise[exerciseId] = entryId);
+
+  Widget _exerciseCard({
+    required ({WorkoutExercise item, Exercise exercise}) entry,
+    required List<WorkoutSet> sets,
+    required bool isFirst,
+  }) {
+    final isExpanded = isFirst || _expandedExerciseIds.contains(entry.item.id);
+    final hero = _ownsHero(
+      exerciseId: entry.exercise.id,
+      entryId: entry.item.id,
+    );
+    final onHeroSelected = _heroSelected(
+      exerciseId: entry.exercise.id,
+      entryId: entry.item.id,
+    );
+    if (!isExpanded) {
+      return RepaintBoundary(
+        child: _CollapsedExerciseCard(
+          key: ValueKey('collapsed-${entry.item.id}'),
+          item: entry.item,
+          exercise: entry.exercise,
+          sets: sets,
+          hero: hero,
+          onHeroSelected: onHeroSelected,
+          onTap: () => setState(() => _expandedExerciseIds.add(entry.item.id)),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: _ExerciseCard(
+        key: ValueKey(entry.item.id),
+        item: entry.item,
+        exercise: entry.exercise,
+        sets: sets,
+        hero: hero,
+        onHeroSelected: onHeroSelected,
+        manager: _manager,
+        restModule: ValueListenableBuilder<DateTime>(
+          valueListenable: _now,
+          builder: (context, now, _) {
+            final rest = _restOfExercise(entry.item);
+            if (rest.phaseAt(now) == RestTimerPhase.idle) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: RestTimerPill(
+                key: ValueKey('rest-${entry.item.id}'),
+                rest: rest,
+                now: _now,
+                exerciseName: entry.exercise.name,
+                workoutExerciseId: entry.item.id,
+                onAdjust: (delta) => _adjustExerciseRest(entry.item, delta),
+                onToggle: () => _toggleExerciseRest(entry.item),
+                onSkip: () => _skipExerciseRest(entry.item.id),
+              ),
+            );
+          },
+        ),
+        onLogSet: (weightKg, reps, rir, setType) async {
+          await _repo.logSet(
+            workoutExerciseId: entry.item.id,
+            weightKg: weightKg,
+            reps: reps,
+            rir: rir,
+            setType: setType,
+          );
+          if (setType != 'warmup') {
+            await _startRest(entry.item);
+          }
+          await _refreshSuggestions();
+        },
+        onUpdateSet:
+            (
+              setId, {
+              required weightKg,
+              required reps,
+              required rir,
+              required setType,
+            }) async {
+              final updated = await _repo.updateSet(
+                setId: setId,
+                weightKg: weightKg,
+                reps: reps,
+                rir: rir,
+                setType: setType,
+                completed: true,
+              );
+              if (setType != 'warmup') {
+                await _startRest(entry.item, restSeconds: updated.restSeconds);
+              }
+              await _refreshSuggestions();
+            },
+        onSaveDraftSet:
+            (
+              setId, {
+              required weightKg,
+              required reps,
+              required rir,
+              required setType,
+            }) async {
+              if (setId != null) {
+                await _repo.updateSet(
+                  setId: setId,
+                  weightKg: weightKg,
+                  reps: reps,
+                  rir: rir,
+                  setType: setType,
+                );
+                return null;
+              }
+              final created = await _repo.logSet(
+                workoutExerciseId: entry.item.id,
+                weightKg: weightKg,
+                reps: reps,
+                rir: rir,
+                setType: setType,
+                completed: false,
+              );
+              return created.id;
+            },
+        onUnconfirmSet: (setId) async {
+          await _repo.setSetCompleted(setId, false);
+          await _refreshSuggestions();
+        },
+        onDeleteSet: (setId) async {
+          final confirmed = await _confirmDeleteSet();
+          if (!confirmed) return;
+          try {
+            await _repo.deleteSet(setId);
+          } on SessionNotEditableException catch (error) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(SnackBar(content: Text(error.message)));
+            return;
+          }
+          await _refreshSuggestions();
+        },
+        onReplaceExercise: () => _replaceExercise(entry.item.id),
+        onDeleteExercise: () => _removeExercise(entry.item.id),
+        previous:
+            _previousByExercise[entry.item.exerciseId] ?? const <PreviousSet>[],
+        onCollapse: isFirst
+            ? null
+            : () => setState(() => _expandedExerciseIds.remove(entry.item.id)),
+      ),
+    );
+  }
+
+  ({RestTimer rest, String name, String? itemId})? _earliestRest(DateTime now) {
+    ({RestTimer rest, String name, String? itemId})? best;
+    Duration? bestRemaining;
+    void consider(RestTimer rest, String name, String? itemId) {
+      final phase = rest.phaseAt(now);
+      if (phase == RestTimerPhase.idle) return;
+      final remaining = rest.remainingAt(now);
+      final currentBest = bestRemaining;
+      if (currentBest == null || remaining < currentBest) {
+        bestRemaining = remaining;
+        best = (rest: rest, name: name, itemId: itemId);
+      }
+    }
+
+    for (final entry in _currentEntries) {
+      consider(_restOfExercise(entry.item), entry.exercise.name, entry.item.id);
+    }
+    final workout = _currentWorkout;
+    if (workout != null) {
+      consider(_restOf(workout), 'Sesión', null);
+    }
+    return best;
+  }
+
+  Widget _restIsland() {
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: _now,
+      builder: (context, now, _) {
+        final active = _earliestRest(now);
+        if (active == null) return const SizedBox.shrink();
+        final itemId = active.itemId;
+        WorkoutExercise? item;
+        if (itemId != null) {
+          for (final entry in _currentEntries) {
+            if (entry.item.id == itemId) {
+              item = entry.item;
+              break;
+            }
+          }
+        }
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _RestIsland(
+                    rest: active.rest,
+                    now: _now,
+                    exerciseName: active.name,
+                    onAdjust: (delta) => item == null
+                        ? _adjustRest(delta)
+                        : _adjustExerciseRest(item, delta),
+                    onToggle: () => item == null
+                        ? _toggleRest()
+                        : _toggleExerciseRest(item),
+                    onSkip: () => itemId == null
+                        ? _skipRest()
+                        : _skipExerciseRest(itemId),
+                  ),
+                  const SizedBox(height: 8),
+                  RestPill(
+                    rest: _currentWorkout == null
+                        ? const RestTimer()
+                        : _restOf(_currentWorkout!),
+                    now: _now,
+                    onAdjustThirty: () => _adjustRest(30),
+                    formatRest: _formatRest,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Builds the fatigue section as a sliver.
+  Widget _buildFatigueSectionSliver(AsyncSnapshot<FatiguePanel> fatigueSnap) {
+    if (fatigueSnap.hasError) {
+      return SliverToBoxAdapter(
+        child: LiveFatigueSection(
+          error: fatigueSnap.error,
+          onRetry: _retryFatigue,
+        ),
+      );
+    }
+    if (!fatigueSnap.hasData) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+      child: LiveFatigueSection(
+        panel: fatigueSnap.data,
+        onPanelChanged: (panel) {},
+        showBack: _showBack,
+      ),
+    );
+  }
+
+  @override
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<Workout?>(
       stream: _workout,
+
       builder: (context, workoutSnapshot) {
         if (workoutSnapshot.connectionState == ConnectionState.waiting ||
             workoutSnapshot.connectionState == ConnectionState.none) {
           return Scaffold(
             backgroundColor: kSurface,
-            body: Center(
-              child: Text(
-                'Cargando sesión...',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-              ),
-            ),
+            body: _buildSkeletonContent(),
           );
         }
+
         final workout = workoutSnapshot.data;
+
         if (workout == null) {
           return Scaffold(
             backgroundColor: kSurface,
+
             body: Center(
               child: Text(
                 'Sesión no encontrada',
+
                 style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
               ),
             ),
           );
         }
+
         _startedAt = workout.startedAt;
+
         _currentWorkout = workout;
+
         if (!_previousLoaded) {
           _previousLoaded = true;
+
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_disposed) return;
+
             _loadPrevious();
           });
         }
+
         if (!_suggestionsScheduled) {
           _suggestionsScheduled = true;
+
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_disposed) return;
+
             _refreshSuggestions();
           });
         }
 
         return Scaffold(
           backgroundColor: kSurface,
+
           appBar: AppBar(
             backgroundColor: kSurface,
+
             title: const Text('Entrenar'),
           ),
-          body: StreamBuilder<List<({WorkoutExercise item, Exercise exercise})>>(
-            stream: _exercises,
-            builder: (context, exercisesSnapshot) {
-              if (!exercisesSnapshot.hasData) {
-                return Center(
-                  child: Text(
-                    'Cargando sesión...',
-                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-                  ),
-                );
-              }
-              final entries = exercisesSnapshot.data!;
-              _currentEntries = entries;
 
-              return StreamBuilder<List<WorkoutSet>>(
-                stream: _sets,
-                builder: (context, setsSnapshot) {
-                  if (!setsSnapshot.hasData) {
-                    return Center(
-                      child: Text(
-                        'Cargando sesión...',
-                        style: TextStyle(
-                          color: kOnSurfaceVariant,
-                          fontSize: 14,
-                        ),
-                      ),
-                    );
-                  }
-                  final sets = setsSnapshot.data!;
+          body:
+              StreamBuilder<List<({WorkoutExercise item, Exercise exercise})>>(
+                stream: _exercises,
 
-                  // Pre-group sets by workoutExerciseId to avoid filtering in builder
-                  final setsByExercise = <String, List<WorkoutSet>>{};
-                  for (final set in sets) {
-                    setsByExercise
-                        .putIfAbsent(set.workoutExerciseId, () => [])
-                        .add(set);
+                builder: (context, exercisesSnapshot) {
+                  // Update exercises loading state
+
+                  final exercisesLoading =
+                      exercisesSnapshot.connectionState ==
+                          ConnectionState.waiting ||
+                      exercisesSnapshot.connectionState == ConnectionState.none;
+
+                  if (_exercisesLoading.value != exercisesLoading) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!_disposed) {
+                        _exercisesLoading.value = exercisesLoading;
+                      }
+                    });
                   }
 
-                  return Stack(
-                    children: [
-                      CustomScrollView(
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: _summaryStrip(workout, sets),
-                          ),
-                          SliverToBoxAdapter(child: _progressionStrip()),
-                          // Nueva sección de fatiga después del strip de progresión (T-006)
-                          StreamBuilder<FatiguePanel>(
-                            stream: _fatiguePanel,
-                            builder: (context, fatigueSnap) {
-                              if (!fatigueSnap.hasData) {
-                                return const SliverToBoxAdapter(
-                                  child: SizedBox.shrink(),
-                                );
+                  if (!exercisesSnapshot.hasData) {
+                    // Build skeleton content for cross-fade
+
+                    return _buildSkeletonContent();
+                  }
+
+                  final entries = exercisesSnapshot.data!;
+
+                  _currentEntries = entries;
+
+                  return StreamBuilder<List<WorkoutSet>>(
+                    stream: _sets,
+
+                    builder: (context, setsSnapshot) {
+                      // Update sets loading state
+
+                      final setsLoading =
+                          setsSnapshot.connectionState ==
+                              ConnectionState.waiting ||
+                          setsSnapshot.connectionState == ConnectionState.none;
+
+                      if (_setsLoading.value != setsLoading) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!_disposed) _setsLoading.value = setsLoading;
+                        });
+                      }
+
+                      if (setsSnapshot.hasError) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!_disposed) _setsError.value = setsSnapshot.error;
+                        });
+                      }
+
+                      return StreamBuilder<FatiguePanel>(
+                        stream: _fatiguePanel,
+
+                        builder: (context, fatigueSnap) {
+                          // Update fatigue loading state
+
+                          final fatigueLoading =
+                              fatigueSnap.connectionState ==
+                                  ConnectionState.waiting ||
+                              fatigueSnap.connectionState ==
+                                  ConnectionState.none;
+
+                          if (_fatigueLoading.value != fatigueLoading) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!_disposed) {
+                                _fatigueLoading.value = fatigueLoading;
                               }
-                              return SliverToBoxAdapter(
-                                child: LiveFatigueSection(
-                                  panel: fatigueSnap.data,
-                                  onPanelChanged: (panel) {
-                                    // Actualizar el stream si es necesario
-                                  },
-                                  showBack: _showBack,
-                                ),
-                              );
-                            },
-                          ),
-                          if (entries.isEmpty)
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: Center(
-                                child: Text(
-                                  'Añade tu primer ejercicio para empezar',
-                                  style: TextStyle(
-                                    color: kOnSurfaceVariant,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            SliverPadding(
-                              padding: const EdgeInsets.fromLTRB(0, 16, 0, 80),
-                              sliver: SliverList.builder(
-                                itemCount: entries.length,
-                                itemBuilder: (context, index) {
-                                  final entry = entries[index];
-                                  final isFirst = index == 0;
-                                  final isExpanded =
-                                      isFirst ||
-                                      _expandedExerciseIds.contains(
-                                        entry.item.id,
-                                      );
-                                  final exerciseSets =
-                                      setsByExercise[entry.item.id] ??
-                                      const <WorkoutSet>[];
-                                  if (isExpanded) {
-                                    return _ExerciseCard(
-                                      key: ValueKey(entry.item.id),
-                                      item: entry.item,
-                                      exercise: entry.exercise,
-                                      sets: exerciseSets,
-                                      manager: _manager,
-                                      restModule:
-                                          ValueListenableBuilder<DateTime>(
-                                            valueListenable: _now,
-                                            builder: (context, now, _) {
-                                              final rest = _restOfExercise(
-                                                entry.item,
-                                              );
-                                              if (rest.phaseAt(now) ==
-                                                  RestTimerPhase.idle) {
-                                                return const SizedBox.shrink();
-                                              }
-                                              return Padding(
-                                                padding: const EdgeInsets.only(
-                                                  top: 12,
-                                                ),
-                                                child: _restModule(
-                                                  rest,
-                                                  Theme.of(context),
-                                                  now,
-                                                  exerciseName:
-                                                      entry.exercise.name,
-                                                  workoutExerciseId:
-                                                      entry.item.id,
-                                                  onAdjust: (delta) =>
-                                                      _adjustExerciseRest(
-                                                        entry.item,
-                                                        delta,
-                                                      ),
-                                                  onToggle: () =>
-                                                      _toggleExerciseRest(
-                                                        entry.item,
-                                                      ),
-                                                  onSkip: () =>
-                                                      _skipExerciseRest(
-                                                        entry.item.id,
-                                                      ),
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                      onLogSet:
-                                          (weightKg, reps, rir, setType) async {
-                                            await workoutRepository.logSet(
-                                              workoutExerciseId: entry.item.id,
-                                              weightKg: weightKg,
-                                              reps: reps,
-                                              rir: rir,
-                                              setType: setType,
-                                            );
-                                            if (setType != 'warmup') {
-                                              await _startRest(entry.item);
-                                            }
-                                            await _refreshSuggestions();
-                                          },
-                                      onUpdateSet:
-                                          (
-                                            setId, {
-                                            required weightKg,
-                                            required reps,
-                                            required rir,
-                                            required setType,
-                                          }) async {
-                                            final updated =
-                                                await workoutRepository
-                                                    .updateSet(
-                                                      setId: setId,
-                                                      weightKg: weightKg,
-                                                      reps: reps,
-                                                      rir: rir,
-                                                      setType: setType,
-                                                    );
-                                            if (setType != 'warmup') {
-                                              await _startRest(
-                                                entry.item,
-                                                restSeconds:
-                                                    updated.restSeconds,
-                                              );
-                                            }
-                                            await _refreshSuggestions();
-                                          },
-                                      onUnconfirmSet: (setId) async {
-                                        await workoutRepository.setSetCompleted(
-                                          setId,
-                                          false,
-                                        );
-                                        await _refreshSuggestions();
-                                      },
-                                      onDeleteSet: (setId) async {
-                                        final confirmed =
-                                            await _confirmDeleteSet();
-                                        if (!confirmed) return;
-                                        try {
-                                          await workoutRepository.deleteSet(
-                                            setId,
-                                          );
-                                        } on SessionNotEditableException catch (
-                                          error
-                                        ) {
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                            ..clearSnackBars()
-                                            ..showSnackBar(
-                                              SnackBar(
-                                                content: Text(error.message),
-                                              ),
-                                            );
-                                          return;
-                                        }
-                                        await _refreshSuggestions();
-                                      },
-                                      onReplaceExercise: () =>
-                                          _replaceExercise(entry.item.id),
-                                      onDeleteExercise: () =>
-                                          _removeExercise(entry.item.id),
-                                      previous:
-                                          _previousByExercise[entry
-                                              .item
-                                              .exerciseId] ??
-                                          const <PreviousSet>[],
-                                      onCollapse: isFirst
-                                          ? null
-                                          : () => setState(
-                                              () => _expandedExerciseIds.remove(
-                                                entry.item.id,
-                                              ),
-                                            ),
-                                    );
-                                  } else {
-                                    return _CollapsedExerciseCard(
-                                      key: ValueKey(
-                                        'collapsed-${entry.item.id}',
-                                      ),
-                                      item: entry.item,
-                                      exercise: entry.exercise,
-                                      sets: exerciseSets,
-                                      onTap: () => setState(
-                                        () => _expandedExerciseIds.add(
-                                          entry.item.id,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                      Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _restPill(),
-                        ),
-                      ),
-                    ],
+                            });
+                          }
+
+                          if (fatigueSnap.hasError) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!_disposed) {
+                                _fatigueError.value = fatigueSnap.error;
+                              }
+                            });
+                          }
+
+                          if (setsLoading || fatigueLoading) {
+                            return _buildSkeletonContent();
+                          }
+
+                          if (setsSnapshot.hasError || fatigueSnap.hasError) {
+                            return ErrorPlaceholder(
+                              message: 'Error cargando la sesión',
+
+                              onRetry: setsSnapshot.hasError
+                                  ? _retrySets
+                                  : _retryFatigue,
+                            );
+                          }
+
+                          return _buildWorkoutContent(
+                            workout: workout,
+
+                            entries: entries,
+
+                            setsSnapshot: setsSnapshot,
+
+                            fatigueSnap: fatigueSnap,
+                          );
+                        },
+                      );
+                    },
                   );
                 },
-              );
-            },
-          ),
+              ),
         );
       },
     );
@@ -962,101 +1267,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     );
   }
 
-  /// Píldora flotante del descanso (RF-17 de la 016): sticky sobre el
-  /// contenido con indicador pulsante y +30 s, manteniendo las claves de test
-  /// y los textos de la 002 (RF-17).
-  Widget _restPill() {
-    final workout = _currentWorkout;
-    if (workout == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final rest = _restOf(workout);
-
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: _now,
-      builder: (context, now, _) {
-        final phase = rest.phaseAt(now);
-        if (phase != RestTimerPhase.running && phase != RestTimerPhase.paused) {
-          return const SizedBox.shrink();
-        }
-
-        final paused = phase == RestTimerPhase.paused;
-        final label = paused ? 'EN PAUSA' : 'DESCANSO ACTIVO';
-        final pingOn = now.millisecondsSinceEpoch ~/ 1000 % 2 == 0;
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: kSurfaceContainerHighest,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: kSurfaceContainerLowest),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 450),
-                opacity: pingOn ? 1 : 0.35,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: kPrimary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox(width: 10, height: 10),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: kSecondary,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                _formatRest(rest.remainingAt(now)),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 16,
-                  color: kOnSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
-                message: 'Ajustar +30 s',
-                child: Material(
-                  color: kSurfaceBright,
-                  shape: const StadiumBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: const Key('rest-add30'),
-                    onTap: () => _adjustRest(30),
-                    child: SizedBox(
-                      height: 44,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          child: Text(
-                            '+30 s',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontSize: 12,
-                              color: kPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   /// Aviso en vivo de progresión (RF-3 de la 004): aparece al cumplirse las
   /// series objetivo de un ejercicio de la rutina en la sesión en curso.
   /// Muestra un único banner resumen con contador; «Entendido» descarta todos.
@@ -1245,7 +1455,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
 
   Future<void> _undoLastSet() async {
     try {
-      await workoutRepository.undoLastSet(widget.workoutId);
+      await _repo.undoLastSet(widget.workoutId);
       await _refreshSuggestions();
     } on SessionNotEditableException catch (error) {
       if (!mounted) return;
@@ -1272,7 +1482,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Future<void> _openPicker() async {
     final selected = await _pickExercise();
     if (selected == null || !mounted) return;
-    await workoutRepository.addExercise(
+    await _repo.addExercise(
       workoutId: widget.workoutId,
       exerciseId: selected.id,
     );
@@ -1283,7 +1493,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Future<void> _replaceExercise(String workoutExerciseId) async {
     final selected = await _pickExercise();
     if (selected == null || !mounted) return;
-    await workoutRepository.replaceExercise(
+    await _repo.replaceExercise(
       workoutExerciseId: workoutExerciseId,
       exerciseId: selected.id,
     );
@@ -1338,7 +1548,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         ) ??
         false;
     if (!confirmed || !mounted) return;
-    await workoutRepository.removeExercise(workoutExerciseId);
+    await _repo.removeExercise(workoutExerciseId);
     _lastRestPhases.remove(workoutExerciseId);
     await _restNotifier.cancel(timerKey: workoutExerciseId);
     if (!mounted) return;
@@ -1439,7 +1649,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     }
 
     setState(() => _busy = true);
-    final saved = await workoutRepository.finishWorkout(widget.workoutId);
+    final saved = await _repo.finishWorkout(widget.workoutId);
     if (!mounted) return;
 
     final discarded = completed == 0;
@@ -1500,9 +1710,22 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _fatigueNotifier?.cancel();
     _fatigueNotifier = null;
     _now.dispose();
+    _exercisesLoading.dispose();
+    _setsLoading.dispose();
+    _fatigueLoading.dispose();
+    _setsError.dispose();
+    _fatigueError.dispose();
     super.dispose();
   }
 }
+
+Widget _nameHero({
+  required String tag,
+  required bool enabled,
+  required Widget child,
+}) => enabled
+    ? ExerciseHero(tag: tag, child: child)
+    : child;
 
 class _ExerciseCard extends StatefulWidget {
   final WorkoutExercise item;
@@ -1512,22 +1735,28 @@ class _ExerciseCard extends StatefulWidget {
   final Widget restModule;
   final LogSetCallback onLogSet;
   final UpdateSetCallback onUpdateSet;
+  final SaveDraftCallback onSaveDraftSet;
   final UnconfirmSetCallback onUnconfirmSet;
   final DeleteSetCallback onDeleteSet;
   final Future<void> Function() onReplaceExercise;
   final Future<void> Function() onDeleteExercise;
   final List<PreviousSet> previous;
   final VoidCallback? onCollapse;
+  final bool hero;
+  final VoidCallback onHeroSelected;
 
   const _ExerciseCard({
     super.key,
     required this.item,
     required this.exercise,
     required this.sets,
+    required this.hero,
+    required this.onHeroSelected,
     required this.manager,
     required this.restModule,
     required this.onLogSet,
     required this.onUpdateSet,
+    required this.onSaveDraftSet,
     required this.onUnconfirmSet,
     required this.onDeleteSet,
     required this.onReplaceExercise,
@@ -1543,6 +1772,7 @@ class _ExerciseCard extends StatefulWidget {
 class _ExerciseCardState extends State<_ExerciseCard>
     with AutomaticKeepAliveClientMixin {
   String _setType = 'normal';
+  final Set<String> _newRowDraftIds = {};
 
   @override
   bool get wantKeepAlive => true;
@@ -1641,17 +1871,31 @@ class _ExerciseCardState extends State<_ExerciseCard>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => ExerciseInfoView(
+                key: Key('open-exercise-${widget.item.id}'),
+                onTap: () {
+                  widget.onHeroSelected();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ExerciseInfoView(
+                        exercise: widget.exercise,
+                        database: localDb,
+                        workoutRepository: workoutRepository,
+                      ),
+                    ),
+                  );
+                },
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: ExerciseThumb(
                       exercise: widget.exercise,
-                      database: localDb,
-                      workoutRepository: workoutRepository,
+                      size: 44,
+                      hero: widget.hero,
                     ),
                   ),
                 ),
-                child: ExerciseThumb(exercise: widget.exercise, size: 44),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1660,12 +1904,16 @@ class _ExerciseCardState extends State<_ExerciseCard>
                   children: [
                     ExerciseChips(exercise: widget.exercise),
                     const SizedBox(height: 8),
-                    Text(
-                      widget.exercise.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: kOnSurface,
+                    _nameHero(
+                      tag: exerciseHeroNameTag(widget.exercise.id),
+                      enabled: widget.hero,
+                      child: Text(
+                        widget.exercise.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: kOnSurface,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1762,6 +2010,9 @@ class _ExerciseCardState extends State<_ExerciseCard>
       color: kOnSurfaceVariant,
       letterSpacing: 0.66,
     );
+    final visibleSets = widget.sets
+        .where((set) => set.completed || !_newRowDraftIds.contains(set.id))
+        .toList();
 
     return Column(
       children: [
@@ -1820,7 +2071,7 @@ class _ExerciseCardState extends State<_ExerciseCard>
             ],
           ),
         ),
-        for (final set in widget.sets)
+        for (final set in visibleSets)
           _EditableSetRow(
             key: ValueKey('set-${set.id}'),
             rowId: set.id,
@@ -1836,6 +2087,13 @@ class _ExerciseCardState extends State<_ExerciseCard>
                 setType: set.setType,
               );
             },
+            onSaveDraft: (setId, weightKg, reps, rir) => widget.onSaveDraftSet(
+              setId,
+              weightKg: weightKg,
+              reps: reps,
+              rir: rir,
+              setType: set.setType,
+            ),
             onUnconfirm: () => widget.onUnconfirmSet(set.id),
             onDelete: () => widget.onDeleteSet(set.id),
           ),
@@ -1843,10 +2101,32 @@ class _ExerciseCardState extends State<_ExerciseCard>
           key: ValueKey('new-${widget.item.id}'),
           rowId: widget.item.id,
           set: null,
-          number: widget.sets.length + 1,
-          previous: _prevAt(widget.sets.length + 1),
+          number: visibleSets.length + 1,
+          previous: _prevAt(visibleSets.length + 1),
           onConfirm: (weightKg, reps, rir) =>
               widget.onLogSet(weightKg, reps, rir, _setType),
+          onConfirmDraft: (setId, weightKg, reps, rir) => widget.onUpdateSet(
+            setId,
+            weightKg: weightKg,
+            reps: reps,
+            rir: rir,
+            setType: _setType,
+          ),
+          onSaveDraft: (setId, weightKg, reps, rir) => widget.onSaveDraftSet(
+            setId,
+            weightKg: weightKg,
+            reps: reps,
+            rir: rir,
+            setType: _setType,
+          ),
+          onDraftCreated: (id) {
+            if (!mounted) return;
+            setState(() => _newRowDraftIds.add(id));
+          },
+          onDraftFinalized: (id) {
+            if (!mounted) return;
+            setState(() => _newRowDraftIds.remove(id));
+          },
           onUnconfirm: () async {},
         ),
       ],
@@ -1860,6 +2140,8 @@ class _CollapsedExerciseCard extends StatelessWidget {
   final WorkoutExercise item;
   final Exercise exercise;
   final List<WorkoutSet> sets;
+  final bool hero;
+  final VoidCallback onHeroSelected;
   final VoidCallback onTap;
 
   const _CollapsedExerciseCard({
@@ -1867,6 +2149,8 @@ class _CollapsedExerciseCard extends StatelessWidget {
     required this.item,
     required this.exercise,
     required this.sets,
+    required this.hero,
+    required this.onHeroSelected,
     required this.onTap,
   });
 
@@ -1878,6 +2162,8 @@ class _CollapsedExerciseCard extends StatelessWidget {
         item: item,
         exercise: exercise,
         sets: sets,
+        hero: hero,
+        onHeroSelected: onHeroSelected,
         onTap: onTap,
       ),
     );
@@ -1888,12 +2174,16 @@ class _CollapsedExerciseCardContent extends StatelessWidget {
   final WorkoutExercise item;
   final Exercise exercise;
   final List<WorkoutSet> sets;
+  final bool hero;
+  final VoidCallback onHeroSelected;
   final VoidCallback onTap;
 
   const _CollapsedExerciseCardContent({
     required this.item,
     required this.exercise,
     required this.sets,
+    required this.hero,
+    required this.onHeroSelected,
     required this.onTap,
   });
 
@@ -1939,7 +2229,33 @@ class _CollapsedExerciseCardContent extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExerciseThumb(exercise: exercise, size: 44),
+                GestureDetector(
+                  key: Key('open-exercise-${item.id}'),
+                  onTap: () {
+                    onHeroSelected();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ExerciseInfoView(
+                          exercise: exercise,
+                          database: localDb,
+                          workoutRepository: workoutRepository,
+                        ),
+                      ),
+                    );
+                  },
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: ExerciseThumb(
+                        exercise: exercise,
+                        size: 44,
+                        hero: hero,
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -1947,12 +2263,16 @@ class _CollapsedExerciseCardContent extends StatelessWidget {
                     children: [
                       ExerciseChips(exercise: exercise),
                       const SizedBox(height: 8),
-                      Text(
-                        exercise.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: kOnSurface,
+                      _nameHero(
+                        tag: exerciseHeroNameTag(exercise.id),
+                        enabled: hero,
+                        child: Text(
+                          exercise.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: kOnSurface,
+                          ),
                         ),
                       ),
                     ],
@@ -2030,6 +2350,22 @@ class _EditableSetRow extends StatefulWidget {
   final int number;
   final PreviousSet? previous;
   final Future<void> Function(double weightKg, int reps, int rir) onConfirm;
+  final Future<void> Function(
+    String setId,
+    double weightKg,
+    int reps,
+    int rir,
+  )?
+  onConfirmDraft;
+  final Future<String?> Function(
+    String? setId,
+    double weightKg,
+    int reps,
+    int rir,
+  )?
+  onSaveDraft;
+  final ValueChanged<String>? onDraftCreated;
+  final ValueChanged<String>? onDraftFinalized;
   final Future<void> Function() onUnconfirm;
   final Future<void> Function()? onDelete;
 
@@ -2040,6 +2376,10 @@ class _EditableSetRow extends StatefulWidget {
     required this.number,
     required this.previous,
     required this.onConfirm,
+    this.onConfirmDraft,
+    this.onSaveDraft,
+    this.onDraftCreated,
+    this.onDraftFinalized,
     required this.onUnconfirm,
     this.onDelete,
   });
@@ -2057,6 +2397,15 @@ class _EditableSetRowState extends State<_EditableSetRow>
   String _unitSystem = 'metric';
   double? _rawKg;
   bool _textEdited = false;
+  Timer? _debounce;
+  ({double weightKg, int reps, int rir})? _lastSaved;
+  bool _saving = false;
+  String? _saveError;
+  Future<void> _pendingSave = Future.value();
+  int _saveGeneration = 0;
+  bool _confirming = false;
+  bool _confirmedLocally = false;
+  String? _draftSetId;
 
   @override
   bool get wantKeepAlive => true;
@@ -2067,6 +2416,7 @@ class _EditableSetRowState extends State<_EditableSetRow>
   void initState() {
     super.initState();
     final set = widget.set;
+    _draftSetId = set?.id;
     _rawKg = set?.weightKg;
     _kgCtrl = TextEditingController(
       text: set == null ? '' : formatWeightKg(set.weightKg, 'metric'),
@@ -2075,9 +2425,128 @@ class _EditableSetRowState extends State<_EditableSetRow>
     _rirCtrl = TextEditingController(
       text: set == null ? '' : '${set.rir ?? 0}',
     );
+    _lastSaved = set == null
+        ? null
+        : (weightKg: set.weightKg, reps: set.reps, rir: set.rir ?? 0);
     _rirCtrl.addListener(() {
       if (mounted) setState(() {});
     });
+  }
+
+  @override
+  void deactivate() {
+    _debounce?.cancel();
+    unawaited(_saveDraft(notify: false));
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _kgCtrl.dispose();
+    _repsCtrl.dispose();
+    _rirCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scheduleSave() {
+    _debounce?.cancel();
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => unawaited(_saveDraft()),
+    );
+  }
+
+  ({double weightKg, int reps, int rir})? _draftValues() {
+    final isNewRow = widget.set == null;
+    final weightText = _kgCtrl.text.trim().replaceAll(',', '.');
+    final repsText = _repsCtrl.text.trim();
+    final rirText = _rirCtrl.text.trim();
+    if (isNewRow && weightText.isEmpty && repsText.isEmpty && rirText.isEmpty) {
+      return null;
+    }
+    final displayKg = isNewRow && weightText.isEmpty
+        ? 0.0
+        : double.tryParse(weightText);
+    if (displayKg == null || displayKg < 0) return null;
+    final parsedReps = int.tryParse(repsText);
+    final reps = isNewRow && parsedReps == null ? 1 : parsedReps;
+    if (reps == null || reps < 1 || reps > 999) return null;
+    final parsedRir = int.tryParse(rirText);
+    final rir = isNewRow && parsedRir == null ? 0 : parsedRir;
+    if (rir == null || rir < 0 || rir > 10) return null;
+    return (weightKg: toKg(displayKg, _unitSystem), reps: reps, rir: rir);
+  }
+
+  String? _validationMessage() {
+    final displayKg = double.tryParse(_kgCtrl.text.trim().replaceAll(',', '.'));
+    if (displayKg == null || displayKg < 0) return 'Peso ≥ 0';
+    final reps = int.tryParse(_repsCtrl.text.trim());
+    if (reps == null || reps < 1 || reps > 999) return 'Reps 1–999';
+    final rir = int.tryParse(_rirCtrl.text.trim());
+    if (rir == null || rir < 0 || rir > 10) return 'RIR 0–10';
+    return null;
+  }
+
+  Future<void> _saveDraft({bool notify = true}) async {
+    _debounce?.cancel();
+    final save = widget.onSaveDraft;
+    if (save == null || _done || _confirmedLocally || _busy || _confirming) {
+      return;
+    }
+    final values = _draftValues();
+    if (values == null) return;
+    final generation = _saveGeneration;
+    final previous = _pendingSave;
+    final completer = Completer<void>();
+    _pendingSave = completer.future;
+    try {
+      await previous;
+      if (generation != _saveGeneration ||
+          _done ||
+          _confirmedLocally ||
+          _busy ||
+          _confirming) {
+        return;
+      }
+      final draftId = _draftSetId;
+      final last = _lastSaved;
+      if (last != null &&
+          last.weightKg == values.weightKg &&
+          last.reps == values.reps &&
+          last.rir == values.rir) {
+        return;
+      }
+      if (notify && mounted) {
+        setState(() {
+          _saving = true;
+          _saveError = null;
+        });
+      }
+      try {
+        final createdId = await save(
+          draftId,
+          values.weightKg,
+          values.reps,
+          values.rir,
+        );
+        if (createdId != null) {
+          _draftSetId = createdId;
+          widget.onDraftCreated?.call(createdId);
+        }
+        if (generation == _saveGeneration) _lastSaved = values;
+        if (notify && mounted) setState(() => _saving = false);
+      } on Object catch (_) {
+        if (notify && mounted) {
+          setState(() {
+            _saving = false;
+            _saveError = 'No se pudo guardar la serie';
+          });
+        }
+      }
+    } finally {
+      if (!completer.isCompleted) completer.complete();
+    }
   }
 
   @override
@@ -2110,53 +2579,68 @@ class _EditableSetRowState extends State<_EditableSetRow>
   /// pendiente; marcar exige peso, repeticiones y RIR y la confirma.
   Future<void> _toggle() async {
     if (_busy) return;
-    if (_done) {
-      setState(() => _busy = true);
+    setState(() => _busy = true);
+    _debounce?.cancel();
+    _confirming = true;
+    _saveGeneration++;
+    try {
+      await _pendingSave;
+      if (!mounted) return;
+      if (_done) {
+        try {
+          await widget.onUnconfirm();
+          _confirmedLocally = false;
+        } on SessionNotEditableException catch (error) {
+          _showError(error.message);
+        }
+        return;
+      }
+
+      final weight = _rawKg != null && !_textEdited
+          ? _rawKg!
+          : toKg(
+              double.tryParse(_kgCtrl.text.trim().replaceAll(',', '.')) ?? 0,
+              _unitSystem,
+            );
+      final reps = int.tryParse(_repsCtrl.text.trim());
+      if (reps == null) {
+        _showError('Indica las repeticiones');
+        return;
+      }
+      final rir = int.tryParse(_rirCtrl.text.trim());
+      if (rir == null) {
+        _showError('Indica el RIR');
+        return;
+      }
+
       try {
-        await widget.onUnconfirm();
+        final draftId = widget.set == null ? _draftSetId : null;
+        if (draftId != null && widget.onConfirmDraft != null) {
+          await widget.onConfirmDraft!(draftId, weight, reps, rir);
+        } else {
+          await widget.onConfirm(weight, reps, rir);
+        }
+        _confirmedLocally = true;
+        _lastSaved = (weightKg: weight, reps: reps, rir: rir);
+        if (widget.set == null) {
+          _draftSetId = null;
+          _kgCtrl.clear();
+          _repsCtrl.clear();
+          _rirCtrl.clear();
+          _rawKg = null;
+          if (draftId != null) widget.onDraftFinalized?.call(draftId);
+        } else {
+          _rawKg = weight;
+          _kgCtrl.text = formatWeightKg(weight, _unitSystem);
+        }
+        _textEdited = false;
+      } on SetValidationException catch (error) {
+        _showError(error.message);
       } on SessionNotEditableException catch (error) {
         _showError(error.message);
-      } finally {
-        if (mounted) setState(() => _busy = false);
       }
-      return;
-    }
-
-    final weight = _rawKg != null && !_textEdited
-        ? _rawKg!
-        : toKg(
-            double.tryParse(_kgCtrl.text.trim().replaceAll(',', '.')) ?? 0,
-            _unitSystem,
-          );
-    final reps = int.tryParse(_repsCtrl.text.trim());
-    if (reps == null) {
-      _showError('Indica las repeticiones');
-      return;
-    }
-    final rir = int.tryParse(_rirCtrl.text.trim());
-    if (rir == null) {
-      _showError('Indica el RIR');
-      return;
-    }
-
-    setState(() => _busy = true);
-    try {
-      await widget.onConfirm(weight, reps, rir);
-      if (widget.set == null) {
-        _kgCtrl.clear();
-        _repsCtrl.clear();
-        _rirCtrl.clear();
-        _rawKg = null;
-      } else {
-        _rawKg = weight;
-        _kgCtrl.text = formatWeightKg(weight, _unitSystem);
-      }
-      _textEdited = false;
-    } on SetValidationException catch (error) {
-      _showError(error.message);
-    } on SessionNotEditableException catch (error) {
-      _showError(error.message);
     } finally {
+      _confirming = false;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -2216,7 +2700,7 @@ class _EditableSetRowState extends State<_EditableSetRow>
               const SizedBox(width: 6),
               Expanded(
                 flex: 3,
-                child: _field(
+                child: _draftField(
                   key: Key('set-weight-${widget.rowId}'),
                   controller: _kgCtrl,
                   onChanged: (_) => setState(() {
@@ -2228,7 +2712,7 @@ class _EditableSetRowState extends State<_EditableSetRow>
               const SizedBox(width: 6),
               Expanded(
                 flex: 2,
-                child: _field(
+                child: _draftField(
                   key: Key('set-reps-${widget.rowId}'),
                   controller: _repsCtrl,
                 ),
@@ -2236,7 +2720,7 @@ class _EditableSetRowState extends State<_EditableSetRow>
               const SizedBox(width: 6),
               Expanded(
                 flex: 2,
-                child: _field(
+                child: _draftField(
                   key: Key('set-rir-${widget.rowId}'),
                   controller: _rirCtrl,
                 ),
@@ -2249,7 +2733,41 @@ class _EditableSetRowState extends State<_EditableSetRow>
                 const SizedBox(width: 32),
             ],
           ),
+          if (_statusVisible) _statusRow(),
           if (widget.set == null) _quickAdjust(),
+        ],
+      ),
+    );
+  }
+
+  bool get _statusVisible =>
+      _validationMessage() != null || _saving || _saveError != null;
+
+  Widget _statusRow() {
+    final validation = _validationMessage();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 30),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          if (validation != null)
+            Text(
+              validation,
+              key: Key('set-validation-${widget.rowId}'),
+              style: const TextStyle(fontSize: 10, color: kError),
+            ),
+          if (_saving)
+            const Text(
+              'Guardando…',
+              key: ValueKey('set-saving'),
+              style: TextStyle(fontSize: 10, color: kOnSurfaceVariant),
+            ),
+          if (_saveError != null)
+            Text(
+              _saveError!,
+              key: Key('set-save-error-${widget.rowId}'),
+              style: const TextStyle(fontSize: 10, color: kError),
+            ),
         ],
       ),
     );
@@ -2386,16 +2904,19 @@ class _EditableSetRowState extends State<_EditableSetRow>
       _textEdited = false;
       _kgCtrl.text = formatDisplay(nextDisplay);
     });
+    _scheduleSave();
   }
 
   void _cycleRir() {
     final current = int.tryParse(_rirCtrl.text.trim()) ?? 0;
     setState(() => _rirCtrl.text = '${(current + 1) % 11}');
+    _scheduleSave();
   }
 
   void _unCycleRir() {
     final current = int.tryParse(_rirCtrl.text.trim()) ?? 0;
     setState(() => _rirCtrl.text = '${(current + 10) % 11}');
+    _scheduleSave();
   }
 
   Widget _checkButton() {
@@ -2435,10 +2956,37 @@ class _EditableSetRowState extends State<_EditableSetRow>
     );
   }
 
+  Widget _draftField({
+    required Key key,
+    required TextEditingController controller,
+    void Function(String)? onChanged,
+  }) {
+    return Focus(
+      onFocusChange: (focused) {
+        if (!focused) unawaited(_saveDraft());
+      },
+      child: _field(
+        key: key,
+        controller: controller,
+        onChanged: (value) {
+          onChanged?.call(value);
+          _scheduleSave();
+        },
+        onEditingComplete: () {
+          unawaited(_saveDraft());
+          FocusScope.of(context).unfocus();
+        },
+        onSubmitted: (_) => unawaited(_saveDraft()),
+      ),
+    );
+  }
+
   Widget _field({
     required Key key,
     required TextEditingController controller,
     void Function(String)? onChanged,
+    VoidCallback? onEditingComplete,
+    void Function(String)? onSubmitted,
   }) {
     return TextField(
       key: key,
@@ -2447,6 +2995,8 @@ class _EditableSetRowState extends State<_EditableSetRow>
       textAlign: TextAlign.center,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       onChanged: onChanged,
+      onEditingComplete: onEditingComplete,
+      onSubmitted: onSubmitted,
       style: TextStyle(
         fontFamily: 'Geist',
         fontSize: 14,
@@ -2474,6 +3024,181 @@ class _EditableSetRowState extends State<_EditableSetRow>
           borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: kOnSurface),
         ),
+      ),
+    );
+  }
+}
+
+class _RestIsland extends StatelessWidget {
+  final RestTimer rest;
+  final ValueListenable<DateTime> now;
+  final String exerciseName;
+  final void Function(int deltaSeconds) onAdjust;
+  final VoidCallback onToggle;
+  final VoidCallback onSkip;
+
+  const _RestIsland({
+    required this.rest,
+    required this.now,
+    required this.exerciseName,
+    required this.onAdjust,
+    required this.onToggle,
+    required this.onSkip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<DateTime>(
+        valueListenable: now,
+        builder: (context, current, _) {
+          final phase = rest.phaseAt(current);
+          final status = switch (phase) {
+            RestTimerPhase.done => 'Listo',
+            RestTimerPhase.paused => 'En pausa',
+            _ => 'Descanso',
+          };
+          return Semantics(
+            key: const Key('rest-island'),
+            container: true,
+            label: '$status · $exerciseName',
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              decoration: BoxDecoration(
+                color: kSurfaceContainerHighest,
+                borderRadius: const BorderRadius.all(Radius.circular(16)),
+                border: Border.all(color: kOutlineVariant),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        phase == RestTimerPhase.done
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.hourglass_bottom_rounded,
+                        size: 18,
+                        color: phase == RestTimerPhase.done
+                            ? kPrimary
+                            : kSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              status,
+                              key: const Key('rest-island-status'),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.8,
+                                color: kOnSurfaceVariant,
+                              ),
+                            ),
+                            Text(
+                              exerciseName,
+                              key: const Key('rest-island-exercise'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: kOnSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        _formatCountdown(rest.remainingAt(current)),
+                        key: const Key('rest-island-countdown'),
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                          color: kOnSurface,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (phase != RestTimerPhase.done) ...[
+                        _control(
+                          key: const Key('rest-island-minus'),
+                          icon: Icons.remove_rounded,
+                          tooltip: 'Ajustar descanso −15 s',
+                          onTap: () => onAdjust(-15),
+                        ),
+                        _control(
+                          key: const Key('rest-island-plus'),
+                          icon: Icons.add_rounded,
+                          tooltip: 'Ajustar descanso +15 s',
+                          onTap: () => onAdjust(15),
+                        ),
+                        _control(
+                          key: const Key('rest-island-toggle'),
+                          icon: phase == RestTimerPhase.paused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          tooltip: phase == RestTimerPhase.paused
+                              ? 'Reanudar el descanso'
+                              : 'Pausar el descanso',
+                          onTap: onToggle,
+                        ),
+                      ],
+                      _control(
+                        key: const Key('rest-island-skip'),
+                        icon: Icons.skip_next_rounded,
+                        tooltip: phase == RestTimerPhase.done
+                            ? 'Cerrar el aviso'
+                            : 'Saltar el descanso',
+                        onTap: onSkip,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  static String _formatCountdown(Duration remaining) {
+    final minutes = remaining.inMinutes.toString().padLeft(2, '0');
+    final seconds = remaining.inSeconds
+        .remainder(60)
+        .toString()
+        .padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  Widget _control({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 20, color: kOnSurfaceVariant),
+      visualDensity: VisualDensity.standard,
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      style: IconButton.styleFrom(
+        backgroundColor: kSurfaceContainer,
+        shape: const StadiumBorder(),
       ),
     );
   }

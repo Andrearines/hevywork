@@ -1,131 +1,61 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
-import '../../data/repositories/catalog_repository.dart';
-import '../../domain/exercise_filter.dart';
 import '../../main.dart';
+import '../../data/repositories/catalog_repository.dart'
+    show CatalogRepository, ExercisesPage;
+import '../../data/repositories/workout_repository.dart'
+    show WorkoutRepository, Workout;
+import '../../domain/exercise_filter.dart';
+import '../../domain/providers/catalog_providers.dart';
+import '../../domain/providers/routine_providers.dart'
+    show activeWorkoutProvider, workoutRepositoryProvider;
 import '../theme/colors.dart';
 import '../widgets/exercise_filter_bar.dart';
-import '../widgets/exercise_thumb.dart';
+import '../widgets/exercise_list.dart' show ExerciseList;
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_grid.dart';
 import 'custom_exercise_editor_view.dart';
 import 'exercise_info_view.dart';
 import 'live_workout_view.dart';
 
-class CatalogView extends StatefulWidget {
+class CatalogView extends ConsumerStatefulWidget {
   const CatalogView({super.key});
 
   @override
-  State<CatalogView> createState() => _CatalogViewState();
+  ConsumerState<CatalogView> createState() => _CatalogViewState();
 }
 
-class _CatalogViewState extends State<CatalogView> {
+class _CatalogViewState extends ConsumerState<CatalogView> {
   static const _pageSize = 50;
 
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   Timer? _searchDebounce;
-  late final Stream<Workout?> _activeWorkout;
-  StreamSubscription<List<Exercise>>? _catalogSubscription;
 
   ExerciseFilter _filter = const ExerciseFilter();
-  FilterOptions? _options;
-  List<Exercise> _exercises = const [];
-  int _total = 0;
-  bool _loading = true;
-  bool _loadingMore = false;
-  bool _hasMore = false;
   int _generation = 0;
 
   /// RF-1: solo busca con ≥ 2 caracteres; con menos no filtra por texto.
   String get _effectiveQuery =>
       _searchCtrl.text.trim().length >= 2 ? _searchCtrl.text : '';
 
-  bool get _isFiltered => _effectiveQuery.isNotEmpty || _filter.activeCount > 0;
-
   @override
   void initState() {
     super.initState();
-    _activeWorkout = workoutRepository.watchActiveWorkout();
     _scrollCtrl.addListener(_onScroll);
-    _init();
-  }
-
-  Future<void> _init() async {
-    final ready = catalogReady;
-    if (ready != null) await ready;
-    if (!mounted) return;
-    await Future.wait([_reload(), _loadOptions()]);
-    _catalogSubscription = catalogRepository.watchVisibleExercises().listen((
-      _,
-    ) {
-      if (!mounted) return;
-      unawaited(_reload());
-      unawaited(_loadOptions());
-    });
+    _searchCtrl.addListener(_onSearchChanged);
   }
 
   @override
   void dispose() {
-    _catalogSubscription?.cancel();
     _searchDebounce?.cancel();
     _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadOptions() async {
-    final options = await catalogRepository.filterOptions();
-    if (!mounted) return;
-    setState(() => _options = options);
-  }
-
-  /// Refresca desde la primera página. Un cambio de búsqueda o de filtro
-  /// invalida la petición en vuelo (caso límite de la 003).
-  Future<void> _reload() async {
-    final generation = ++_generation;
-    setState(() {
-      _loading = true;
-      _loadingMore = false;
-    });
-    final page = await catalogRepository.searchPage(
-      query: _effectiveQuery,
-      filter: _filter,
-      pageSize: _pageSize,
-    );
-    if (!mounted || generation != _generation) return;
-    setState(() {
-      _exercises = page.exercises;
-      _total = page.total;
-      _hasMore = page.total > page.exercises.length;
-      _loading = false;
-    });
-  }
-
-  /// RF-5: siguiente página sin bloquear la UI; si el resultado quedó
-  /// obsoleto por un cambio de búsqueda o filtro, solo se suelta el bloqueo.
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || !_hasMore) return;
-    final generation = _generation;
-    setState(() => _loadingMore = true);
-    final page = await catalogRepository.searchPage(
-      query: _effectiveQuery,
-      filter: _filter,
-      offset: _exercises.length,
-      pageSize: _pageSize,
-    );
-    if (!mounted) return;
-    if (generation != _generation) {
-      setState(() => _loadingMore = false);
-      return;
-    }
-    setState(() {
-      _exercises = [..._exercises, ...page.exercises];
-      _total = page.total;
-      _hasMore = page.total > _exercises.length;
-      _loadingMore = false;
-    });
   }
 
   void _onScroll() {
@@ -136,15 +66,32 @@ class _CatalogViewState extends State<CatalogView> {
     }
   }
 
+  void _onSearchChanged() {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      ref.invalidate(
+        exerciseSearchProvider((
+          query: _effectiveQuery,
+          filter: _filter,
+          offset: 0,
+          pageSize: _pageSize,
+        )),
+      );
+    });
+  }
+
   void _clearFilters() {
     _searchDebounce?.cancel();
     setState(() => _filter = const ExerciseFilter());
-    _reload();
-  }
-
-  void _onSearchChanged(String _) {
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 250), _reload);
+    ref.invalidate(
+      exerciseSearchProvider((
+        query: _effectiveQuery,
+        filter: _filter,
+        offset: 0,
+        pageSize: _pageSize,
+      )),
+    );
   }
 
   Future<void> _createCustom() async {
@@ -152,14 +99,16 @@ class _CatalogViewState extends State<CatalogView> {
       context,
       MaterialPageRoute(
         settings: const RouteSettings(name: '/catalog/custom/new'),
-        builder: (_) =>
-            CustomExerciseEditorView(repository: customExerciseRepository),
+        builder: (_) => CustomExerciseEditorView(
+          repository: ref.read(customExerciseRepositoryProvider),
+        ),
       ),
     );
   }
 
   Future<void> _startOrResume(Workout? active) async {
-    final workout = active ?? await workoutRepository.startWorkout();
+    final workout =
+        active ?? await ref.read(workoutRepositoryProvider).startWorkout();
     if (!mounted) return;
     await Navigator.push(
       context,
@@ -167,31 +116,69 @@ class _CatalogViewState extends State<CatalogView> {
     );
   }
 
+  void _openExercise(Exercise exercise) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExerciseInfoView(
+          exercise: exercise,
+          database: localDb,
+          workoutRepository: workoutRepository,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Select only the catalog length to avoid rebuilds when the full list changes
+    final catalogLength = ref.watch(
+      exerciseCatalogProvider.select(
+        (AsyncValue<List<Exercise>> value) => value.value?.length ?? 0,
+      ),
+    );
+    // Select only the filter options
+    final optionsAsync = ref.watch(exerciseFilterOptionsProvider);
+    // Select only the active workout
+    final activeWorkoutAsync = ref.watch(activeWorkoutProvider);
+    // Watch the search results for current query/filter
+    final searchAsync = ref.watch(
+      exerciseSearchProvider((
+        query: _effectiveQuery,
+        filter: _filter,
+        offset: 0,
+        pageSize: _pageSize,
+      )),
+    );
+
     return Column(
       children: [
-        StreamBuilder<Workout?>(
-          stream: _activeWorkout,
-          builder: (context, snapshot) {
-            final active = snapshot.data;
-            return Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: snapshot.connectionState == ConnectionState.waiting
-                      ? null
-                      : () => _startOrResume(active),
-                  child: Text(
-                    active == null
-                        ? 'Iniciar Entreno Libre'
-                        : 'Continuar sesión en curso',
-                  ),
+        activeWorkoutAsync.when(
+          data: (active) => Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => _startOrResume(active),
+                child: Text(
+                  active == null
+                      ? 'Iniciar Entreno Libre'
+                      : 'Continuar sesión en curso',
                 ),
               ),
-            );
-          },
+            ),
+          ),
+          loading: () => const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: null,
+                child: Text('Cargando...'),
+              ),
+            ),
+          ),
+          error: (_, __) => const SizedBox.shrink(),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -210,136 +197,265 @@ class _CatalogViewState extends State<CatalogView> {
           padding: const EdgeInsets.all(16.0),
           child: TextField(
             controller: _searchCtrl,
-            onChanged: _onSearchChanged,
             decoration: const InputDecoration(
               hintText: 'Buscar ejercicio...',
               prefixIcon: Icon(Icons.search),
             ),
           ),
         ),
-        _filterBar(),
-        _resultBar(),
-        Expanded(child: _body()),
+        optionsAsync.when(
+          data: (options) => ExerciseFilterBar(
+            filter: _filter,
+            options: options,
+            onChanged: (filter) {
+              _searchDebounce?.cancel();
+              setState(() => _filter = filter);
+              ref.invalidate(
+                exerciseSearchProvider((
+                  query: _effectiveQuery,
+                  filter: filter,
+                  offset: 0,
+                  pageSize: _pageSize,
+                )),
+              );
+            },
+          ),
+          loading: () => const SizedBox.shrink(),
+          error: (_, __) => const SizedBox.shrink(),
+        ),
+        _ResultBar(
+          total: catalogLength,
+          filter: _filter,
+          onClear: _clearFilters,
+        ),
+        Expanded(
+          child: _CatalogBody(
+            searchAsync: searchAsync,
+            scrollCtrl: _scrollCtrl,
+            filter: _filter,
+            query: _effectiveQuery,
+            pageSize: _pageSize,
+            onExerciseTap: _openExercise,
+            loadMore: _loadMore,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _filterBar() {
-    final options = _options;
-    if (options == null) return const SizedBox.shrink();
-    return ExerciseFilterBar(
-      filter: _filter,
-      options: options,
-      onChanged: (filter) {
-        _searchDebounce?.cancel();
-        setState(() => _filter = filter);
-        _reload();
-      },
-    );
+  void _loadMore() {
+    // The load more is handled by _CatalogBody via the search provider family
+    // We just need to trigger a new search with the next offset
+    // This is handled internally by the _CatalogBody widget
   }
+}
 
-  Widget _resultBar() {
+class _ResultBar extends StatelessWidget {
+  final int total;
+  final ExerciseFilter filter;
+  final VoidCallback onClear;
+
+  const _ResultBar({
+    required this.total,
+    required this.filter,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 16, right: 8, top: 4),
       child: Row(
         children: [
           Text(
-            '$_total resultados',
+            '$total resultados',
             style: const TextStyle(color: kOnSurfaceVariant, fontSize: 12),
           ),
           const Spacer(),
-          if (_filter.activeCount > 0)
+          if (filter.activeCount > 0)
             TextButton(
-              onPressed: _clearFilters,
+              onPressed: onClear,
               child: const Text('Limpiar filtros'),
             ),
         ],
       ),
     );
   }
+}
 
-  Widget _body() {
-    if (_loading && _exercises.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+class _CatalogBody extends ConsumerStatefulWidget {
+  final AsyncValue<ExercisesPage> searchAsync;
+  final ScrollController scrollCtrl;
+  final ExerciseFilter filter;
+  final String query;
+  final int pageSize;
+  final ValueChanged<Exercise> onExerciseTap;
+  final VoidCallback loadMore;
+
+  const _CatalogBody({
+    required this.searchAsync,
+    required this.scrollCtrl,
+    required this.filter,
+    required this.query,
+    required this.pageSize,
+    required this.onExerciseTap,
+    required this.loadMore,
+  });
+
+  @override
+  ConsumerState<_CatalogBody> createState() => _CatalogBodyState();
+}
+
+class _CatalogBodyState extends ConsumerState<_CatalogBody> {
+  List<Exercise> _exercises = const [];
+  int _total = 0;
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  int _generation = 0;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scrollCtrl.addListener(_onScroll);
+    _updateFromSearch(widget.searchAsync);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CatalogBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchAsync != oldWidget.searchAsync) {
+      _updateFromSearch(widget.searchAsync);
+    }
+  }
+
+  void _updateFromSearch(AsyncValue<ExercisesPage> searchAsync) {
+    searchAsync.when(
+      data: (page) {
+        if (!mounted) return;
+        setState(() {
+          _exercises = page.exercises;
+          _total = page.total;
+          _hasMore = page.total > page.exercises.length;
+          _loadingMore = false;
+          _error = null;
+        });
+      },
+      error: (error, stack) {
+        if (!mounted) return;
+        setState(() {
+          _loadingMore = false;
+          _error = error;
+        });
+      },
+      loading: () {},
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.scrollCtrl.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!widget.scrollCtrl.hasClients) return;
+    final position = widget.scrollCtrl.position;
+    if (position.extentAfter <= position.maxScrollExtent * 0.2) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    final generation = ++_generation;
+    setState(() => _loadingMore = true);
+
+    try {
+      final page = await ref.read(
+        exerciseSearchProvider((
+          query: widget.query,
+          filter: widget.filter,
+          offset: _exercises.length,
+          pageSize: widget.pageSize,
+        )).future,
+      );
+
+      if (!mounted || generation != _generation) {
+        if (mounted) setState(() => _loadingMore = false);
+        return;
+      }
+
+      setState(() {
+        _exercises = [..._exercises, ...page.exercises];
+        _total = page.total;
+        _hasMore = page.total > _exercises.length;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (generation != _generation) {
+        setState(() => _loadingMore = false);
+        return;
+      }
+      setState(() {
+        _loadingMore = false;
+        _error = e;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return AnimatedCrossFade(
+          duration: const Duration(milliseconds: 200),
+          crossFadeState: _error != null
+              ? CrossFadeState.showSecond
+              : (_exercises.isEmpty && !_loadingMore
+                    ? CrossFadeState.showFirst
+                    : CrossFadeState.showSecond),
+          firstChild: SkeletonGrid(
+            itemCount: 6,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+          ),
+          secondChild: _buildContent(),
+        );
+      },
+    );
+  }
+
+  Widget _buildContent() {
+    if (_error != null) {
+      return ErrorPlaceholder(
+        message: 'Error al cargar el catálogo',
+        onRetry: () => ref.invalidate(
+          exerciseSearchProvider((
+            query: widget.query,
+            filter: widget.filter,
+            offset: 0,
+            pageSize: widget.pageSize,
+          )),
+        ),
+      );
     }
     if (_exercises.isEmpty) {
+      final isFiltered =
+          widget.query.isNotEmpty || widget.filter.activeCount > 0;
       return Center(
         child: Text(
-          _isFiltered ? 'Prueba otros filtros' : 'No hay ejercicios',
+          isFiltered ? 'Prueba otros filtros' : 'No hay ejercicios',
           style: const TextStyle(color: kOnSurfaceVariant),
         ),
       );
     }
-    return ListView.builder(
-      controller: _scrollCtrl,
-      itemCount: _exercises.length + 1,
-      itemBuilder: (context, index) {
-        if (index == _exercises.length) {
-          return _loadingMore
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              : const SizedBox(height: 16);
-        }
-        final ex = _exercises[index];
-        return InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ExerciseInfoView(
-                exercise: ex,
-                database: localDb,
-                workoutRepository: workoutRepository,
-              ),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                ExerciseThumb(exercise: ex),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ex.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: kOnSurface,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${ex.target} · ${ex.equipment}'
-                        '${ex.origin == 'custom' ? ' · Personalizado' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: kOnSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, color: kOutline, size: 20),
-              ],
-            ),
-          ),
-        );
-      },
+    return ExerciseList(
+      exercises: _exercises,
+      scrollController: widget.scrollCtrl,
+      loadingMore: _loadingMore,
+      onExerciseTap: widget.onExerciseTap,
     );
   }
 }

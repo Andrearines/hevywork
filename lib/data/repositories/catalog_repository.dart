@@ -341,8 +341,15 @@ class CatalogRepository {
   Future<String> _localUserId() async {
     final profile = await (_db.select(
       _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile != null) return profile.localUserId;
+    // Crear perfil por defecto si no existe
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+    final newProfile = await (_db.select(
+      _db.localProfiles,
     )..where((t) => t.id.equals(1))).getSingle();
-    return profile.localUserId;
+    return newProfile.localUserId;
   }
 
   Future<Map<String, ExercisePreference>> _preferencesFor(
@@ -645,5 +652,35 @@ class CatalogRepository {
       await _outboxPreference(exerciseId);
     });
     onCommitted?.call();
+  }
+
+  /// Returns all exercises (catalog + custom) for the current user.
+  /// Used by exerciseCatalogProvider for lazy loading.
+  Future<List<Exercise>> getAllExercises() async {
+    final localUserId = await _localUserId();
+    final rows =
+        await (_db.select(_db.exercises).join([
+                leftOuterJoin(
+                  _db.exercisePreferences,
+                  _db.exercisePreferences.exerciseId.equalsExp(
+                        _db.exercises.id,
+                      ) &
+                      _db.exercisePreferences.localUserId.equals(localUserId) &
+                      _db.exercises.origin.equals('catalog'),
+                ),
+              ])
+              ..where(_visible(localUserId))
+              ..orderBy([
+                OrderingTerm.asc(_db.exercises.name),
+                OrderingTerm.asc(_db.exercises.id),
+              ]))
+            .get();
+    return [
+      for (final row in rows)
+        projectEffectiveExercise(
+          row.readTable(_db.exercises),
+          row.readTableOrNull(_db.exercisePreferences),
+        ),
+    ];
   }
 }

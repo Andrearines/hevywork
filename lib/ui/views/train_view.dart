@@ -23,7 +23,9 @@ enum TrainMode { register, history }
 /// cluster de métricas y feed de sesiones recientes. El catálogo vive en una
 /// pantalla propia (RF-10), accesible desde el icono del header.
 class TrainView extends StatefulWidget {
-  const TrainView({super.key});
+  final DateTime Function()? clock;
+
+  const TrainView({super.key, this.clock});
 
   @override
   State<TrainView> createState() => _TrainViewState();
@@ -37,8 +39,17 @@ class _TrainViewState extends State<TrainView> {
   late final Stream<ProfileStats> _stats = profileRepository.watchStats();
 
   TrainMode _mode = TrainMode.history;
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  late DateTime _month;
   String? _routineFilter;
+
+  DateTime _timeNow() => widget.clock?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    final now = _timeNow();
+    _month = DateTime(now.year, now.month);
+  }
 
   Future<void> _openSession(String workoutId) async {
     await Navigator.of(context).push(
@@ -74,7 +85,9 @@ class _TrainViewState extends State<TrainView> {
           side: BorderSide(color: kSurfaceContainerHighest),
         ),
         title: const Text('Borrar sesión'),
-        content: Text('¿Borrar la sesión "${_dayLabel(summary.endedAt)}"?'),
+        content: Text(
+          '¿Borrar la sesión "${_dayLabel(summary.endedAt, _timeNow())}"?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -131,6 +144,7 @@ class _TrainViewState extends State<TrainView> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: _ActiveSessionCard(
                 workout: active,
+                now: _timeNow(),
                 onResume: () => _openSession(active.id),
               ),
             );
@@ -175,6 +189,7 @@ class _TrainViewState extends State<TrainView> {
     Map<DateTime, int> prCounts,
   ) {
     final textTheme = Theme.of(context).textTheme;
+    final now = _timeNow();
     final feed = _routineFilter == null
         ? history
         : [
@@ -201,9 +216,10 @@ class _TrainViewState extends State<TrainView> {
           markers: trainedDayMarkers([
             for (final s in history) (endedAt: s.endedAt, routineName: s.title),
           ]),
+          today: now,
         ),
-        _StreakBanner(history: history),
-        _MetricsCluster(history: history),
+        _StreakBanner(history: history, now: now),
+        _MetricsCluster(history: history, now: now),
         _RecentSessionsHeader(count: feed.length),
         if (history.isEmpty)
           _EmptyHistory()
@@ -222,6 +238,7 @@ class _TrainViewState extends State<TrainView> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: _HistoryCard(
                 summary: summary,
+                now: now,
                 prCount: prCounts[summary.endedAt] ?? 0,
                 onOpenSummary: () => _openSetsSummary(summary),
                 onRepeat: () => _repeatSession(summary),
@@ -272,14 +289,19 @@ class _TrainViewState extends State<TrainView> {
 /// acción «Reanudar».
 class _ActiveSessionCard extends StatelessWidget {
   final Workout workout;
+  final DateTime now;
   final VoidCallback onResume;
 
-  const _ActiveSessionCard({required this.workout, required this.onResume});
+  const _ActiveSessionCard({
+    required this.workout,
+    required this.now,
+    required this.onResume,
+  });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final elapsed = DateTime.now().difference(workout.startedAt);
+    final elapsed = now.difference(workout.startedAt);
     return InkWell(
       onTap: onResume,
       borderRadius: BorderRadius.circular(12),
@@ -631,8 +653,13 @@ class _RoundButton extends StatelessWidget {
 class _TrainingCalendar extends StatelessWidget {
   final DateTime month;
   final Map<DateTime, String> markers;
+  final DateTime today;
 
-  const _TrainingCalendar({required this.month, required this.markers});
+  const _TrainingCalendar({
+    required this.month,
+    required this.markers,
+    required this.today,
+  });
 
   static const List<String> _weekDays = [
     'LUN',
@@ -647,7 +674,7 @@ class _TrainingCalendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final days = monthGrid(month, markers: markers, today: DateTime.now());
+    final days = monthGrid(month, markers: markers, today: today);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -806,13 +833,13 @@ class _StreakBanner extends StatelessWidget {
   static const int weeklyGoal = 4;
 
   final List<WorkoutSummary> history;
+  final DateTime now;
 
-  const _StreakBanner({required this.history});
+  const _StreakBanner({required this.history, required this.now});
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final now = DateTime.now();
     final ends = [for (final s in history) s.endedAt];
     final streak = weekStreak(ends, now);
     final week = weekStart(now);
@@ -909,12 +936,12 @@ class _StreakBanner extends StatelessWidget {
 /// volumen del mes y descanso activo (días desde la última sesión).
 class _MetricsCluster extends StatelessWidget {
   final List<WorkoutSummary> history;
+  final DateTime now;
 
-  const _MetricsCluster({required this.history});
+  const _MetricsCluster({required this.history, required this.now});
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final ends = [for (final s in history) s.endedAt];
     final volume = volumeInMonth([
       for (final s in history) (date: s.endedAt, volumeKg: s.volumeKg),
@@ -953,6 +980,7 @@ class _MetricsCluster extends StatelessWidget {
 /// ejercicios destacados.
 class _HistoryCard extends StatelessWidget {
   final WorkoutSummary summary;
+  final DateTime now;
   final int prCount;
   final VoidCallback onOpenSummary;
   final VoidCallback onRepeat;
@@ -960,6 +988,7 @@ class _HistoryCard extends StatelessWidget {
 
   const _HistoryCard({
     required this.summary,
+    required this.now,
     required this.prCount,
     required this.onOpenSummary,
     required this.onRepeat,
@@ -983,7 +1012,7 @@ class _HistoryCard extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  _dayLabel(summary.endedAt),
+                  _dayLabel(summary.endedAt, now),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.labelSmall?.copyWith(
@@ -1548,8 +1577,7 @@ String _elapsedLabel(Duration elapsed) {
   return '$hh$mm:$ss';
 }
 
-String _dayLabel(DateTime endedAt) {
-  final now = DateTime.now();
+String _dayLabel(DateTime endedAt, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(endedAt.year, endedAt.month, endedAt.day);
   final diff = today.difference(day).inDays;

@@ -18,6 +18,7 @@ import 'tables/progress_photos.dart';
 import 'tables/routines.dart';
 import 'tables/sync_queue.dart';
 import 'tables/templates.dart';
+import 'tables/user_consents.dart';
 import 'tables/workouts.dart';
 
 part 'database.g.dart';
@@ -44,13 +45,14 @@ part 'database.g.dart';
     TemplateExercises,
     TemplateSets,
     SyncQueue,
+    UserConsents,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -267,6 +269,9 @@ class AppDatabase extends _$AppDatabase {
           localProfiles,
           localProfiles.adoptionAuthUserId,
         );
+      }
+      if (from < 22) {
+        await _createTableIfMissing(m, userConsents);
       }
     },
     beforeOpen: (details) async {

@@ -216,4 +216,23 @@ class CustomExerciseRepository {
 
   Future<LocalProfile> _profile() =>
       (_db.select(_db.localProfiles)..where((t) => t.id.equals(1))).getSingle();
+
+  /// Returns all custom exercises for the current user.
+  /// Used by customExercisesProvider for lazy loading.
+  Future<List<Exercise>> getAllCustomExercises() async {
+    final profile = await _profile();
+    final rows =
+        await (_db.select(_db.exercises)
+              ..where(
+                (t) =>
+                    t.origin.equals('custom') &
+                    t.localUserId.equals(profile.localUserId),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.name),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+            .get();
+    return rows;
+  }
 }

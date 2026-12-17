@@ -180,7 +180,14 @@ void main() {
     expect(find.text('CSV / Copia de seguridad completa'), findsOneWidget);
     expect(find.text('Dispositivos'), findsOneWidget);
     expect(find.text('Báscula, caliper y frecuencia cardiaca'), findsOneWidget);
+    expect(find.text('Notificaciones'), findsOneWidget);
+    expect(find.text('Avisos de descanso, sonido y vibración'), findsOneWidget);
     expect(find.text('Sincronización sin configurar'), findsOneWidget);
+
+    final profileSource = File('lib/ui/views/profile_view.dart')
+        .readAsStringSync();
+    expect(profileSource, contains('const NotificationsSettingsView()'));
+    expect(profileSource, contains('onTap: onOpenNotifications'));
     expect(find.text('Cerrar sesión'), findsNothing);
 
     await unmount(tester);

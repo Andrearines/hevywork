@@ -9,6 +9,7 @@ const List<String> syncEntityOrder = <String>[
   'profiles',
   'custom_exercises',
   'exercise_preferences',
+  'user_consents',
   'routines',
   'routine_exercises',
   'routine_sets',
@@ -63,6 +64,7 @@ String syncEntityKey(String table, Map<String, dynamic> payload) {
     return civil == null ? '$raw' : '$civil';
   }
   if (table == 'profiles') return 'profile';
+  if (table == 'user_consents') return '${payload['consent_id']}';
   return '${payload['id']}';
 }
 

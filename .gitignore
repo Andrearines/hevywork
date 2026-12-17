@@ -58,3 +58,6 @@ app.*.map.json
 
 
 .env
+
+# Golden test failure diffs
+test/failures/

@@ -1,101 +1,137 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
+import '../../main.dart';
 import '../../data/repositories/routine_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/routine_overview.dart';
 import '../../domain/training_calendar.dart';
-import '../../main.dart';
+import '../../domain/providers/routine_providers.dart';
+import '../../domain/providers/catalog_providers.dart'
+    show catalogRepositoryProvider;
 import '../theme/colors.dart';
-import '../widgets/exercise_thumb.dart';
+import '../widgets/animated_list_item.dart';
+import '../widgets/exercise_thumb.dart' show ExerciseThumb;
+import '../widgets/skeleton/error_placeholder.dart';
+import '../widgets/skeleton/skeleton_loader.dart';
 import 'exercise_info_view.dart';
 import 'live_workout_view.dart';
 import 'routine_detail_view.dart';
-import 'routine_editor_view.dart';
+import 'routine_editor_view.dart' show RoutineEditorView;
 import 'templates_view.dart';
 
 /// Lista de rutinas (spec 004 + spec 008, RF-19 a RF-21): header con CTA,
 /// indicador de ciclo semanal, chips de filtro, tarjeta destacada con
 /// desglose de sesiones, tarjetas secundarias y tarjeta de exploración.
-class RoutinesView extends StatefulWidget {
+class RoutinesView extends ConsumerStatefulWidget {
   const RoutinesView({super.key});
 
   @override
-  State<RoutinesView> createState() => _RoutinesViewState();
+  ConsumerState<RoutinesView> createState() => _RoutinesViewState();
 }
 
-class _RoutinesViewState extends State<RoutinesView> {
-  List<Routine> _routines = const [];
-  Map<String, int> _counts = const {};
-  Map<String, RoutineSetsStats> _setStats = const {};
-  Map<String, DateTime> _lastUsed = const {};
-  List<({RoutineExercise item, Exercise exercise})> _catalog = const [];
-  Workout? _activeWorkout;
-  List<WorkoutSummary> _history = const [];
-  bool _ready = false;
-  bool _busy = false;
-
-  /// Clave de filtro de categoría (vacío = Todas).
+class _RoutinesViewState extends ConsumerState<RoutinesView> {
   String _filter = '';
 
-  final List<StreamSubscription<Object?>> _subs = [];
+  /// Key for the SliverAnimatedList to manage insert/remove animations.
+  final GlobalKey<SliverAnimatedListState> _listKey =
+      GlobalKey<SliverAnimatedListState>();
+
+  /// Local list of filtered routines for animation synchronization.
+  List<Routine> _displayedRoutines = const [];
 
   @override
   void initState() {
     super.initState();
-    _listen(routineRepository.watchRoutines(), (List<Routine> value) {
-      _routines = value;
-      _ready = true;
-    });
-    _listen(routineRepository.watchExerciseCounts(), (Map<String, int> value) {
-      _counts = value;
-    });
-    _listen(
-      routineRepository.watchRoutineSetsStats(),
-      (Map<String, RoutineSetsStats> value) => _setStats = value,
-    );
-    _listen(routineRepository.watchLastUsed(), (Map<String, DateTime> value) {
-      _lastUsed = value;
-    });
-    _listen(
-      routineRepository.watchRoutineCatalog(),
-      (List<({RoutineExercise item, Exercise exercise})> value) =>
-          _catalog = value,
-    );
-    _listen(workoutRepository.watchActiveWorkout(), (Workout? value) {
-      _activeWorkout = value;
-    });
-    _listen(
-      workoutRepository.watchFinishedWorkouts(),
-      (List<WorkoutSummary> value) => _history = value,
-    );
   }
 
-  void _listen<T>(Stream<T> stream, void Function(T) onData) {
-    _subs.add(
-      stream.listen((value) {
-        if (!mounted) return;
-        setState(() => onData(value));
-      }),
-    );
-  }
+  /// Synchronizes the displayed routines list with the current filter/sort.
+  /// Only animates when the list length changes (insert/delete), not on reorder.
+  void _syncDisplayedRoutines(
+    List<Routine> routines,
+    Workout? activeWorkout,
+    Map<String, DateTime> lastUsed,
+  ) {
+    final activeRoutineId = activeWorkout?.routineId;
+    final ordered = [...routines]
+      ..sort((a, b) {
+        final aActive = a.id == activeRoutineId ? 0 : 1;
+        final bActive = b.id == activeRoutineId ? 0 : 1;
+        if (aActive != bActive) return aActive - bActive;
+        final aLast = lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bLast = lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final byLast = bLast.compareTo(aLast);
+        if (byLast != 0) return byLast;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+    final filtered = _filter.isEmpty
+        ? ordered
+        : [
+            for (final routine in ordered)
+              if (normalizeCategory(routine.category) == _filter) routine,
+          ];
 
-  @override
-  void dispose() {
-    for (final sub in _subs) {
-      sub.cancel();
+    // Compute diff and animate insertions/removals
+    final oldList = _displayedRoutines;
+    final newList = filtered;
+
+    // Find removed items
+    for (int i = oldList.length - 1; i >= 0; i--) {
+      if (!newList.any((r) => r.id == oldList[i].id)) {
+        _removeRoutineAt(i, oldList[i]);
+      }
     }
-    super.dispose();
+
+    // Find inserted items
+    for (int i = 0; i < newList.length; i++) {
+      if (!oldList.any((r) => r.id == newList[i].id)) {
+        _insertRoutineAt(i, newList[i]);
+      }
+    }
+
+    _displayedRoutines = newList;
   }
+
+  void _insertRoutineAt(int index, Routine routine) {
+    if (!mounted) return;
+    _listKey.currentState?.insertItem(index, duration: _motionDuration);
+  }
+
+  void _removeRoutineAt(int index, Routine routine) {
+    final state = _listKey.currentState;
+    if (!mounted || state == null) return;
+    if (index < 0 || index >= _displayedRoutines.length) return;
+    final activeRoutineId = ref.read(activeWorkoutProvider).value?.routineId;
+    state.removeItem(
+      index,
+      (context, animation) => _buildRoutineCard(
+        routine: routine,
+        animation: animation,
+        index: index,
+        activeRoutineId: activeRoutineId,
+        isRemoving: true,
+      ),
+      duration: _motionDuration,
+    );
+    final updated = [..._displayedRoutines]..removeAt(index);
+    _displayedRoutines = updated;
+  }
+
+  static const Duration _animationDuration = Duration(milliseconds: 300);
+
+  Duration get _motionDuration => MediaQuery.of(context).disableAnimations
+      ? Duration.zero
+      : _animationDuration;
 
   Future<void> _openEditor([Routine? routine]) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RoutineEditorView(
           routine: routine,
-          catalogRepository: catalogRepository,
+          catalogRepository: ref.read(catalogRepositoryProvider),
         ),
       ),
     );
@@ -121,12 +157,10 @@ class _RoutinesViewState extends State<RoutinesView> {
   }
 
   Future<void> _startRoutine(Routine routine) async {
-    if (_busy) return;
-    setState(() => _busy = true);
     try {
-      final result = await routineRepository.startWorkoutFromRoutine(
-        routine.id,
-      );
+      final result = await ref
+          .read(routineRepositoryProvider)
+          .startWorkoutFromRoutine(routine.id);
       if (!mounted) return;
       if (result.skippedExercises > 0) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -147,8 +181,6 @@ class _RoutinesViewState extends State<RoutinesView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error.message)));
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -178,120 +210,144 @@ class _RoutinesViewState extends State<RoutinesView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await routineRepository.deleteRoutine(routine.id);
+
+    // Find the index of the routine in the displayed list and animate removal
+    final index = _displayedRoutines.indexWhere((r) => r.id == routine.id);
+    if (index >= 0) {
+      _removeRoutineAt(index, routine);
+      // Wait for animation to complete before deleting from repository
+      await Future.delayed(_motionDuration);
+    }
+
+    if (!mounted) return;
+    await ref.read(routineRepositoryProvider).deleteRoutine(routine.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) {
-      return const Center(
-        child: Text(
-          'Cargando rutinas...',
-          style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-        ),
-      );
-    }
+    // Select only the fields needed from each provider to minimize rebuilds
+    final routinesAsync = ref.watch(routinesProvider);
+    final countsAsync = ref.watch(exerciseCountsProvider);
+    final setStatsAsync = ref.watch(routineSetsStatsProvider);
+    final lastUsedAsync = ref.watch(routineLastUsedProvider);
+    final catalogAsync = ref.watch(routineCatalogProvider);
+    final activeWorkoutAsync = ref.watch(activeWorkoutProvider);
+    final historyAsync = ref.watch(workoutHistoryProvider);
 
-    final header = _header();
-    if (_routines.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [header, const _EmptyRoutines()],
-      );
-    }
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
-    final now = DateTime.now();
-    final activeRoutineId = _activeWorkout?.routineId;
-    final ordered = [..._routines]
-      ..sort((a, b) {
-        final aActive = a.id == activeRoutineId ? 0 : 1;
-        final bActive = b.id == activeRoutineId ? 0 : 1;
-        if (aActive != bActive) return aActive - bActive;
-        final aLast = _lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final bLast = _lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final byLast = bLast.compareTo(aLast);
-        if (byLast != 0) return byLast;
-        return b.createdAt.compareTo(a.createdAt);
-      });
-    final filtered = _filter.isEmpty
-        ? ordered
-        : [
-            for (final routine in ordered)
-              if (normalizeCategory(routine.category) == _filter) routine,
-          ];
-
-    final week = weekStart(now);
-    final sessionsThisWeek = _history
-        .where((s) => !s.endedAt.isBefore(week))
-        .length;
-    final firstSession = _history.isEmpty
-        ? null
-        : _history
-              .map((s) => s.endedAt)
-              .reduce((a, b) => a.isBefore(b) ? a : b);
-    final cycleWeek = firstSession == null
-        ? 1
-        : now.difference(firstSession).inDays ~/ 7 + 1;
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        header,
-        _CycleCard(
-          week: cycleWeek,
-          done: sessionsThisWeek,
-          goal: ordered.first.targetDays ?? 4,
-        ),
-        const SizedBox(height: 12),
-        _FilterChips(
-          total: _routines.length,
-          selected: _filter,
-          onSelected: (key) => setState(() => _filter = key),
-        ),
-        const SizedBox(height: 4),
-        if (filtered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Text(
-                'No hay rutinas en esta categoría',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-              ),
-            ),
-          )
-        else ...[
-          _FeaturedCard(
-            routine: filtered.first,
-            active: filtered.first.id == activeRoutineId,
-            exerciseCount: _counts[filtered.first.id] ?? 0,
-            stats: _setStats[filtered.first.id],
-            breakdown: _breakdownOf(filtered.first),
-            exercises: _exercisesOf(filtered.first),
-            onDetail: () => _openDetail(filtered.first),
-            onEdit: () => _openEditor(filtered.first),
-            onDelete: () => _deleteRoutine(filtered.first),
-            onTrain: () => _startRoutine(filtered.first),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : screenHeight;
+        return SizedBox(
+          width: constraints.maxWidth,
+          height: maxHeight,
+          child: _RoutinesContent(
+            routinesAsync: routinesAsync,
+            countsAsync: countsAsync,
+            setStatsAsync: setStatsAsync,
+            lastUsedAsync: lastUsedAsync,
+            catalogAsync: catalogAsync,
+            activeWorkoutAsync: activeWorkoutAsync,
+            historyAsync: historyAsync,
+            filter: _filter,
+            onFilterChanged: (key) => setState(() {
+              _filter = key;
+            }),
+            syncDisplayedRoutines: _syncDisplayedRoutines,
+            displayedRoutines: _displayedRoutines,
+            listKey: _listKey,
+            motionDuration: _motionDuration,
+            openEditor: _openEditor,
+            openDetail: _openDetail,
+            exploreTemplates: _exploreTemplates,
+            startRoutine: _startRoutine,
+            deleteRoutine: _deleteRoutine,
+            buildRoutineCard: _buildRoutineCard,
           ),
-          for (final routine in filtered.skip(1))
-            _SecondaryCard(
-              routine: routine,
-              exerciseCount: _counts[routine.id] ?? 0,
-              stats: _setStats[routine.id],
-              lastUsed: _lastUsed[routine.id],
-              exercises: _exercisesOf(routine),
-              onDetail: () => _openDetail(routine),
-              onEdit: () => _openEditor(routine),
-              onDelete: () => _deleteRoutine(routine),
-            ),
-        ],
-        _ExploreCard(onTap: _exploreTemplates),
-      ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRoutineCard({
+    required Routine routine,
+    required Animation<double> animation,
+    required int index,
+    required String? activeRoutineId,
+    bool isRemoving = false,
+  }) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+
+    Widget card;
+    if (index == 0) {
+      card = RepaintBoundary(
+        key: ValueKey('routine-card-${routine.id}'),
+        child: _FeaturedCard(
+          routine: routine,
+          active: routine.id == activeRoutineId,
+          exerciseCount:
+              ref.read(exerciseCountsProvider).value?[routine.id] ?? 0,
+          stats: ref.read(routineSetsStatsProvider).value?[routine.id],
+          breakdown: _breakdownOf(routine),
+          exercises: _exercisesOf(routine),
+          onDetail: () => _openDetail(routine),
+          onEdit: () => _openEditor(routine),
+          onDelete: () => _deleteRoutine(routine),
+          onTrain: () => _startRoutine(routine),
+        ),
+      );
+    } else {
+      card = RepaintBoundary(
+        key: ValueKey('routine-card-${routine.id}'),
+        child: _SecondaryCard(
+          routine: routine,
+          exerciseCount:
+              ref.read(exerciseCountsProvider).value?[routine.id] ?? 0,
+          stats: ref.read(routineSetsStatsProvider).value?[routine.id],
+          lastUsed: ref.read(routineLastUsedProvider).value?[routine.id],
+          exercises: _exercisesOf(routine),
+          onDetail: () => _openDetail(routine),
+          onEdit: () => _openEditor(routine),
+          onDelete: () => _deleteRoutine(routine),
+        ),
+      );
+    }
+
+    final itemKey = ValueKey('animated-routine-${routine.id}');
+
+    if (reduceMotion || isRemoving) {
+      return FadeTransition(
+        key: itemKey,
+        opacity: isRemoving
+            ? ReverseAnimation(animation)
+            : const AlwaysStoppedAnimation(1.0),
+        child: SlideTransition(
+          position: isRemoving
+              ? Tween<Offset>(
+                  begin: Offset.zero,
+                  end: const Offset(0, -0.3),
+                ).animate(animation)
+              : const AlwaysStoppedAnimation(Offset.zero),
+          child: card,
+        ),
+      );
+    }
+
+    return AnimatedListItem(
+      key: itemKey,
+      index: index,
+      animation: animation,
+      child: card,
     );
   }
 
   List<SessionRow> _breakdownOf(Routine routine) {
+    final catalog = ref.read(routineCatalogProvider).value ?? const [];
     final exercises = [
-      for (final row in _catalog)
+      for (final row in catalog)
         if (row.item.routineId == routine.id)
           (muscleGroup: row.exercise.muscleGroup, target: row.exercise.target),
     ];
@@ -302,12 +358,224 @@ class _RoutinesViewState extends State<RoutinesView> {
   }
 
   /// Ejercicios de la rutina en su orden, para la franja de miniaturas.
-  List<Exercise> _exercisesOf(Routine routine) => [
-    for (final row in _catalog)
-      if (row.item.routineId == routine.id) row.exercise,
-  ];
+  List<Exercise> _exercisesOf(Routine routine) {
+    final catalog = ref.read(routineCatalogProvider).value ?? const [];
+    return [
+      for (final row in catalog)
+        if (row.item.routineId == routine.id) row.exercise,
+    ];
+  }
+}
 
-  Widget _header() {
+class _RoutinesContent extends ConsumerWidget {
+  final AsyncValue<List<Routine>> routinesAsync;
+  final AsyncValue<Map<String, int>> countsAsync;
+  final AsyncValue<Map<String, RoutineSetsStats>> setStatsAsync;
+  final AsyncValue<Map<String, DateTime>> lastUsedAsync;
+  final AsyncValue<List<({RoutineExercise item, Exercise exercise})>>
+  catalogAsync;
+  final AsyncValue<Workout?> activeWorkoutAsync;
+  final AsyncValue<List<WorkoutSummary>> historyAsync;
+  final String filter;
+  final ValueChanged<String> onFilterChanged;
+  final Function(
+    List<Routine> routines,
+    Workout? activeWorkout,
+    Map<String, DateTime> lastUsed,
+  )
+  syncDisplayedRoutines;
+  final List<Routine> displayedRoutines;
+  final GlobalKey<SliverAnimatedListState> listKey;
+  final Duration motionDuration;
+  final Future<void> Function([Routine?]) openEditor;
+  final Future<void> Function(Routine) openDetail;
+  final Future<void> Function() exploreTemplates;
+  final Future<void> Function(Routine) startRoutine;
+  final Future<void> Function(Routine) deleteRoutine;
+  final Widget Function({
+    required Routine routine,
+    required Animation<double> animation,
+    required int index,
+    required String? activeRoutineId,
+    bool isRemoving,
+  })
+  buildRoutineCard;
+
+  const _RoutinesContent({
+    required this.routinesAsync,
+    required this.countsAsync,
+    required this.setStatsAsync,
+    required this.lastUsedAsync,
+    required this.catalogAsync,
+    required this.activeWorkoutAsync,
+    required this.historyAsync,
+    required this.filter,
+    required this.onFilterChanged,
+    required this.syncDisplayedRoutines,
+    required this.displayedRoutines,
+    required this.listKey,
+    required this.motionDuration,
+    required this.openEditor,
+    required this.openDetail,
+    required this.exploreTemplates,
+    required this.startRoutine,
+    required this.deleteRoutine,
+    required this.buildRoutineCard,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return routinesAsync.when(
+      data: (routines) {
+        final counts = countsAsync.value ?? const {};
+        final setStats = setStatsAsync.value ?? const {};
+        final lastUsed = lastUsedAsync.value ?? const {};
+        final catalog = catalogAsync.value ?? const [];
+        final activeWorkout = activeWorkoutAsync.value;
+        final history = historyAsync.value ?? const [];
+
+        // Sync displayed routines when data changes
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          syncDisplayedRoutines(routines, activeWorkout, lastUsed);
+        });
+
+        if (routinesAsync.isLoading) {
+          return const _SkeletonRoutinesView();
+        }
+
+        return _buildContentScrollView(
+          context: context,
+          routines: routines,
+          counts: counts,
+          setStats: setStats,
+          lastUsed: lastUsed,
+          activeWorkout: activeWorkout,
+          history: history,
+        );
+      },
+      loading: () => const _SkeletonRoutinesView(),
+      error: (error, stack) => Center(
+        child: ErrorPlaceholder(
+          message: 'Error al cargar las rutinas',
+          onRetry: () => ref.invalidate(routinesProvider),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContentScrollView({
+    required BuildContext context,
+    required List<Routine> routines,
+    required Map<String, int> counts,
+    required Map<String, RoutineSetsStats> setStats,
+    required Map<String, DateTime> lastUsed,
+    required Workout? activeWorkout,
+    required List<WorkoutSummary> history,
+  }) {
+    if (routines.isEmpty) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _header(context: context, openEditor: openEditor),
+          const _EmptyRoutines(),
+        ],
+      );
+    }
+
+    final now = DateTime.now();
+    final activeRoutineId = activeWorkout?.routineId;
+    final ordered = [...routines]
+      ..sort((a, b) {
+        final aActive = a.id == activeRoutineId ? 0 : 1;
+        final bActive = b.id == activeRoutineId ? 0 : 1;
+        if (aActive != bActive) return aActive - bActive;
+        final aLast = lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bLast = lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final byLast = bLast.compareTo(aLast);
+        if (byLast != 0) return byLast;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+    final week = weekStart(now);
+    final sessionsThisWeek = history
+        .where((s) => !s.endedAt.isBefore(week))
+        .length;
+    final firstSession = history.isEmpty
+        ? null
+        : history.map((s) => s.endedAt).reduce((a, b) => a.isBefore(b) ? a : b);
+    final cycleWeek = firstSession == null
+        ? 1
+        : now.difference(firstSession).inDays ~/ 7 + 1;
+
+    return ListView(
+      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.zero,
+      children: [
+        _header(context: context, openEditor: openEditor),
+        _CycleCard(
+          week: cycleWeek,
+          done: sessionsThisWeek,
+          goal: ordered.first.targetDays ?? 4,
+        ),
+        const SizedBox(height: 12),
+        _FilterChips(
+          total: routines.length,
+          selected: filter,
+          onSelected: onFilterChanged,
+        ),
+        const SizedBox(height: 4),
+        _buildRoutinesAnimatedList(
+          activeRoutineId: activeRoutineId,
+          routines: ordered,
+          counts: counts,
+          setStats: setStats,
+          lastUsed: lastUsed,
+        ),
+        _ExploreCard(onTap: exploreTemplates),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _buildRoutinesAnimatedList({
+    required String? activeRoutineId,
+    required List<Routine> routines,
+    required Map<String, int> counts,
+    required Map<String, RoutineSetsStats> setStats,
+    required Map<String, DateTime> lastUsed,
+  }) {
+    if (displayedRoutines.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(
+          child: Text(
+            'No hay rutinas en esta categoría',
+            style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
+          ),
+        ),
+      );
+    }
+
+    return AnimatedList(
+      key: listKey,
+      initialItemCount: displayedRoutines.length,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemBuilder: (context, index, animation) {
+        final routine = displayedRoutines[index];
+        return buildRoutineCard(
+          routine: routine,
+          animation: animation,
+          index: index,
+          activeRoutineId: activeRoutineId,
+        );
+      },
+    );
+  }
+
+  Widget _header({
+    required BuildContext context,
+    required Future<void> Function([Routine?]) openEditor,
+  }) {
     final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -349,7 +617,7 @@ class _RoutinesViewState extends State<RoutinesView> {
           SizedBox(
             height: 40,
             child: FilledButton.icon(
-              onPressed: () => _openEditor(),
+              onPressed: () => openEditor(),
               style: FilledButton.styleFrom(
                 backgroundColor: kPrimary,
                 foregroundColor: kOnPrimary,
@@ -366,11 +634,11 @@ class _RoutinesViewState extends State<RoutinesView> {
 }
 
 /// Invitación cuando no hay rutinas (RF-1 de la spec 004, intacta).
-class _EmptyRoutines extends StatelessWidget {
+class _EmptyRoutines extends ConsumerWidget {
   const _EmptyRoutines();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     return Center(
       child: Padding(
@@ -404,8 +672,9 @@ class _EmptyRoutines extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        RoutineEditorView(catalogRepository: catalogRepository),
+                    builder: (_) => RoutineEditorView(
+                      catalogRepository: ref.read(catalogRepositoryProvider),
+                    ),
                   ),
                 ),
                 child: const Text('Nueva rutina'),
@@ -574,7 +843,7 @@ class _FilterChips extends StatelessWidget {
 
 /// Tarjeta destacada de la rutina (RF-20): franja de acento, badge
 /// «En curso», matriz de métricas, desglose de sesiones y acciones.
-class _FeaturedCard extends StatelessWidget {
+class _FeaturedCard extends ConsumerWidget {
   final Routine routine;
   final bool active;
   final int exerciseCount;
@@ -600,7 +869,7 @@ class _FeaturedCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final avg = stats == null
         ? 0
@@ -791,8 +1060,8 @@ class _FeaturedCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
+      ), // Close Column (child of Container)
+    ); // Close Container from line 885
   }
 }
 
@@ -968,7 +1237,7 @@ class _StartButton extends StatelessWidget {
 
 /// Tarjeta secundaria (RF-20): etiqueta de nivel, descripción, pills de
 /// métricas y footer con el último uso y «Ver detalle».
-class _SecondaryCard extends StatelessWidget {
+class _SecondaryCard extends ConsumerWidget {
   final Routine routine;
   final int exerciseCount;
   final RoutineSetsStats? stats;
@@ -990,7 +1259,7 @@ class _SecondaryCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final label = routine.level ?? routine.goal ?? routine.category;
     final avg = stats == null
@@ -1117,12 +1386,12 @@ class _SecondaryCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
+      ), // Close Column (child of Container)
+    ); // Close Container from line 1272
   }
 }
 
-/// Franja de miniaturas de los ejercicios de una rutina (amenda 2026-10-22):
+///  Franja de miniaturas de los ejercicios de una rutina (amenda 2026-10-22):
 /// muestra los primeros [_visible] y, si quedan más, un contador «+N».
 /// Usa `Wrap` en vez de `Row` para no desbordar en móvil estrecho ni con
 /// texto escalado; es plana, sin sombras, con el radio del resto de thumbs.
@@ -1311,6 +1580,84 @@ class _ExploreCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Skeleton that mimics the exact structure of the routines view using slivers
+/// for 1:1 geometry matching. Uses shrinkWrap + NeverScrollableScrollPhysics
+/// to work correctly inside AnimatedCrossFade with bounded constraints.
+class _SkeletonRoutinesView extends StatelessWidget {
+  const _SkeletonRoutinesView();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 72,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 88,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 44,
+              width: double.infinity,
+              borderRadius: 20,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: SkeletonLoader(
+                enabled: true,
+                height: 200,
+                width: double.infinity,
+                borderRadius: 12,
+              ),
+            ),
+            childCount: 3,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SkeletonLoader(
+              enabled: true,
+              height: 88,
+              width: double.infinity,
+              borderRadius: 12,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
+      ],
     );
   }
 }

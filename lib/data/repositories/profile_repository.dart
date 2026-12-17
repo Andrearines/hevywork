@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../domain/data_export.dart';
 import '../../domain/profile_stats.dart';
@@ -15,10 +16,27 @@ class ProfileRepository {
 
   Stream<LocalProfile> watchProfile() => (_db.select(
     _db.localProfiles,
-  )..where((t) => t.id.equals(1))).watchSingle();
+  )..where((t) => t.id.equals(1))).watchSingleOrNull().asyncMap((profile) async {
+    if (profile != null) return profile;
+    // Crear perfil por defecto si no existe
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+    return await (_db.select(_db.localProfiles)
+          ..where((t) => t.id.equals(1)))
+        .getSingle();
+  });
 
-  Future<LocalProfile> _profile() async =>
-      (_db.select(_db.localProfiles)..where((t) => t.id.equals(1))).getSingle();
+  Future<LocalProfile> _profile() async {
+    final profile = await (_db.select(_db.localProfiles)
+          ..where((t) => t.id.equals(1)))
+        .getSingleOrNull();
+    if (profile != null) return profile;
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+    return await (_db.select(_db.localProfiles)
+          ..where((t) => t.id.equals(1)))
+        .getSingle();
+  }
 
   /// Perfil actual para precargar diálogos de ajustes.
   Future<LocalProfile> current() => _profile();

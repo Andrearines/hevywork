@@ -157,7 +157,8 @@ class WorkoutRepository {
     if (sink == null) return;
     final exercise = await (_db.select(
       _db.exercises,
-    )..where((t) => t.id.equals(exerciseId))).getSingle();
+    )..where((t) => t.id.equals(exerciseId))).getSingleOrNull();
+    if (exercise == null) return;
     if (exercise.origin == 'custom') {
       await sink('upsert', 'custom_exercises', customExercisePayload(exercise));
       return;
@@ -192,7 +193,22 @@ class WorkoutRepository {
   ) async* {
     final profile = await (_db.select(
       _db.localProfiles,
-    )..where((t) => t.id.equals(1))).getSingle();
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile == null) {
+      await (_db.into(
+        _db.localProfiles,
+      )).insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+      final newProfile = await (_db.select(
+        _db.localProfiles,
+      )..where((t) => t.id.equals(1))).getSingle();
+      yield* _watchExercisesForProfile(workoutId, newProfile.localUserId);
+    } else {
+      yield* _watchExercisesForProfile(workoutId, profile.localUserId);
+    }
+  }
+
+  Stream<List<({WorkoutExercise item, Exercise exercise})>>
+  _watchExercisesForProfile(String workoutId, String localUserId) async* {
     final query =
         _db.select(_db.workoutExercises).join([
             innerJoin(
@@ -202,14 +218,12 @@ class WorkoutRepository {
             leftOuterJoin(
               _db.exercisePreferences,
               _db.exercisePreferences.exerciseId.equalsExp(_db.exercises.id) &
-                  _db.exercisePreferences.localUserId.equals(
-                    profile.localUserId,
-                  ),
+                  _db.exercisePreferences.localUserId.equals(localUserId),
             ),
           ])
           ..where(
             _db.workoutExercises.workoutId.equals(workoutId) &
-                _visibleExercise(profile.localUserId),
+                _visibleExercise(localUserId),
           )
           ..orderBy([OrderingTerm.asc(_db.workoutExercises.orderIndex)]);
 
@@ -354,11 +368,38 @@ class WorkoutRepository {
 
     final profile = await (_db.select(
       _db.localProfiles,
-    )..where((t) => t.id.equals(1))).getSingle();
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile == null) {
+      await (_db.into(
+        _db.localProfiles,
+      )).insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+      final newProfile = await (_db.select(
+        _db.localProfiles,
+      )..where((t) => t.id.equals(1))).getSingle();
+      final localUserId = newProfile.localUserId;
 
+      final workout = Workout(
+        id: const Uuid().v4(),
+        localUserId: localUserId,
+        routineId: routineId,
+        name: name,
+        notes: null,
+        startedAt: now,
+        endedAt: null,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      );
+      await _db.into(_db.workouts).insert(workout);
+      await _enqueueRow('upsert', 'workouts', _workoutPayload(workout));
+      // RF-9: la sesión activa queda marcada para reanudarse al arrancar.
+      await _setMarker(workout.id);
+      return workout;
+    }
+    final localUserId = profile.localUserId;
     final workout = Workout(
       id: const Uuid().v4(),
-      localUserId: profile.localUserId,
+      localUserId: localUserId,
       routineId: routineId,
       name: name,
       notes: null,
@@ -634,7 +675,8 @@ class WorkoutRepository {
     await _enqueueRow('upsert', 'workout_exercises', _exercisePayload(updated));
   }
 
-  /// Reasigna `order_index` 1..n a las series de un ejercicio.
+  /// Reasigna `order_index` 1..n a las series de un ejercicio y encola cada
+  /// fila reindexada para que el orden sobreviva a la hidratación remota.
   Future<void> _reindexSets(String workoutExerciseId) async {
     final sets =
         await (_db.select(_db.workoutSets)
@@ -642,12 +684,18 @@ class WorkoutRepository {
               ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
             .get();
     for (var i = 0; i < sets.length; i++) {
-      await (_db.update(_db.workoutSets)..where((t) => t.id.equals(sets[i].id)))
-          .write(WorkoutSetsCompanion(orderIndex: Value(i + 1)));
+      if (sets[i].orderIndex == i + 1) continue;
+      final updated = sets[i].copyWith(
+        orderIndex: i + 1,
+        updatedAt: DateTime.now(),
+      );
+      await _db.update(_db.workoutSets).replace(updated);
+      await _enqueueRow('upsert', 'workout_sets', _setPayload(updated));
     }
   }
 
-  /// Reasigna `order_index` 1..n a los ejercicios de una sesión.
+  /// Reasigna `order_index` 1..n a los ejercicios de una sesión y encola cada
+  /// fila reindexada para que el orden sobreviva a la hidratación remota.
   Future<void> _reindexExercises(String workoutId) async {
     final items =
         await (_db.select(_db.workoutExercises)
@@ -655,9 +703,17 @@ class WorkoutRepository {
               ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
             .get();
     for (var i = 0; i < items.length; i++) {
-      await (_db.update(_db.workoutExercises)
-            ..where((t) => t.id.equals(items[i].id)))
-          .write(WorkoutExercisesCompanion(orderIndex: Value(i + 1)));
+      if (items[i].orderIndex == i + 1) continue;
+      final updated = items[i].copyWith(
+        orderIndex: i + 1,
+        updatedAt: DateTime.now(),
+      );
+      await _db.update(_db.workoutExercises).replace(updated);
+      await _enqueueRow(
+        'upsert',
+        'workout_exercises',
+        _exercisePayload(updated),
+      );
     }
   }
 
@@ -682,14 +738,16 @@ class WorkoutRepository {
   }
 
   /// Edita reps, peso, RIR o tipo de una serie (RF-3): valida como la RF-7,
-  /// actualiza `updated_at` y re-encola. Editar una serie pendiente la
-  /// vuelve a confirmar. Solo la sesión `active` admite cambios (RF-4).
+  /// actualiza `updated_at` y re-encola. Sin [completed] conserva el estado
+  /// de la serie (borrador); el confirm explícito pasa `true`.
+  /// Solo la sesión `active` admite cambios (RF-4).
   Future<WorkoutSet> updateSet({
     required String setId,
     required double weightKg,
     required int reps,
     required int rir,
     String setType = 'normal',
+    bool? completed,
   }) async {
     _validateSet(setType: setType, weightKg: weightKg, reps: reps, rir: rir);
 
@@ -711,7 +769,7 @@ class WorkoutRepository {
       weightKg: _roundKg(weightKg),
       reps: reps,
       rir: Value(rir),
-      completed: true,
+      completed: completed ?? set.completed,
       updatedAt: now,
     );
     await _db.update(_db.workoutSets).replace(updated);
@@ -929,7 +987,8 @@ class WorkoutRepository {
   Future<Workout?> restoreLastActiveWorkout() async {
     final profile = await (_db.select(
       _db.localProfiles,
-    )..where((t) => t.id.equals(1))).getSingle();
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile == null) return null;
     final marker = profile.lastActiveWorkoutId;
     if (marker == null) return null;
 
@@ -956,7 +1015,8 @@ class WorkoutRepository {
   Future<void> _clearMarker(String workoutId) async {
     final profile = await (_db.select(
       _db.localProfiles,
-    )..where((t) => t.id.equals(1))).getSingle();
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile == null) return;
     if (profile.lastActiveWorkoutId != workoutId) return;
     await (_db.update(_db.localProfiles)..where((t) => t.id.equals(1))).write(
       const LocalProfilesCompanion(lastActiveWorkoutId: Value(null)),
@@ -975,6 +1035,11 @@ class WorkoutRepository {
     }
     if (reps < 1) {
       throw const SetValidationException('Las repeticiones deben ser 1 o más');
+    }
+    if (reps > 999) {
+      throw const SetValidationException(
+        'Las repeticiones no pueden superar 999',
+      );
     }
     if (weightKg < 0) {
       throw const SetValidationException('El peso no puede ser negativo');
@@ -1042,8 +1107,14 @@ class WorkoutRepository {
   Future<String> _localUserId() async {
     final profile = await (_db.select(
       _db.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    if (profile != null) return profile.localUserId;
+    await (_db.into(_db.localProfiles))
+        .insert(LocalProfilesCompanion.insert(localUserId: const Uuid().v4()));
+    final newProfile = await (_db.select(
+      _db.localProfiles,
     )..where((t) => t.id.equals(1))).getSingle();
-    return profile.localUserId;
+    return newProfile.localUserId;
   }
 
   Expression<bool> _visibleExercise(String localUserId) {

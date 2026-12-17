@@ -1,4 +1,4 @@
-# hevywork 2.2.0
+# hevywork 2.3.0
 
 
 App de entrenamiento en Flutter: rutinas, registro de sesiones, objetivos,

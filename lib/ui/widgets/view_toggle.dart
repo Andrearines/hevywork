@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Colores de la UI del toggle Frente/Espalda (RF-24).
-const Color kToggleSurfaceContainerHigh = Color(0xFFEDEAEA);
-const Color kToggleKPrimary = Color(0xFF0061A8);
-const Color kToggleKOnSurface = Color(0xFF18181B);
-const Color kToggleKOnSurfaceVariant = Color(0xFF86868B);
+import '../theme/colors.dart';
 
-/// Segmento individual del toggle Frente/Espalda (RF-24).
+/// Individual segment of the front/back toggle.
 class _ToggleSegment extends StatelessWidget {
   final String label;
   final bool selected;
@@ -18,20 +14,32 @@ class _ToggleSegment extends StatelessWidget {
     required this.onTap,
   });
 
+  Duration _animationDuration(BuildContext context) {
+    return MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textColor = selected ? kToggleKOnSurfaceVariant : kToggleKOnSurface;
+    final duration = _animationDuration(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeInOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
+        decoration: BoxDecoration(
+          color: selected ? kOnSurface : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
         child: Text(
           label,
           style: TextStyle(
-            color: textColor,
+            color: selected ? kSurface : kOnSurfaceVariant,
             fontSize: 12,
-            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -39,9 +47,10 @@ class _ToggleSegment extends StatelessWidget {
   }
 }
 
-/// Toggle pill Frente/Espalda del mockup (RF-24), sin sombras.
-/// Extraído de `progress_view.dart` de forma neutra: los targets táctiles
-/// cumplen ≥ 48 dp y no hay `BoxShadow`/`elevation`.
+/// Shared front/back pill toggle for the muscle map.
+///
+/// The selected segment fades its background over 200ms (`easeInOutCubic`) and
+/// cross-fades its label with [AnimatedSwitcher]. No shadows or elevation.
 class ViewToggle extends StatelessWidget {
   final bool showBack;
   final ValueChanged<bool> onChanged;
@@ -57,10 +66,11 @@ class ViewToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: kToggleSurfaceContainerHigh,
+        color: kSurfaceContainerHigh,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           _ToggleSegment(
             label: 'Frente',

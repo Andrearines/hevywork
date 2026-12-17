@@ -1,11 +1,64 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hevywork/data/repositories/consent_repository.dart'
+    show ConsentRepository;
+import 'package:hevywork/data/repositories/user_consent_repository.dart'
+    show UserConsentRecord;
+import 'package:hevywork/domain/services/consent_service.dart';
 import 'package:hevywork/domain/services/rest_notifier.dart';
+
+/// Minimal fake ConsentService for legacy tests.
+class _FakeConsentService extends ConsentService {
+  _FakeConsentService()
+      : super(
+          _FakeConsentRepository(),
+          localUserId: 'test-user',
+        );
+
+  @override
+  Future<bool> has(ConsentId id) async => true;
+
+  @override
+  Future<void> grant(ConsentId id, String version) async {}
+
+  @override
+  Future<void> revoke(ConsentId id) async {}
+}
+
+class _FakeConsentRepository implements ConsentRepository {
+  @override
+  Future<bool> isGranted(String consentKey) async => true;
+
+  @override
+  Future<void> grant({
+    required String localUserId,
+    required String consentKey,
+    required String version,
+  }) async {}
+
+  @override
+  Future<void> revoke({
+    required String localUserId,
+    required String consentKey,
+  }) async {}
+
+  @override
+  Stream<List<UserConsentRecord>> watchConsents(String localUserId) =>
+      const Stream.empty();
+
+  @override
+  Future<List<Map<String, dynamic>>> getConsentsForSync(
+          String localUserId) async =>
+      [];
+
+  @override
+  void invalidateCache() {}
+}
 
 void main() {
   late RestNotifier notifier;
 
   setUp(() {
-    notifier = RestNotifier();
+    notifier = RestNotifier(consent: _FakeConsentService());
   });
 
   group('IDs por timer', () {

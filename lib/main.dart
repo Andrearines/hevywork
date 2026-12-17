@@ -1,8 +1,10 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/theme/app_theme.dart';
 import 'app_config.dart';
@@ -25,11 +27,21 @@ import 'data/sync/sync_hydration.dart';
 import 'data/sync/sync_records.dart';
 import 'data/sync/supabase_gateways.dart';
 import 'domain/media.dart';
+import 'domain/providers/consent_providers.dart';
+import 'domain/providers/core_providers.dart';
+import 'domain/providers/fatigue_providers.dart';
+import 'domain/providers/onboarding_providers.dart';
+import 'domain/providers/catalog_providers.dart';
+import 'domain/providers/routine_providers.dart';
+import 'domain/providers/template_providers.dart';
 import 'domain/services/auth_service.dart';
+import 'domain/services/consent_service.dart';
+import 'core/logging/provider_logger.dart';
 import 'ui/layout/screen_breakpoints.dart';
 import 'ui/unit_system_scope.dart';
 import 'ui/views/catalog_view.dart';
 import 'ui/views/live_workout_view.dart';
+import 'ui/views/onboarding/onboarding_flow_view.dart';
 import 'ui/views/profile_view.dart';
 import 'ui/views/progress_view.dart';
 import 'ui/views/routines_view.dart';
@@ -44,7 +56,7 @@ late final AppDatabase localDb;
 late final SyncEngine syncEngine;
 late final CatalogRepository catalogRepository;
 late final CustomExerciseRepository customExerciseRepository;
-late final WorkoutRepository workoutRepository;
+late WorkoutRepository workoutRepository;
 late final RoutineRepository routineRepository;
 late final GoalRepository goalRepository;
 late final BodyMetricRepository bodyMetricRepository;
@@ -204,7 +216,40 @@ Future<void> main() async {
     );
   });
 
-  runApp(const HevyWorkApp());
+  final providerLogger = ProviderLogger();
+
+  runApp(
+    ProviderScope(
+      observers: kDebugMode ? [providerLogger] : [],
+      overrides: [
+        fatigueRepositoryProvider.overrideWithValue(fatigueRepository),
+        catalogRepositoryProvider.overrideWithValue(catalogRepository),
+        customExerciseRepositoryProvider.overrideWithValue(
+          customExerciseRepository,
+        ),
+        routineRepositoryProvider.overrideWithValue(routineRepository),
+        workoutRepositoryProvider.overrideWithValue(workoutRepository),
+        templateRepositoryProvider.overrideWithValue(templateRepository),
+        goalRepositoryProvider.overrideWithValue(goalRepository),
+        bodyMetricRepositoryProvider.overrideWithValue(bodyMetricRepository),
+        photoRepositoryProvider.overrideWithValue(photoRepository),
+        profileRepositoryProvider.overrideWithValue(profileRepository),
+        appDatabaseProvider.overrideWithValue(localDb),
+        syncEngineProvider.overrideWithValue(syncEngine),
+        startupMetricsProvider.overrideWith((ref) {
+          final metrics = StartupMetrics();
+          // Mark critical providers as initializing
+          metrics.markProviderInit('appDatabaseProvider');
+          metrics.markProviderInit('syncEngineProvider');
+          metrics.markProviderInit('profileRepositoryProvider');
+          metrics.markProviderInit('localUserIdProvider');
+          metrics.markProviderInit('currentLocalUserIdProvider');
+          return metrics;
+        }),
+      ],
+      child: const HevyWorkApp(),
+    ),
+  );
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     syncEngine.start();
@@ -227,16 +272,39 @@ class _UnavailableMediaGateway implements MediaGateway {
       throw StateError('Supabase no está configurado');
 }
 
-class HevyWorkApp extends StatefulWidget {
+class HevyWorkApp extends ConsumerStatefulWidget {
   const HevyWorkApp({super.key});
 
   @override
-  State<HevyWorkApp> createState() => _HevyWorkAppState();
+  ConsumerState<HevyWorkApp> createState() => _HevyWorkAppState();
 }
 
-class _HevyWorkAppState extends State<HevyWorkApp> with WidgetsBindingObserver {
+class AppMediaQuery extends StatelessWidget {
+  final Widget child;
+
+  const AppMediaQuery({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    return MediaQuery(
+      data: mediaQuery.copyWith(
+        disableAnimations: mediaQuery.disableAnimations,
+        textScaler: mediaQuery.textScaler.clamp(
+          minScaleFactor: 1.0,
+          maxScaleFactor: 1.3,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _HevyWorkAppState extends ConsumerState<HevyWorkApp>
+    with WidgetsBindingObserver {
   String _unitSystem = 'metric';
   StreamSubscription<LocalProfile>? _profileSub;
+  bool _firstFrameReported = false;
 
   @override
   void initState() {
@@ -246,6 +314,22 @@ class _HevyWorkAppState extends State<HevyWorkApp> with WidgetsBindingObserver {
       if (_unitSystem == profile.unitSystem) return;
       setState(() => _unitSystem = profile.unitSystem);
     });
+    // Track first frame rasterized
+    WidgetsBinding.instance.addTimingsCallback(_onFrameTimings);
+  }
+
+  void _onFrameTimings(List<FrameTiming> timings) {
+    if (!_firstFrameReported && timings.isNotEmpty) {
+      _firstFrameReported = true;
+      final metrics = ref.read(startupMetricsProvider);
+      metrics.markFirstFrame();
+      // Mark critical providers as ready (they're overridden at startup)
+      metrics.markProviderReady('appDatabaseProvider');
+      metrics.markProviderReady('syncEngineProvider');
+      metrics.markProviderReady('profileRepositoryProvider');
+      metrics.markProviderReady('localUserIdProvider');
+      metrics.markProviderReady('currentLocalUserIdProvider');
+    }
   }
 
   @override
@@ -267,22 +351,83 @@ class _HevyWorkAppState extends State<HevyWorkApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Mark interactive on first build completion
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final metrics = ref.read(startupMetricsProvider);
+      metrics.markInteractive();
+      metrics.printSummary();
+    });
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'HevyWork',
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: buildAppTheme(),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: MediaQuery.of(context).textScaler
-              .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
-        ),
+      builder: (context, child) => AppMediaQuery(
         child: UnitSystemScope(
           unitSystem: _unitSystem,
           child: child ?? const SizedBox.shrink(),
         ),
       ),
-      home: const MainNavigator(),
+      home: const OnboardingGate(),
+    );
+  }
+}
+
+class OnboardingGate extends ConsumerWidget {
+  const OnboardingGate({super.key, this.mainBuilder = _defaultMain});
+
+  final WidgetBuilder mainBuilder;
+
+  static Widget _defaultMain(BuildContext context) => const MainNavigator();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final localUserId = ref.watch(localUserIdProvider);
+    if (!localUserId.hasValue) {
+      return const _LoadingScreen();
+    }
+    final onboardingComplete = ref.watch(onboardingCompleteProvider);
+    final consentService = ref.watch(consentServiceProvider);
+
+    // Check if required consentimientos (C-01, C-02) are granted
+    return FutureBuilder<bool>(
+      future: _checkRequiredConsents(consentService),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const _LoadingScreen();
+        }
+
+        final requiredConsentsGranted = snapshot.data ?? false;
+        final showOnboarding = !onboardingComplete && !requiredConsentsGranted;
+
+        if (showOnboarding) {
+          return const OnboardingFlowView();
+        }
+
+        return mainBuilder(context);
+      },
+    );
+  }
+
+  Future<bool> _checkRequiredConsents(ConsentService service) async {
+    final terms = await service.has(ConsentId.terms);
+    final privacy = await service.has(ConsentId.privacy);
+    return terms && privacy;
+  }
+}
+
+class _LoadingScreen extends StatelessWidget {
+  const _LoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      body: Center(
+        child: CircularProgressIndicator(color: colorScheme.primary),
+      ),
     );
   }
 }

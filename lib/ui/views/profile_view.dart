@@ -19,6 +19,7 @@ import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/capped_scroll.dart';
 import '../widgets/section_header.dart';
+import 'settings/notifications_settings_view.dart';
 import 'soon_view.dart';
 
 const int _visibleGoalTiles = 3;
@@ -295,6 +296,14 @@ class _ProfileViewState extends State<ProfileView> {
     );
   }
 
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const NotificationsSettingsView(),
+      ),
+    );
+  }
+
   /// Sexo para la estimación US Navy (spec 009, RF-4). Opcional.
   Future<void> _pickSex() async {
     final profile = await profileRepository.current();
@@ -488,6 +497,7 @@ class _ProfileViewState extends State<ProfileView> {
           onPickSex: _pickSex,
           onPickHeight: _pickHeight,
           onOpenDevices: _openDevices,
+          onOpenNotifications: _openNotifications,
         ),
       ],
     );
@@ -1093,6 +1103,7 @@ class _Settings extends StatelessWidget {
   final VoidCallback onPickSex;
   final VoidCallback onPickHeight;
   final VoidCallback onOpenDevices;
+  final VoidCallback onOpenNotifications;
 
   const _Settings({
     required this.profile,
@@ -1104,6 +1115,7 @@ class _Settings extends StatelessWidget {
     required this.onPickSex,
     required this.onPickHeight,
     required this.onOpenDevices,
+    required this.onOpenNotifications,
   });
 
   @override
@@ -1160,6 +1172,12 @@ class _Settings extends StatelessWidget {
                   ? 'Esfuerzo percibido (RPE) activo'
                   : 'Cálculo automático de 1RM activo',
               onTap: () => onPickRirPreference(preferRpe),
+            ),
+            _SettingsRow(
+              icon: Icons.notifications_none,
+              title: 'Notificaciones',
+              subtitle: 'Avisos de descanso, sonido y vibración',
+              onTap: onOpenNotifications,
             ),
             _SettingsRow(
               icon: Icons.download,

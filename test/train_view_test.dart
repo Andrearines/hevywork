@@ -63,7 +63,10 @@ void main() {
     return DateTime(now.year, now.month, 1);
   }
 
-  Future<void> pumpView(WidgetTester tester) async {
+  Future<void> pumpView(
+    WidgetTester tester, {
+    DateTime Function()? clock,
+  }) async {
     tester.view.physicalSize = const Size(1000, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -71,7 +74,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
-        home: const Scaffold(body: TrainView()),
+        home: Scaffold(body: TrainView(clock: clock)),
       ),
     );
     await tester.pump();
@@ -475,6 +478,7 @@ void main() {
     });
 
     testWidgets('golden: TrainView con datos (T-007 / SCR-02)', (tester) async {
+      final now = DateTime(2026, 12, 9, 12);
       await localDb
           .into(localDb.routines)
           .insert(
@@ -487,11 +491,11 @@ void main() {
           );
       await seedFinishedSession(
         'sesion-para-pruebas',
-        endedAt: DateTime.now().subtract(const Duration(days: 1)),
+        endedAt: now.subtract(const Duration(days: 1)),
         routineId: 'rutina-para-pruebas',
         name: 'Empuje A',
       );
-      await pumpView(tester);
+      await pumpView(tester, clock: () => now);
 
       await expectLater(
         find.byType(TrainView),

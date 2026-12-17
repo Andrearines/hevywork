@@ -122,6 +122,14 @@ const Map<String, Set<String>> remoteColumns = {
     'muscle_group',
     'secondary_muscles',
   },
+  'user_consents': {
+    'user_id',
+    'consent_id',
+    'granted',
+    'granted_at',
+    'revoked_at',
+    'version',
+  },
 };
 
 /// Columnas cuyo `null` es un valor de dominio y debe viajar al remoto:
@@ -136,6 +144,7 @@ const Map<String, Set<String>> nullableRemoteColumns = {
     'secondary_muscles',
   },
   'workout_exercises': {'rest_ends_at', 'rest_paused_seconds'},
+  'user_consents': {'granted_at', 'revoked_at'},
 };
 
 /// Convierte el payload encolado en la fila que Postgres espera (RF-13).
@@ -176,6 +185,20 @@ Map<String, dynamic> buildRemoteRow({
     // La identidad remota es (user_id, exercise_id), no el UUID local.
     if (row['exercise_id'] == null) {
       throw StateError('El payload de $table no trae exercise_id');
+    }
+  } else if (table == 'user_consents') {
+    // La identidad remota es (user_id, consent_id).
+    if (row['consent_id'] == null) {
+      throw StateError('El payload de $table no trae consent_id');
+    }
+    // Convertir timestamps Unix (segundos) a ISO 8601 para Supabase TIMESTAMPTZ.
+    for (final key in ['granted_at', 'revoked_at']) {
+      final value = row[key];
+      if (value is int) {
+        row[key] = DateTime.fromMillisecondsSinceEpoch(value * 1000)
+            .toUtc()
+            .toIso8601String();
+      }
     }
   } else if (table != 'profiles' && row['id'] == null) {
     throw StateError('El payload de $table no trae id');

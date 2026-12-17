@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/data/local/database.dart';
 import 'package:hevywork/data/repositories/catalog_repository.dart';
+import 'package:hevywork/data/repositories/gif_cache.dart';
+
+import 'dart:typed_data';
+import 'dart:io';
+
 import 'package:hevywork/data/repositories/workout_repository.dart';
 import 'package:hevywork/domain/units.dart';
 import 'package:hevywork/main.dart';
@@ -19,6 +24,19 @@ typedef SeedSet = ({
   int? rir,
   bool completed,
 });
+
+class _RecordingGifCache extends GifCache {
+  final List<(String, String)> calls = [];
+
+  @override
+  Future<File?> ensureCached({
+    required String exerciseId,
+    required String gifPath,
+  }) async {
+    calls.add((exerciseId, gifPath));
+    return null;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -119,11 +137,13 @@ void main() {
     Exercise? target,
     String? unitSystem,
     double textScale = 1.0,
+    GifCache? gifCache,
   }) async {
     Widget home = ExerciseInfoView(
       exercise: target ?? exercise,
       database: localDb,
       workoutRepository: WorkoutRepository(localDb),
+      gifCache: gifCache,
     );
     if (unitSystem != null) {
       home = UnitSystemScope(unitSystem: unitSystem, child: home);
@@ -340,7 +360,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('el stepper de descanso no desborda y mide 44 dp', (
+  testWidgets('el stepper de descanso no desborda y mide 48 dp', (
     tester,
   ) async {
     for (final width in [320.0, 375.0]) {
@@ -357,8 +377,8 @@ void main() {
 
       for (final key in ['rest-detail-minus', 'rest-detail-plus']) {
         final size = tester.getSize(find.byKey(Key(key)));
-        expect(size.width, greaterThanOrEqualTo(44));
-        expect(size.height, greaterThanOrEqualTo(44));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
       }
       expect(tester.takeException(), isNull, reason: 'viewport $width');
       await unmount(tester);
@@ -576,7 +596,7 @@ void main() {
 
       await pumpView(tester, target: target);
       await tester.tap(find.text('Carga Máx (kg)'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('2 registros'), findsOneWidget);
       expect(find.byKey(chartPlotKey), findsOneWidget);
@@ -602,11 +622,11 @@ void main() {
       await tester.ensureVisible(find.text('Volumen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Volumen'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Todo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todo'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.byKey(chartPlotKey), findsOneWidget);
       expect(find.text('+55 kg·sesiones'), findsOneWidget);
@@ -811,5 +831,72 @@ void main() {
         await unmount(tester);
       });
     });
+  });
+
+  test(
+    'GifCache.ensureCached descarga con fake y escribe el fichero',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('hevy-gif-test');
+      addTearDown(() => dir.delete(recursive: true));
+      var downloads = 0;
+      String? requestedPath;
+      final cache = GifCache(
+        download: (path) async {
+          downloads++;
+          requestedPath = path;
+          return Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+        },
+        cacheDir: () async => dir,
+      );
+
+      final first = await cache.ensureCached(
+        exerciseId: exercise.id,
+        gifPath: exercise.gifPath!,
+      );
+      final second = await cache.ensureCached(
+        exerciseId: exercise.id,
+        gifPath: exercise.gifPath!,
+      );
+
+      expect(requestedPath, 'videos/0001-2gPfomN.gif');
+      expect(downloads, 1);
+      expect(first, isNotNull);
+      expect(second!.path, first!.path);
+      expect(File('${dir.path}/gifs/0001.gif').existsSync(), isTrue);
+    },
+  );
+
+  test('GifCache sin descarga devuelve null para usar la miniatura', () async {
+    final dir = await Directory.systemTemp.createTemp('hevy-gif-fallback');
+    addTearDown(() => dir.delete(recursive: true));
+    final cache = GifCache(
+      download: (_) async => throw Exception('sin red'),
+      cacheDir: () async => dir,
+    );
+
+    final file = await cache.ensureCached(
+      exerciseId: exercise.id,
+      gifPath: exercise.gifPath!,
+    );
+
+    expect(file, isNull);
+  });
+
+  testWidgets('la ficha pide el GIF a GifCache con el id y la ruta', (
+    tester,
+  ) async {
+    final cache = _RecordingGifCache();
+
+    await pumpView(tester, gifCache: cache);
+
+    expect(cache.calls, [(exercise.id, exercise.gifPath!)]);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is FileImage,
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
   });
 }

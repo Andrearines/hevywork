@@ -31,9 +31,11 @@ class FatigueTrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _FatigueTrendPainter(points: points, muscle: muscle),
-      size: const Size(double.infinity, 120),
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _FatigueTrendPainter(points: points, muscle: muscle),
+        size: const Size(double.infinity, 120),
+      ),
     );
   }
 }
