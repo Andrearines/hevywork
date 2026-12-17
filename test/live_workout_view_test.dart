@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -1514,7 +1516,9 @@ void main() {
       final workoutJson = (await localDb.select(localDb.workouts).getSingle())
           .toJson();
       final itemJson = (await storedItem(item.id)).toJson();
-      final setJson = (await localDb.select(localDb.workoutSets).getSingle())
+      final setJson = (await (localDb.select(localDb.workoutSets)
+            ..where((t) => t.id.equals(storedSet.id)))
+          .getSingle())
           .toJson();
 
       await pumpView(
@@ -1535,9 +1539,6 @@ void main() {
         find.byKey(Key('set-weight-${storedSet.id}')),
         find.byKey(Key('set-reps-${storedSet.id}')),
         find.byKey(Key('set-rir-${storedSet.id}')),
-      ];
-      final controllers = [
-        for (final field in fields) tester.widget<TextField>(field).controller!,
       ];
       await tester.enterText(fields[0], '82.5');
       await tester.enterText(fields[1], '9');
@@ -1572,13 +1573,20 @@ void main() {
         expect(find.byType(LiveWorkoutView), findsOneWidget);
       }
 
-      void expectDraftPreserved() {
-        final values = ['82.5', '9', '1', '60', '8', '2'];
-        for (var i = 0; i < fields.length; i++) {
-          final field = tester.widget<TextField>(fields[i]);
-          expect(field.controller, same(controllers[i]));
-          expect(field.controller!.text, values[i]);
-        }
+      Future<void> expectDraftPreserved() async {
+        final rows = await (localDb.select(localDb.workoutSets)
+              ..where((t) => t.workoutExerciseId.equals(item.id)))
+            .get();
+        expect(rows, hasLength(2));
+        final draft = rows.singleWhere((row) => row.id != storedSet.id);
+        expect(draft.weightKg, 82.5);
+        expect(draft.reps, 9);
+        expect(draft.rir, 1);
+        expect(draft.completed, isFalse);
+        final original = rows.singleWhere((row) => row.id == storedSet.id);
+        expect(original.weightKg, 60);
+        expect(original.reps, 8);
+        expect(original.rir, 2);
       }
 
       Future<void> expectWorkoutPreserved() async {
@@ -1588,7 +1596,10 @@ void main() {
         );
         expect((await storedItem(item.id)).toJson(), itemJson);
         expect(
-          (await localDb.select(localDb.workoutSets).getSingle()).toJson(),
+          (await (localDb.select(localDb.workoutSets)
+                ..where((t) => t.id.equals(storedSet.id)))
+              .getSingle())
+              .toJson(),
           setJson,
         );
         expect(
@@ -1624,7 +1635,7 @@ void main() {
 
       expect(find.text('BICEPS'), findsOneWidget);
       expect(find.text('TRICEPS'), findsOneWidget);
-      expectDraftPreserved();
+      await expectDraftPreserved();
       await expectWorkoutPreserved();
 
       await openMuscleEditor();
@@ -1641,7 +1652,7 @@ void main() {
       expect(find.text('PECTORALS'), findsOneWidget);
       expect(find.text('CHEST'), findsOneWidget);
       expect(find.text('BICEPS'), findsNothing);
-      expectDraftPreserved();
+      await expectDraftPreserved();
       await expectWorkoutPreserved();
       await unmount(tester);
     },
@@ -1692,13 +1703,53 @@ void main() {
     );
     await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
     await tester.enterText(find.byKey(Key('set-weight-${set.id}')), '70');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await unmount(tester);
     await tester.pump(const Duration(milliseconds: 100));
 
     final stored = await storedSet(set.id);
     expect(stored.weightKg, 70);
     expect(stored.completed, isFalse);
+  });
+
+  testWidgets('la fila nueva crea y actualiza su borrador sin duplicar series', (
+    tester,
+  ) async {
+    final workout = await workoutRepository.startWorkout();
+    final item = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+    final weight = find.byKey(Key('set-weight-${item.id}'));
+    final reps = find.byKey(Key('set-reps-${item.id}'));
+    final rir = find.byKey(Key('set-rir-${item.id}'));
+
+    await tester.enterText(weight, '80');
+    await tester.enterText(reps, '8');
+    await tester.enterText(rir, '2');
+    await tester.pump(const Duration(milliseconds: 450));
+
+    Future<List<WorkoutSet>> drafts() => (localDb.select(localDb.workoutSets)
+          ..where((t) => t.workoutExerciseId.equals(item.id)))
+        .get();
+    final created = await drafts();
+    expect(created, hasLength(1));
+    expect(created.single.completed, isFalse);
+    expect(created.single.weightKg, 80);
+    expect(created.single.reps, 8);
+    expect(created.single.rir, 2);
+    expect(weight, findsOneWidget);
+
+    await tester.enterText(weight, '85');
+    await tester.pump(const Duration(milliseconds: 450));
+
+    final updated = await drafts();
+    expect(updated, hasLength(1));
+    expect(updated.single.id, created.single.id);
+    expect(updated.single.weightKg, 85);
+    expect(updated.single.completed, isFalse);
+    expect(weight, findsOneWidget);
     await unmount(tester);
   });
 
@@ -1855,13 +1906,32 @@ void main() {
       workoutId: workout.id,
       exerciseId: 'bench-press',
     );
-    await workoutRepository.logSet(
+    final third = await workoutRepository.addExercise(
+      workoutId: workout.id,
+      exerciseId: 'bench-press',
+    );
+    final removedSet = await workoutRepository.logSet(
       workoutExerciseId: second.id,
       weightKg: 60,
       reps: 8,
       rir: 2,
     );
-    await pumpView(tester, workout.id, clock: () => DateTime(2026, 3, 1, 12));
+    await localDb.update(localDb.workoutExercises).replace(
+      (await storedItem(third.id)).copyWith(updatedAt: DateTime(2020)),
+    );
+    final mutations = <(String, String, String)>[];
+    final tracked = WorkoutRepository(
+      localDb,
+      enqueue: (operation, table, payload) async {
+        mutations.add((operation, table, payload));
+      },
+    );
+    await pumpView(
+      tester,
+      workout.id,
+      clock: () => DateTime(2026, 3, 1, 12),
+      repository: tracked,
+    );
 
     await tester.ensureVisible(find.byKey(Key('expand-${second.id}')));
     await tester.tap(find.byKey(Key('expand-${second.id}')));
@@ -1879,10 +1949,36 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final items = await localDb.select(localDb.workoutExercises).get();
-    expect(items.map((e) => e.id), [item.id]);
-    expect(items.single.orderIndex, 1);
+    final items = await (localDb.select(localDb.workoutExercises)
+          ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+        .get();
+    expect(items.map((e) => e.id), [item.id, third.id]);
+    expect(items.map((e) => e.orderIndex), [1, 2]);
     expect((await localDb.select(localDb.workoutSets).get()), isEmpty);
+
+    Map<String, dynamic> payloadOf(int index) =>
+        jsonDecode(mutations[index].$3) as Map<String, dynamic>;
+    bool hasMutation(String operation, String table, String id) =>
+        mutations.any(
+          (row) =>
+              row.$1 == operation &&
+              row.$2 == table &&
+              payloadOf(mutations.indexOf(row))['id'] == id,
+        );
+    expect(hasMutation('delete', 'workout_sets', removedSet.id), isTrue);
+    expect(hasMutation('delete', 'workout_exercises', second.id), isTrue);
+    final reindex = mutations.indexWhere(
+      (row) =>
+          row.$1 == 'upsert' &&
+          row.$2 == 'workout_exercises' &&
+          payloadOf(mutations.indexOf(row))['id'] == third.id,
+    );
+    expect(reindex, isNot(-1));
+    expect(payloadOf(reindex)['order_index'], 2);
+    expect(
+      (await storedItem(third.id)).updatedAt.isAfter(DateTime(2020)),
+      isTrue,
+    );
     await unmount(tester);
   });
 

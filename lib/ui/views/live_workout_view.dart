@@ -8,7 +8,9 @@ import '../../data/local/database.dart';
 import '../../data/repositories/routine_repository.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/previous_sets.dart';
+import '../../domain/providers/notification_providers.dart';
 import '../../domain/rest_timer.dart';
+import '../../domain/services/notification_service.dart';
 import '../../domain/services/rest_notifier.dart';
 import '../../domain/units.dart';
 import '../../domain/use_cases/fatigue_notifier.dart';
@@ -63,6 +65,7 @@ const _setTypeLabels = {
 class LiveWorkoutView extends ConsumerStatefulWidget {
   final String workoutId;
   final RestNotificationService? restNotifier;
+  final NotificationService? notificationService;
   final DateTime Function()? clock;
   final WorkoutRepository? repository;
 
@@ -70,6 +73,7 @@ class LiveWorkoutView extends ConsumerStatefulWidget {
     super.key,
     required this.workoutId,
     this.restNotifier,
+    this.notificationService,
     this.clock,
     this.repository,
   });
@@ -121,9 +125,16 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
   @override
   void initState() {
     super.initState();
-    _restNotifier =
-        widget.restNotifier ??
-        RestNotifier(consent: ref.read(consentServiceProvider));
+    final notifier = widget.restNotifier;
+    if (notifier != null) {
+      _restNotifier = notifier;
+    } else {
+      _restNotifier = RestNotifier(
+        consent: ref.read(consentServiceProvider),
+        notificationService:
+            widget.notificationService ?? ref.read(notificationServiceProvider),
+      );
+    }
     _now = ValueNotifier(_timeNow());
     WidgetsBinding.instance.addObserver(this);
     _workout = _repo.watchWorkout(widget.workoutId);
@@ -332,8 +343,9 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
       final key = entry.item.id;
       itemIds.add(key);
       final phase = _restOfExercise(entry.item).phaseAt(now);
-      if (phase == RestTimerPhase.done &&
-          _lastRestPhases[key] != RestTimerPhase.done) {
+      final previouslyDone = _lastRestPhases[key] == RestTimerPhase.done;
+      final isDone = phase == RestTimerPhase.done;
+      if (isDone && !previouslyDone) {
         _managedRestKeys.add(key);
         unawaited(_restNotifier.cancel(timerKey: key));
         unawaited(_restNotifier.alertNow(timerKey: key));
@@ -349,13 +361,14 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
     if (workout == null) return;
     const legacyKey = RestNotificationService.legacyKey;
     final legacyPhase = _restOf(workout).phaseAt(now);
-    if (legacyPhase == RestTimerPhase.done) {
+    final legacyPreviouslyDone = _lastRestPhases[legacyKey] ==
+        RestTimerPhase.done;
+    if (legacyPhase == RestTimerPhase.done &&
+        !legacyPreviouslyDone) {
       _managedRestKeys.add(legacyKey);
       unawaited(_restNotifier.cancel());
-      if (_lastRestPhases[legacyKey] != RestTimerPhase.done) {
-        unawaited(_restNotifier.alertNow());
-        unawaited(_repo.saveRestTimer(workout.id));
-      }
+      unawaited(_restNotifier.alertNow());
+      unawaited(_repo.saveRestTimer(workout.id));
     }
     _lastRestPhases[legacyKey] = legacyPhase;
   }
@@ -1759,6 +1772,7 @@ class _ExerciseCard extends StatefulWidget {
 class _ExerciseCardState extends State<_ExerciseCard>
     with AutomaticKeepAliveClientMixin {
   String _setType = 'normal';
+  final Set<String> _newRowDraftIds = {};
 
   @override
   bool get wantKeepAlive => true;
@@ -1996,6 +2010,9 @@ class _ExerciseCardState extends State<_ExerciseCard>
       color: kOnSurfaceVariant,
       letterSpacing: 0.66,
     );
+    final visibleSets = widget.sets
+        .where((set) => set.completed || !_newRowDraftIds.contains(set.id))
+        .toList();
 
     return Column(
       children: [
@@ -2054,7 +2071,7 @@ class _ExerciseCardState extends State<_ExerciseCard>
             ],
           ),
         ),
-        for (final set in widget.sets)
+        for (final set in visibleSets)
           _EditableSetRow(
             key: ValueKey('set-${set.id}'),
             rowId: set.id,
@@ -2084,10 +2101,17 @@ class _ExerciseCardState extends State<_ExerciseCard>
           key: ValueKey('new-${widget.item.id}'),
           rowId: widget.item.id,
           set: null,
-          number: widget.sets.length + 1,
-          previous: _prevAt(widget.sets.length + 1),
+          number: visibleSets.length + 1,
+          previous: _prevAt(visibleSets.length + 1),
           onConfirm: (weightKg, reps, rir) =>
               widget.onLogSet(weightKg, reps, rir, _setType),
+          onConfirmDraft: (setId, weightKg, reps, rir) => widget.onUpdateSet(
+            setId,
+            weightKg: weightKg,
+            reps: reps,
+            rir: rir,
+            setType: _setType,
+          ),
           onSaveDraft: (setId, weightKg, reps, rir) => widget.onSaveDraftSet(
             setId,
             weightKg: weightKg,
@@ -2095,6 +2119,14 @@ class _ExerciseCardState extends State<_ExerciseCard>
             rir: rir,
             setType: _setType,
           ),
+          onDraftCreated: (id) {
+            if (!mounted) return;
+            setState(() => _newRowDraftIds.add(id));
+          },
+          onDraftFinalized: (id) {
+            if (!mounted) return;
+            setState(() => _newRowDraftIds.remove(id));
+          },
           onUnconfirm: () async {},
         ),
       ],
@@ -2318,6 +2350,13 @@ class _EditableSetRow extends StatefulWidget {
   final int number;
   final PreviousSet? previous;
   final Future<void> Function(double weightKg, int reps, int rir) onConfirm;
+  final Future<void> Function(
+    String setId,
+    double weightKg,
+    int reps,
+    int rir,
+  )?
+  onConfirmDraft;
   final Future<String?> Function(
     String? setId,
     double weightKg,
@@ -2325,6 +2364,8 @@ class _EditableSetRow extends StatefulWidget {
     int rir,
   )?
   onSaveDraft;
+  final ValueChanged<String>? onDraftCreated;
+  final ValueChanged<String>? onDraftFinalized;
   final Future<void> Function() onUnconfirm;
   final Future<void> Function()? onDelete;
 
@@ -2335,7 +2376,10 @@ class _EditableSetRow extends StatefulWidget {
     required this.number,
     required this.previous,
     required this.onConfirm,
+    this.onConfirmDraft,
     this.onSaveDraft,
+    this.onDraftCreated,
+    this.onDraftFinalized,
     required this.onUnconfirm,
     this.onDelete,
   });
@@ -2447,14 +2491,11 @@ class _EditableSetRowState extends State<_EditableSetRow>
   Future<void> _saveDraft({bool notify = true}) async {
     _debounce?.cancel();
     final save = widget.onSaveDraft;
-    if (save == null ||
-        widget.set == null ||
-        _done ||
-        _confirmedLocally ||
-        _busy ||
-        _confirming) {
+    if (save == null || _done || _confirmedLocally || _busy || _confirming) {
       return;
     }
+    final values = _draftValues();
+    if (values == null) return;
     final generation = _saveGeneration;
     final previous = _pendingSave;
     final completer = Completer<void>();
@@ -2462,15 +2503,13 @@ class _EditableSetRowState extends State<_EditableSetRow>
     try {
       await previous;
       if (generation != _saveGeneration ||
-          !mounted ||
           _done ||
           _confirmedLocally ||
           _busy ||
           _confirming) {
         return;
       }
-      final values = _draftValues();
-      if (values == null) return;
+      final draftId = _draftSetId;
       final last = _lastSaved;
       if (last != null &&
           last.weightKg == values.weightKg &&
@@ -2486,15 +2525,16 @@ class _EditableSetRowState extends State<_EditableSetRow>
       }
       try {
         final createdId = await save(
-          _draftSetId,
+          draftId,
           values.weightKg,
           values.reps,
           values.rir,
         );
-        if (generation == _saveGeneration) {
-          _lastSaved = values;
-          if (createdId != null) _draftSetId = createdId;
+        if (createdId != null) {
+          _draftSetId = createdId;
+          widget.onDraftCreated?.call(createdId);
         }
+        if (generation == _saveGeneration) _lastSaved = values;
         if (notify && mounted) setState(() => _saving = false);
       } on Object catch (_) {
         if (notify && mounted) {
@@ -2574,14 +2614,21 @@ class _EditableSetRowState extends State<_EditableSetRow>
       }
 
       try {
-        await widget.onConfirm(weight, reps, rir);
+        final draftId = widget.set == null ? _draftSetId : null;
+        if (draftId != null && widget.onConfirmDraft != null) {
+          await widget.onConfirmDraft!(draftId, weight, reps, rir);
+        } else {
+          await widget.onConfirm(weight, reps, rir);
+        }
         _confirmedLocally = true;
         _lastSaved = (weightKg: weight, reps: reps, rir: rir);
         if (widget.set == null) {
+          _draftSetId = null;
           _kgCtrl.clear();
           _repsCtrl.clear();
           _rirCtrl.clear();
           _rawKg = null;
+          if (draftId != null) widget.onDraftFinalized?.call(draftId);
         } else {
           _rawKg = weight;
           _kgCtrl.text = formatWeightKg(weight, _unitSystem);

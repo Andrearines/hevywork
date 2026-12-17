@@ -61,6 +61,12 @@ class FlutterLocalNotificationPlatform
         AndroidFlutterLocalNotificationsPlugin
       >();
 
+  static tz.TZDateTime scheduledDateFor(DateTime when) =>
+      tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.UTC,
+        when.millisecondsSinceEpoch,
+      );
+
   @override
   Future<void> initialize(InitializationSettings settings) async {
     _ensureTimezones();
@@ -84,7 +90,11 @@ class FlutterLocalNotificationPlatform
   Future<bool> requestPermission() async {
     final android = _android;
     if (android != null) {
-      return await android.requestNotificationsPermission() ?? false;
+      final granted = await android.requestNotificationsPermission() ?? false;
+      try {
+        await android.requestExactAlarmsPermission();
+      } catch (_) {}
+      return granted;
     }
     final ios = _plugin
         .resolvePlatformSpecificImplementation<
@@ -128,15 +138,29 @@ class FlutterLocalNotificationPlatform
     String? payload,
   }) async {
     _ensureTimezones();
-    await _plugin.zonedSchedule(
-      id: id,
-      title: title,
-      body: body,
-      payload: payload,
-      scheduledDate: tz.TZDateTime.from(when, tz.UTC),
-      notificationDetails: details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-    );
+    final scheduledDate = scheduledDateFor(when);
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } on PlatformException catch (error) {
+      if (error.code != 'exact_alarms_not_permitted') rethrow;
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   @override
@@ -224,6 +248,7 @@ class NotificationServiceImpl implements NotificationService {
     required bool soundEnabled,
     required bool vibrationEnabled,
   }) async {
+    await initialize();
     final channelChanged =
         !_channelCreated ||
         soundEnabled != _channelSound ||
@@ -238,7 +263,10 @@ class NotificationServiceImpl implements NotificationService {
   }
 
   @override
-  Future<bool> requestPermission() => _platform.requestPermission();
+  Future<bool> requestPermission() async {
+    await initialize();
+    return _platform.requestPermission();
+  }
 
   @override
   Future<bool> areNotificationsEnabled() => _platform.areNotificationsEnabled();

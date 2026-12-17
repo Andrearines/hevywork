@@ -85,6 +85,15 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
     }
     if (_notificationPermissionGranted) {
       await consentService.grant(ConsentId.notifications, notificationsVersion);
+      await consentService.grant(
+        ConsentId.restNotifications,
+        notificationsVersion,
+      );
+      await consentService.grant(ConsentId.restSound, notificationsVersion);
+      await consentService.grant(
+        ConsentId.restVibration,
+        notificationsVersion,
+      );
     }
     if (_analyticsEnabled) {
       await consentService.grant(ConsentId.analytics, analyticsVersion);

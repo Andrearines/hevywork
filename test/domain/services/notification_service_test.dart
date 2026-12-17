@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:hevywork/domain/services/notification_service.dart';
 import 'package:hevywork/domain/services/notification_service_impl.dart';
 
@@ -124,6 +125,21 @@ DarwinNotificationDetails darwinOf(NotificationDetails details) {
 }
 
 void main() {
+  tz_data.initializeTimeZones();
+
+  group('Notification scheduling instant', () {
+    test('scheduledDateFor conserva el instante con offset local no UTC', () {
+      final when = DateTime.parse('2026-03-01T12:00:00.000+02:00');
+
+      final scheduled = FlutterLocalNotificationPlatform.scheduledDateFor(
+        when,
+      );
+
+      expect(scheduled.millisecondsSinceEpoch, when.millisecondsSinceEpoch);
+      expect(scheduled.toUtc().hour, 10);
+    });
+  });
+
   group('NotificationServiceImpl channel configuration', () {
     test('applySettings configures rest_timer_v2 with alarm sound and no vibration', () async {
       final platform = FakeNotificationPlatform();

@@ -4654,3 +4654,46 @@ Todos son infos de estilo/deprecation preexistentes, sin nuevos issues en archiv
   - `flutter analyze` global no queda "sin incidencias" por los 103 avisos
     preexistentes arriba; limpiarlos exigiría reformateo cosmético en archivos
     fuera del plan, prohibido por AGENTS.md.
+
+### Rework tras RECHAZADO del revisor (2026-12-17)
+
+Tres hallazgos bloqueantes del slice vivo/ficha, corregidos sin dependencias,
+sin migraciones y sin tocar el golden.
+
+1. **Borrador de la fila nueva**: `_saveDraft` ya no descarta `widget.set ==
+   null`. La fila «Añadir serie» crea la serie pendiente con `logSet(...,
+   completed: false)` y las escrituras posteriores la actualizan con
+   `updateSet` usando `_draftSetId`. `_ExerciseCardState._newRowDraftIds`
+   oculta la fila persistida mientras sigue siendo el borrador de la fila
+   vacía (evita duplicados), y `onDraftFinalized` la libera al confirmar,
+   de modo que `Deshacer` la vuelve a mostrar como pendiente.
+2. **Flush en `deactivate`**: `_saveDraft` captura valores y `draftId` antes
+   del primer `await` y ya no exige `mounted` tras esperar la cola de
+   escrituras; el `setState` sigue protegido. Así desmontar antes de los
+   400 ms y sin `TextInputAction.done` persiste el borrador en Drift.
+3. **Sync de reindexación**: la prueba UI de «Quitar ejercicio» inyecta un
+   repositorio con `enqueue` registrador y verifica `delete` de serie y
+   ejercicio más `upsert` del ejercicio restante con `order_index` nuevo y
+   `updated_at` avanzado. Cobertura directa añadida para `_reindexSets` y
+   `_reindexExercises` con avance de `updatedAt`.
+
+- **D-LIVE-10**: el borrador de la fila nueva se reconcilia por id de serie:
+  se oculta solo mientras está pendiente y lo posee la fila vacía; al
+  confirmar se libera para que la serie aparezca y `Deshacer` la reviva.
+- **D-LIVE-11**: el confirm de la fila nueva con borrador existente usa
+  `updateSet` (`completed: true`) en vez de `logSet`, para no duplicar la
+  serie; el `id` creado se registra aunque la generación de guardado cambie.
+- **D-LIVE-12**: el flush de `deactivate` captura el valor sincrónicamente y
+  persiste sin depender de `mounted`, porque los controladores se disponen
+  justo después y leerlos tras un `await` sería inválido.
+- **Actualización de test (no debilitamiento)**: «editar y restaurar
+  músculos…» antes asumía el comportamiento antiguo (una sola serie en BD
+  pese a escribir en la fila nueva). Ahora comprueba por `id` que la serie
+  original se conserva exactamente y que el borrador nuevo se persiste con
+  82.5 kg / 9 reps / RIR 1 y `completed=false`.
+- **Verificación**: `flutter test test/live_workout_view_test.dart
+  --exclude-tags golden --timeout 45s` → **35/35, exit 0**;
+  `flutter test test/workout_repository_test.dart --exclude-tags golden
+  --timeout 60s` → **54/54, exit 0**; `flutter analyze` sobre los 3 archivos
+  tocados → **No issues found, exit 0**. Golden excluido. Sin instalación
+  en dispositivo. Sin commit.

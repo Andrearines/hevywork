@@ -137,6 +137,79 @@ void main() {
       expect(payload['order_index'], 2);
       expect(payload.containsKey('target_sets'), isFalse);
     });
+
+    test(
+      'quitar un ejercicio reindexa los restantes y encola su upsert con '
+      'updated_at nuevo (RF-2)',
+      () async {
+        final workout = await repo.startWorkout();
+        final first = await repo.addExercise(
+          workoutId: workout.id,
+          exerciseId: 'bench-press',
+        );
+        final second = await repo.addExercise(
+          workoutId: workout.id,
+          exerciseId: 'bench-press',
+        );
+        final third = await repo.addExercise(
+          workoutId: workout.id,
+          exerciseId: 'bench-press',
+        );
+        for (final item in [second, third]) {
+          await db.update(db.workoutExercises).replace(
+            item.copyWith(updatedAt: DateTime(2020)),
+          );
+        }
+        final set = await repo.logSet(
+          workoutExerciseId: second.id,
+          weightKg: 60,
+          reps: 8,
+          rir: 2,
+        );
+        enqueued.clear();
+
+        await repo.removeExercise(second.id);
+
+        final items = await (db.select(db.workoutExercises)
+              ..where((t) => t.workoutId.equals(workout.id))
+              ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+            .get();
+        expect(items.map((e) => e.id), [first.id, third.id]);
+        expect(items.map((e) => e.orderIndex), [1, 2]);
+        expect(await db.select(db.workoutSets).get(), isEmpty);
+
+        expect(
+          enqueued.any(
+            (e) =>
+                e.operation == 'delete' &&
+                e.table == 'workout_sets' &&
+                payloadOf(enqueued.indexOf(e))['id'] == set.id,
+          ),
+          isTrue,
+        );
+        expect(
+          enqueued.any(
+            (e) =>
+                e.operation == 'delete' &&
+                e.table == 'workout_exercises' &&
+                payloadOf(enqueued.indexOf(e))['id'] == second.id,
+          ),
+          isTrue,
+        );
+        final reindex = enqueued.indexWhere(
+          (e) =>
+              e.operation == 'upsert' &&
+              e.table == 'workout_exercises' &&
+              payloadOf(enqueued.indexOf(e))['id'] == third.id,
+        );
+        expect(reindex, isNot(-1));
+        expect(payloadOf(reindex)['order_index'], 2);
+        final storedThird = await (db.select(db.workoutExercises)
+              ..where((t) => t.id.equals(third.id)))
+            .getSingle();
+        expect(storedThird.updatedAt.isAfter(DateTime(2020)), isTrue);
+      },
+    );
   });
 
   group('RF-7: registro de series', () {
@@ -1438,6 +1511,9 @@ void main() {
         [first.orderIndex, second.orderIndex, third.orderIndex],
         [1, 2, 3],
       );
+      await db.update(db.workoutSets).replace(
+        third.copyWith(updatedAt: DateTime(2020)),
+      );
 
       await repo.deleteSet(second.id);
 
@@ -1461,6 +1537,10 @@ void main() {
       );
       expect(reindexIndex, isNot(-1));
       expect(payloadOf(reindexIndex)['order_index'], 2);
+      final reindexed = await (db.select(db.workoutSets)
+            ..where((t) => t.id.equals(third.id)))
+          .getSingle();
+      expect(reindexed.updatedAt.isAfter(DateTime(2020)), isTrue);
     });
 
     test(
