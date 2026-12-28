@@ -4,6 +4,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/hevy_app_bar.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../app/theme/palette.dart' as palette;
@@ -217,174 +220,180 @@ class _CustomExerciseEditorViewState extends State<CustomExerciseEditorView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: palette.kSurface,
-      appBar: AppBar(
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: _editing ? 'Editar ejercicio' : 'Crear ejercicio',
         leading: IconButton(
           tooltip: 'Volver',
           onPressed: _saving ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
         ),
-        title: Text(_editing ? 'Editar ejercicio' : 'Crear ejercicio'),
       ),
       body: SafeArea(
+        top: false,
         bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildImageSection(),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Se sincronizará cuando haya conexión',
-                    key: const Key('custom-pending-notice'),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    key: const Key('custom-name'),
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: 'Nombre',
-                      errorText: _nameError,
+        child: Padding(
+          padding: hevyAppBarTopPadding(context),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildImageSection(),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Se sincronizará cuando haya conexión',
+                      key: const Key('custom-pending-notice'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  DropdownButtonFormField<String>(
-                    key: const Key('custom-target'),
-                    initialValue: _target,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Objetivo',
-                      errorText: _targetError,
-                    ),
-                    items: [
-                      for (final target in customExerciseTargets)
-                        DropdownMenuItem(value: target, child: Text(target)),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _target = value;
-                      _targetError = null;
-                    }),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Secundarios (opcional)',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final muscle in customExerciseSecondaryMuscles)
-                        FilterChip(
-                          key: Key('custom-secondary-$muscle'),
-                          label: Text(muscle.replaceAll(' ', '\u00a0')),
-                          selected: _secondaryMuscles.contains(muscle),
-                          showCheckmark: false,
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (selected) => setState(() {
-                            if (selected) {
-                              _secondaryMuscles.add(muscle);
-                            } else {
-                              _secondaryMuscles.remove(muscle);
-                            }
-                            _secondaryError = null;
-                            _saveError = null;
-                          }),
-                        ),
-                    ],
-                  ),
-                  if (_secondaryError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _secondaryError!,
-                        key: const Key('custom-secondary-error'),
-                        style: const TextStyle(color: palette.kError),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      key: const Key('custom-name'),
+                      controller: _nameController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        labelText: 'Nombre',
+                        errorText: _nameError,
                       ),
                     ),
-                  const SizedBox(height: 20),
-                  _buildSuggestionField(
-                    fieldKey: const Key('custom-body-part'),
-                    controller: _bodyPartController,
-                    label: 'Parte del cuerpo',
-                    errorText: _bodyPartError,
-                    suggestions: const [
-                      'back',
-                      'cardio',
-                      'chest',
-                      'lower arms',
-                      'lower legs',
-                      'neck',
-                      'shoulders',
-                      'upper arms',
-                      'upper legs',
-                      'waist',
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSuggestionField(
-                    fieldKey: const Key('custom-equipment'),
-                    controller: _equipmentController,
-                    label: 'Equipo',
-                    errorText: _equipmentError,
-                    suggestions: const [
-                      'assisted',
-                      'band',
-                      'barbell',
-                      'body weight',
-                      'bosu ball',
-                      'cable',
-                      'dumbbell',
-                      'elliptical machine',
-                      'ez barbell',
-                      'hammer',
-                      'kettlebell',
-                      'leverage machine',
-                      'medicine ball',
-                      'olympic barbell',
-                      'resistance band',
-                      'roller',
-                      'rope',
-                      'skierg machine',
-                      'sled machine',
-                      'smith machine',
-                      'stability ball',
-                      'stationary bike',
-                      'stepmill machine',
-                      'tire',
-                      'trap bar',
-                      'upper body ergometer',
-                      'weighted',
-                      'wheel roller',
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    key: const Key('custom-rest'),
-                    controller: _restController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Descanso inicial (segundos)',
-                      hintText: '90',
-                      errorText: _restError,
+                    const SizedBox(height: 20),
+                    DropdownButtonFormField<String>(
+                      key: const Key('custom-target'),
+                      initialValue: _target,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Objetivo',
+                        errorText: _targetError,
+                      ),
+                      items: [
+                        for (final target in customExerciseTargets)
+                          DropdownMenuItem(value: target, child: Text(target)),
+                      ],
+                      onChanged: (value) => setState(() {
+                        _target = value;
+                        _targetError = null;
+                      }),
                     ),
-                  ),
-                  if (_saveError != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     Text(
-                      _saveError!,
-                      key: const Key('custom-save-error'),
-                      style: const TextStyle(color: palette.kError),
+                      'Secundarios (opcional)',
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final muscle in customExerciseSecondaryMuscles)
+                          FilterChip(
+                            key: Key('custom-secondary-$muscle'),
+                            label: Text(muscle.replaceAll(' ', '\u00a0')),
+                            selected: _secondaryMuscles.contains(muscle),
+                            showCheckmark: false,
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (selected) => setState(() {
+                              if (selected) {
+                                _secondaryMuscles.add(muscle);
+                              } else {
+                                _secondaryMuscles.remove(muscle);
+                              }
+                              _secondaryError = null;
+                              _saveError = null;
+                            }),
+                          ),
+                      ],
+                    ),
+                    if (_secondaryError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          _secondaryError!,
+                          key: const Key('custom-secondary-error'),
+                          style: const TextStyle(color: palette.kError),
+                        ),
+                      ),
+                    const SizedBox(height: 20),
+                    _buildSuggestionField(
+                      fieldKey: const Key('custom-body-part'),
+                      controller: _bodyPartController,
+                      label: 'Parte del cuerpo',
+                      errorText: _bodyPartError,
+                      suggestions: const [
+                        'back',
+                        'cardio',
+                        'chest',
+                        'lower arms',
+                        'lower legs',
+                        'neck',
+                        'shoulders',
+                        'upper arms',
+                        'upper legs',
+                        'waist',
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    _buildSuggestionField(
+                      fieldKey: const Key('custom-equipment'),
+                      controller: _equipmentController,
+                      label: 'Equipo',
+                      errorText: _equipmentError,
+                      suggestions: const [
+                        'assisted',
+                        'band',
+                        'barbell',
+                        'body weight',
+                        'bosu ball',
+                        'cable',
+                        'dumbbell',
+                        'elliptical machine',
+                        'ez barbell',
+                        'hammer',
+                        'kettlebell',
+                        'leverage machine',
+                        'medicine ball',
+                        'olympic barbell',
+                        'resistance band',
+                        'roller',
+                        'rope',
+                        'skierg machine',
+                        'sled machine',
+                        'smith machine',
+                        'stability ball',
+                        'stationary bike',
+                        'stepmill machine',
+                        'tire',
+                        'trap bar',
+                        'upper body ergometer',
+                        'weighted',
+                        'wheel roller',
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      key: const Key('custom-rest'),
+                      controller: _restController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Descanso inicial (segundos)',
+                        hintText: '90',
+                        errorText: _restError,
+                      ),
+                    ),
+                    if (_saveError != null) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        _saveError!,
+                        key: const Key('custom-save-error'),
+                        style: const TextStyle(color: palette.kError),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

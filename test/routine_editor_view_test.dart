@@ -86,6 +86,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
   }
 
+  Future<void> revealBelowAppBar(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    for (var i = 0; i < 8 && tester.getTopLeft(finder).dy < 72; i++) {
+      final scrollable = find
+          .ancestor(of: finder, matching: find.byType(Scrollable))
+          .first;
+      await tester.drag(scrollable, const Offset(0, 100));
+      await tester.pump();
+    }
+  }
+
   Future<void> insertCustom({required String id, required String name}) async {
     final profile = await localDb.select(localDb.localProfiles).getSingle();
     await localDb
@@ -515,7 +527,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump(const Duration(milliseconds: 150));
         expect(find.byType(ExerciseInfoView), findsOneWidget);
-        await tester.ensureVisible(find.byKey(const Key('edit-muscles')));
+        await revealBelowAppBar(tester, find.byKey(const Key('edit-muscles')));
         await tester.pump();
         await tester.tap(find.byKey(const Key('edit-muscles')));
         await tester.pump();

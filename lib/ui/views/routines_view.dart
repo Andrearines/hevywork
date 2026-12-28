@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/hevy_app_bar.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -23,6 +26,41 @@ import 'routine_detail_view.dart';
 import 'routine_editor_view.dart' show RoutineEditorView;
 import 'templates_view.dart';
 
+List<Routine> _orderRoutines(
+  List<Routine> routines,
+  String? activeRoutineId,
+  Map<String, DateTime> lastUsed,
+) {
+  final ordered = [...routines];
+  ordered.sort((a, b) {
+    final aActive = a.id == activeRoutineId ? 0 : 1;
+    final bActive = b.id == activeRoutineId ? 0 : 1;
+    if (aActive != bActive) return aActive - bActive;
+    final aLast = lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final bLast = lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final byLast = bLast.compareTo(aLast);
+    if (byLast != 0) return byLast;
+    return b.createdAt.compareTo(a.createdAt);
+  });
+  return ordered;
+}
+
+List<Routine> _filterRoutines(List<Routine> ordered, String filter) {
+  if (filter.isEmpty) return ordered;
+  return [
+    for (final routine in ordered)
+      if (normalizeCategory(routine.category) == filter) routine,
+  ];
+}
+
+bool _sameRoutineIds(List<Routine> a, List<Routine> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id) return false;
+  }
+  return true;
+}
+
 /// Lista de rutinas (spec 004 + spec 008, RF-19 a RF-21): header con CTA,
 /// indicador de ciclo semanal, chips de filtro, tarjeta destacada con
 /// desglose de sesiones, tarjetas secundarias y tarjeta de exploración.
@@ -36,9 +74,7 @@ class RoutinesView extends ConsumerStatefulWidget {
 class _RoutinesViewState extends ConsumerState<RoutinesView> {
   String _filter = '';
 
-  /// Key for the SliverAnimatedList to manage insert/remove animations.
-  final GlobalKey<SliverAnimatedListState> _listKey =
-      GlobalKey<SliverAnimatedListState>();
+  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
 
   /// Local list of filtered routines for animation synchronization.
   List<Routine> _displayedRoutines = const [];
@@ -48,51 +84,20 @@ class _RoutinesViewState extends ConsumerState<RoutinesView> {
     super.initState();
   }
 
-  /// Synchronizes the displayed routines list with the current filter/sort.
-  /// Only animates when the list length changes (insert/delete), not on reorder.
-  void _syncDisplayedRoutines(
-    List<Routine> routines,
-    Workout? activeWorkout,
-    Map<String, DateTime> lastUsed,
-  ) {
-    final activeRoutineId = activeWorkout?.routineId;
-    final ordered = [...routines]
-      ..sort((a, b) {
-        final aActive = a.id == activeRoutineId ? 0 : 1;
-        final bActive = b.id == activeRoutineId ? 0 : 1;
-        if (aActive != bActive) return aActive - bActive;
-        final aLast = lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final bLast = lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final byLast = bLast.compareTo(aLast);
-        if (byLast != 0) return byLast;
-        return b.createdAt.compareTo(a.createdAt);
-      });
-    final filtered = _filter.isEmpty
-        ? ordered
-        : [
-            for (final routine in ordered)
-              if (normalizeCategory(routine.category) == _filter) routine,
-          ];
-
-    // Compute diff and animate insertions/removals
-    final oldList = _displayedRoutines;
-    final newList = filtered;
-
-    // Find removed items
-    for (int i = oldList.length - 1; i >= 0; i--) {
-      if (!newList.any((r) => r.id == oldList[i].id)) {
-        _removeRoutineAt(i, oldList[i]);
+  void _applyDisplayedDiff(List<Routine> target) {
+    final old = _displayedRoutines;
+    if (_sameRoutineIds(old, target)) return;
+    for (var i = old.length - 1; i >= 0; i--) {
+      if (!target.any((r) => r.id == old[i].id)) {
+        _removeRoutineAt(i, old[i]);
       }
     }
-
-    // Find inserted items
-    for (int i = 0; i < newList.length; i++) {
-      if (!oldList.any((r) => r.id == newList[i].id)) {
-        _insertRoutineAt(i, newList[i]);
+    _displayedRoutines = target;
+    for (var i = 0; i < target.length; i++) {
+      if (!old.any((r) => r.id == target[i].id)) {
+        _insertRoutineAt(i, target[i]);
       }
     }
-
-    _displayedRoutines = newList;
   }
 
   void _insertRoutineAt(int index, Routine routine) {
@@ -236,6 +241,21 @@ class _RoutinesViewState extends ConsumerState<RoutinesView> {
 
     final screenHeight = MediaQuery.sizeOf(context).height;
 
+    final routines = routinesAsync.value;
+    final lastUsed = lastUsedAsync.value ?? const <String, DateTime>{};
+    final ordered = routines == null
+        ? const <Routine>[]
+        : _orderRoutines(
+            routines,
+            activeWorkoutAsync.value?.routineId,
+            lastUsed,
+          );
+    final filtered = _filterRoutines(ordered, _filter);
+
+    if (_displayedRoutines.isEmpty && filtered.isNotEmpty) {
+      _displayedRoutines = filtered;
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxHeight = constraints.maxHeight.isFinite
@@ -252,12 +272,14 @@ class _RoutinesViewState extends ConsumerState<RoutinesView> {
             catalogAsync: catalogAsync,
             activeWorkoutAsync: activeWorkoutAsync,
             historyAsync: historyAsync,
+            orderedRoutines: ordered,
+            filteredRoutines: filtered,
             filter: _filter,
             onFilterChanged: (key) => setState(() {
               _filter = key;
             }),
-            syncDisplayedRoutines: _syncDisplayedRoutines,
-            displayedRoutines: _displayedRoutines,
+            readDisplayedRoutines: () => _displayedRoutines,
+            requestSync: _applyDisplayedDiff,
             listKey: _listKey,
             motionDuration: _motionDuration,
             openEditor: _openEditor,
@@ -376,16 +398,13 @@ class _RoutinesContent extends ConsumerWidget {
   catalogAsync;
   final AsyncValue<Workout?> activeWorkoutAsync;
   final AsyncValue<List<WorkoutSummary>> historyAsync;
+  final List<Routine> orderedRoutines;
+  final List<Routine> filteredRoutines;
   final String filter;
   final ValueChanged<String> onFilterChanged;
-  final Function(
-    List<Routine> routines,
-    Workout? activeWorkout,
-    Map<String, DateTime> lastUsed,
-  )
-  syncDisplayedRoutines;
-  final List<Routine> displayedRoutines;
-  final GlobalKey<SliverAnimatedListState> listKey;
+  final List<Routine> Function() readDisplayedRoutines;
+  final ValueChanged<List<Routine>> requestSync;
+  final GlobalKey<AnimatedListState> listKey;
   final Duration motionDuration;
   final Future<void> Function([Routine?]) openEditor;
   final Future<void> Function(Routine) openDetail;
@@ -409,10 +428,12 @@ class _RoutinesContent extends ConsumerWidget {
     required this.catalogAsync,
     required this.activeWorkoutAsync,
     required this.historyAsync,
+    required this.orderedRoutines,
+    required this.filteredRoutines,
     required this.filter,
     required this.onFilterChanged,
-    required this.syncDisplayedRoutines,
-    required this.displayedRoutines,
+    required this.readDisplayedRoutines,
+    required this.requestSync,
     required this.listKey,
     required this.motionDuration,
     required this.openEditor,
@@ -430,14 +451,12 @@ class _RoutinesContent extends ConsumerWidget {
         final counts = countsAsync.value ?? const {};
         final setStats = setStatsAsync.value ?? const {};
         final lastUsed = lastUsedAsync.value ?? const {};
-        final catalog = catalogAsync.value ?? const [];
         final activeWorkout = activeWorkoutAsync.value;
         final history = historyAsync.value ?? const [];
 
-        // Sync displayed routines when data changes
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          syncDisplayedRoutines(routines, activeWorkout, lastUsed);
-        });
+        if (!_sameRoutineIds(readDisplayedRoutines(), filteredRoutines)) {
+          requestSync(filteredRoutines);
+        }
 
         if (routinesAsync.isLoading) {
           return const _SkeletonRoutinesView();
@@ -446,6 +465,7 @@ class _RoutinesContent extends ConsumerWidget {
         return _buildContentScrollView(
           context: context,
           routines: routines,
+          orderedRoutines: orderedRoutines,
           counts: counts,
           setStats: setStats,
           lastUsed: lastUsed,
@@ -466,6 +486,7 @@ class _RoutinesContent extends ConsumerWidget {
   Widget _buildContentScrollView({
     required BuildContext context,
     required List<Routine> routines,
+    required List<Routine> orderedRoutines,
     required Map<String, int> counts,
     required Map<String, RoutineSetsStats> setStats,
     required Map<String, DateTime> lastUsed,
@@ -484,17 +505,6 @@ class _RoutinesContent extends ConsumerWidget {
 
     final now = DateTime.now();
     final activeRoutineId = activeWorkout?.routineId;
-    final ordered = [...routines]
-      ..sort((a, b) {
-        final aActive = a.id == activeRoutineId ? 0 : 1;
-        final bActive = b.id == activeRoutineId ? 0 : 1;
-        if (aActive != bActive) return aActive - bActive;
-        final aLast = lastUsed[a.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final bLast = lastUsed[b.id] ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final byLast = bLast.compareTo(aLast);
-        if (byLast != 0) return byLast;
-        return b.createdAt.compareTo(a.createdAt);
-      });
     final week = weekStart(now);
     final sessionsThisWeek = history
         .where((s) => !s.endedAt.isBefore(week))
@@ -506,15 +516,16 @@ class _RoutinesContent extends ConsumerWidget {
         ? 1
         : now.difference(firstSession).inDays ~/ 7 + 1;
 
+    final reserve = HevyScrollReserve.of(context);
     return ListView(
       physics: const ClampingScrollPhysics(),
-      padding: EdgeInsets.zero,
+      padding: reserve,
       children: [
         _header(context: context, openEditor: openEditor),
         _CycleCard(
           week: cycleWeek,
           done: sessionsThisWeek,
-          goal: ordered.first.targetDays ?? 4,
+          goal: orderedRoutines.first.targetDays ?? 4,
         ),
         const SizedBox(height: 12),
         _FilterChips(
@@ -525,7 +536,6 @@ class _RoutinesContent extends ConsumerWidget {
         const SizedBox(height: 4),
         _buildRoutinesAnimatedList(
           activeRoutineId: activeRoutineId,
-          routines: ordered,
           counts: counts,
           setStats: setStats,
           lastUsed: lastUsed,
@@ -538,12 +548,11 @@ class _RoutinesContent extends ConsumerWidget {
 
   Widget _buildRoutinesAnimatedList({
     required String? activeRoutineId,
-    required List<Routine> routines,
     required Map<String, int> counts,
     required Map<String, RoutineSetsStats> setStats,
     required Map<String, DateTime> lastUsed,
   }) {
-    if (displayedRoutines.isEmpty) {
+    if (filteredRoutines.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(
@@ -557,11 +566,11 @@ class _RoutinesContent extends ConsumerWidget {
 
     return AnimatedList(
       key: listKey,
-      initialItemCount: displayedRoutines.length,
+      initialItemCount: readDisplayedRoutines().length,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index, animation) {
-        final routine = displayedRoutines[index];
+        final routine = readDisplayedRoutines()[index];
         return buildRoutineCard(
           routine: routine,
           animation: animation,

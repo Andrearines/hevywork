@@ -5,122 +5,257 @@ import 'package:flutter/services.dart';
 
 import '../theme/colors.dart';
 
-/// App Bar superior (designer.md §8.2): 64 dp + safe area, `surface` al 80 %
-/// con blur 24, marca + título de sección a la izquierda y avatar de perfil a
-/// la derecha. [onCatalogTap] añade el acceso al catálogo solo donde aplica
-/// (RF-10 de la 008: header de Entrenar).
-PreferredSize hevyAppBar(
-  BuildContext context, {
-  required String title,
-  required VoidCallback onProfileTap,
-  VoidCallback? onCatalogTap,
-}) {
-  final textTheme = Theme.of(context).textTheme;
-  final topInset = MediaQuery.of(context).padding.top;
-  final height = topInset + 64;
+const double kHevyAppBarContentHeight = 64;
+const double kHevyAppBarBlurSigma = 24;
 
-  return PreferredSize(
-    preferredSize: Size.fromHeight(height),
-    child: AnnotatedRegion<SystemUiOverlayStyle>(
+double hevyAppBarHeight(BuildContext context) =>
+    MediaQuery.paddingOf(context).top + kHevyAppBarContentHeight;
+
+EdgeInsets hevyAppBarTopPadding(BuildContext context) =>
+    EdgeInsets.only(top: hevyAppBarHeight(context));
+
+class HevyScrollReserve extends InheritedWidget {
+  const HevyScrollReserve({
+    super.key,
+    required this.insets,
+    required super.child,
+  });
+
+  final EdgeInsets insets;
+
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HevyScrollReserve>()?.insets ??
+      EdgeInsets.zero;
+
+  @override
+  bool updateShouldNotify(HevyScrollReserve oldWidget) =>
+      insets != oldWidget.insets;
+}
+
+enum HevyAppBarMode { main, secondary }
+
+class HevyAppBar extends StatelessWidget {
+  const HevyAppBar.main({
+    super.key,
+    this.onProfileTap,
+    this.onCatalogTap,
+    this.showAvatar = true,
+  }) : mode = HevyAppBarMode.main,
+       title = null,
+       subtitle = null,
+       titleStyle = null,
+       leading = null,
+       actions = const <Widget>[],
+       centerTitle = false;
+
+  const HevyAppBar.secondary({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.titleStyle,
+    this.leading,
+    this.actions = const <Widget>[],
+    this.centerTitle = false,
+  }) : mode = HevyAppBarMode.secondary,
+       onProfileTap = null,
+       onCatalogTap = null,
+       showAvatar = false;
+
+  final HevyAppBarMode mode;
+  final VoidCallback? onProfileTap;
+  final VoidCallback? onCatalogTap;
+  final bool showAvatar;
+  final String? title;
+  final String? subtitle;
+  final TextStyle? titleStyle;
+  final Widget? leading;
+  final List<Widget> actions;
+  final bool centerTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final topInset = MediaQuery.paddingOf(context).top;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ClipRect(
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          filter: ui.ImageFilter.blur(
+            sigmaX: kHevyAppBarBlurSigma,
+            sigmaY: kHevyAppBarBlurSigma,
+          ),
           child: Container(
-            height: height,
+            height: hevyAppBarHeight(context),
             color: kSurface.withValues(alpha: 0.8),
-            padding: EdgeInsets.only(top: topInset, left: 16, right: 8),
-            child: Row(
-              children: [
-                Flexible(
-                  child: Semantics(
-                    header: true,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Image.asset(
-                          'assets/images/logo.png',
-                          height: 32,
-                          width: 32,
-                          fit: BoxFit.contain,
-                          semanticLabel: 'HevyWork',
-                          key: Key('app-bar-logo'),
-                        ),
-                        SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Container(
-                            width: 1,
-                            height: 16,
-                            color: kOutlineVariant,
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            title,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.headlineSmall?.copyWith(
-                              color: kPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                if (onCatalogTap != null) ...[
-                  Semantics(
-                    label: 'Catálogo de ejercicios',
-                    button: true,
-                    child: InkWell(
-                      onTap: onCatalogTap,
-                      borderRadius: BorderRadius.circular(12),
-                      highlightColor: kSurfaceContainerHigh,
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(
-                          child: Icon(
-                            Icons.search,
-                            size: 22,
-                            color: kOnSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Semantics(
-                  label: 'Perfil',
-                  button: true,
-                  child: InkWell(
-                    onTap: onProfileTap,
-                    borderRadius: BorderRadius.circular(12),
-                    highlightColor: kSurfaceContainerHigh,
-                    child: const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: kSurfaceContainerHighest,
-                          child: Icon(
-                            Icons.person,
-                            size: 18,
-                            color: kOnSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            padding: EdgeInsets.only(top: topInset, left: 8, right: 8),
+            child: mode == HevyAppBarMode.main
+                ? _buildMain()
+                : _buildSecondary(context, textTheme),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMain() {
+    final children = <Widget>[const Spacer()];
+    if (onCatalogTap != null) {
+      children.addAll([
+        _iconAction(
+          actionKey: const Key('app-bar-catalog'),
+          label: 'Catálogo de ejercicios',
+          icon: Icons.search,
+          onTap: onCatalogTap!,
+        ),
+        const SizedBox(width: 4),
+      ]);
+    }
+    if (showAvatar && onProfileTap != null) children.add(_avatarAction());
+    return Row(children: children);
+  }
+
+  Widget _buildSecondary(BuildContext context, TextTheme textTheme) {
+    final leadingWidget =
+        leading ?? (Navigator.canPop(context) ? _backAction(context) : null);
+    final children = <Widget>[
+      ?leadingWidget,
+      Expanded(child: _titleBlock(textTheme)),
+      ...actions,
+    ];
+    return Row(children: children);
+  }
+
+  Widget _titleBlock(TextTheme textTheme) {
+    final alignment = centerTitle
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start;
+    final textAlign = centerTitle ? TextAlign.center : TextAlign.start;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: alignment,
+      children: [
+        if (subtitle != null)
+          Text(
+            subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: textAlign,
+            style: textTheme.labelSmall?.copyWith(
+              color: kOnSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.8,
+            ),
+          ),
+        Text(
+          title ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: textAlign,
+          style:
+              titleStyle ??
+              textTheme.headlineSmall?.copyWith(color: kOnSurface),
+        ),
+      ],
+    );
+  }
+
+  Widget _iconAction({
+    required Key actionKey,
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      label: label,
+      button: true,
+      child: InkWell(
+        key: actionKey,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        highlightColor: kSurfaceContainerHigh,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(child: Icon(icon, size: 22, color: kOnSurfaceVariant)),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarAction() {
+    return Semantics(
+      label: 'Perfil',
+      button: true,
+      child: InkWell(
+        key: const Key('app-bar-profile'),
+        onTap: onProfileTap,
+        borderRadius: BorderRadius.circular(12),
+        highlightColor: kSurfaceContainerHigh,
+        child: const SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: kSurfaceContainerHighest,
+              child: Icon(Icons.person, size: 18, color: kOnSurfaceVariant),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _backAction(BuildContext context) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: IconButton(
+        tooltip: 'Volver',
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+        color: kOnSurfaceVariant,
+        padding: EdgeInsets.zero,
+      ),
+    );
+  }
+}
+
+PreferredSizeWidget hevyAppBar(
+  BuildContext context, {
+  VoidCallback? onProfileTap,
+  VoidCallback? onCatalogTap,
+  bool showAvatar = true,
+}) {
+  return PreferredSize(
+    preferredSize: Size.fromHeight(hevyAppBarHeight(context)),
+    child: HevyAppBar.main(
+      onProfileTap: onProfileTap,
+      onCatalogTap: onCatalogTap,
+      showAvatar: showAvatar,
+    ),
+  );
+}
+
+PreferredSizeWidget hevySecondaryAppBar(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  TextStyle? titleStyle,
+  Widget? leading,
+  List<Widget> actions = const <Widget>[],
+  bool centerTitle = false,
+}) {
+  return PreferredSize(
+    preferredSize: Size.fromHeight(hevyAppBarHeight(context)),
+    child: HevyAppBar.secondary(
+      title: title,
+      subtitle: subtitle,
+      titleStyle: titleStyle,
+      leading: leading,
+      actions: actions,
+      centerTitle: centerTitle,
     ),
   );
 }

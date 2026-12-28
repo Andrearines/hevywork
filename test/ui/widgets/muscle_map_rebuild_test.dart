@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:hevywork/domain/providers/fatigue_providers.dart';
-
-/// Verifies that the muscle-map consumer can select fatigue data alone and
-/// stays isolated from zone and trend invalidations.
+/// Verifies that the map consumer can select fatigue alone and stays
+/// isolated from zone and trend changes.
 void main() {
   group('MuscleMapWithSkeleton rebuild optimization', () {
     final selected = StateProvider<({int fatigue, int zones, int trend})>(
@@ -22,55 +20,89 @@ void main() {
 
     tearDown(() => container.dispose());
 
-    Widget probe(ProviderListenable<int> provider) =>
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            home: _Probe(provider: provider, onBuild: () => buildCount++),
-          ),
-        );
+    Widget probe(ProviderListenable<int> provider) => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: _Probe(provider: provider, onBuild: () => buildCount++),
+      ),
+    );
 
-    testWidgets('rebuilds only when fatigue changes, not when zones change',
-        (WidgetTester tester) async {
+    testWidgets('rebuilds only when fatigue changes, not when zones change', (
+      WidgetTester tester,
+    ) async {
       final fatigue = selected.select((state) => state.fatigue);
       await tester.pumpWidget(probe(fatigue));
       await tester.pumpAndSettle();
       final initialBuildCount = buildCount;
 
-      container.read(selected.notifier).state =
-          (fatigue: 0, zones: 3, trend: 0);
+      container.read(selected.notifier).state = (
+        fatigue: 0,
+        zones: 3,
+        trend: 0,
+      );
       await tester.pumpAndSettle();
       expect(buildCount, equals(initialBuildCount));
 
-      container.read(selected.notifier).state =
-          (fatigue: 2, zones: 3, trend: 0);
+      container.read(selected.notifier).state = (
+        fatigue: 2,
+        zones: 3,
+        trend: 0,
+      );
       await tester.pumpAndSettle();
       expect(buildCount, greaterThan(initialBuildCount));
       expect(find.text('2'), findsOneWidget);
-
-      expect(fatigueHistoryProvider, isNot(volumeChartProvider));
     });
 
-    testWidgets('rebuilds only when fatigue changes, not when trend changes',
-        (WidgetTester tester) async {
+    testWidgets('rebuilds only when fatigue changes, not when trend changes', (
+      WidgetTester tester,
+    ) async {
       final fatigue = selected.select((state) => state.fatigue);
       await tester.pumpWidget(probe(fatigue));
       await tester.pumpAndSettle();
       final initialBuildCount = buildCount;
 
-      container.read(selected.notifier).state =
-          (fatigue: 0, zones: 0, trend: 4);
+      container.read(selected.notifier).state = (
+        fatigue: 0,
+        zones: 0,
+        trend: 4,
+      );
       await tester.pumpAndSettle();
       expect(buildCount, equals(initialBuildCount));
 
-      container.read(selected.notifier).state =
-          (fatigue: 1, zones: 0, trend: 4);
+      container.read(selected.notifier).state = (
+        fatigue: 1,
+        zones: 0,
+        trend: 4,
+      );
       await tester.pumpAndSettle();
       expect(buildCount, greaterThan(initialBuildCount));
       expect(find.text('1'), findsOneWidget);
+    });
 
-      expect(fatigueHistoryProvider, isNot(fatigueTrendProvider));
-      expect(fatiguePanelProvider, isNot(fatigueTrendProvider));
+    testWidgets('seleccionar zones observa solo las zonas', (
+      WidgetTester tester,
+    ) async {
+      final zones = selected.select((state) => state.zones);
+      await tester.pumpWidget(probe(zones));
+      await tester.pumpAndSettle();
+      final initialBuildCount = buildCount;
+
+      container.read(selected.notifier).state = (
+        fatigue: 5,
+        zones: 0,
+        trend: 7,
+      );
+      await tester.pumpAndSettle();
+      expect(buildCount, equals(initialBuildCount));
+
+      container.read(selected.notifier).state = (
+        fatigue: 5,
+        zones: 3,
+        trend: 7,
+      );
+      await tester.pumpAndSettle();
+      expect(buildCount, greaterThan(initialBuildCount));
+      expect(find.text('3'), findsOneWidget);
     });
   });
 }

@@ -1,5 +1,264 @@
 # Memory Log — Spec 022 / Spec 023
 
+## Roadmap Feature-Driven — AppBar, Rutinas y fatiga semanal — COMPLETADO (2026-12-21)
+
+- **Funcionalidad activa:** `F-03` — `docs/features/003-fatiga-siete-dias.md`.
+- **Historia actual:** `US-003` — *Progreso muscular semanal y siempre fresco*, **COMPLETADA**. `US-001` y `US-002` también completadas; detalle y bitácora en sus secciones más abajo.
+- **Estado:** `US-001`, `US-002` y `US-003` implementadas y verificadas. `US-003`: *el color del mapa, las series y el volumen representan solo los últimos siete días y se renuevan con nuevos datos sin reconstruir Progreso*. No hay otra historia funcional pendiente en este encargo; `F-LEGAL` permanece al final y sin trabajo solicitado.
+- **Usabilidad inmediata de US-001:** las cuatro tabs comparten una AppBar sin logo/separador/título, con avatar y lupa solo en Entrenar; el contenido scrollea bajo AppBar/navbar con padding correcto; las pushed routes conservan back, título y acciones con el mismo estilo.
+- **Archivos de plan:** `docs/features/001-app-bar-unificada.md`, `docs/features/002-rutinas-primera-carga.md`, `docs/features/003-fatiga-siete-dias.md`.
+- **Preguntas abiertas:** ninguna; no hay bloqueos técnicos ni trabajo legal en este encargo.
+
+### US-003 — COMPLETADA (2026-12-21)
+
+- **Estado:** [x] historia y T-001..T-004 terminadas; CA-001..CA-005 cubiertos. Ya se
+  puede usar: Progreso muestra fatiga, zonas y volumen de los últimos siete días y los
+  renueva al escribir una sesión sin desmontar la vista ni invalidar Providers a mano.
+- **Usabilidad inmediata:** una serie de hace más de siete días deja de aportar color,
+  series y volumen; la ventana se recalcula en cada emisión, así que una serie que cruza
+  la frontera deja de contar incluso con la vista montada en `IndexedStack`.
+- **Decisión aprobada (D-176, ejecutada):** `kFatigueWindowDays` 30 → 7, límite inclusivo
+  (`<= 7` entra; `7d + 1s` sale). Prevalece sobre la spec 007 solo en ese punto; la spec
+  no se reescribió. Se conservan modelo por roles, decaimiento, estados y escala,
+  `kWeeklyZoneWindowDays = 7`, tendencia de 14 días, peso 30/90/365, metas mensuales y
+  `ensureFresh(maxAge: 30 min)`.
+- **Arquitectura y patrones:** fuente única `fatiguePanelProvider` (un `watchFatiguePanel`)
+  y proyecciones `_panelField` para `fatigue`/`zones`/`trend`; desaparece el
+  `FutureProvider` de `weeklyZoneStats()` y la segunda suscripción a `watchFatiguePanel`.
+  Reloj resuelto por emisión (`clock?.call() ?? now ?? DateTime.now()`), con `now:` fijo
+  determinista en tests. Sin capas, modelos ni dependencias nuevas; sin migraciones.
+- **Archivos de producción:** `lib/domain/muscle_fatigue.dart` (constante y comentario),
+  `lib/data/repositories/fatigue_repository.dart` (comentarios de ventana, reloj por
+  emisión y seam `clock`), `lib/domain/providers/fatigue_providers.dart` (proyecciones),
+  `lib/ui/views/progress_view.dart` (solo comentario del panel y los dos `onRetry` →
+  `fatiguePanelProvider`; peso y metas intactos). No se tocó `main.dart`, otros
+  repositorios/providers, esquemas, specs ni goldens.
+- **Tests nuevos/actualizados:** `test/fatigue_repository_test.dart` (frontera de caché
+  7d vs 7d+1s, frontera de zonas, panel vivo y reloj móvil), `test/muscle_fatigue_test.dart`
+  (frontera de dominio), `test/domain/providers/fatigue_providers_test.dart` (nuevo:
+  fuente única, segunda emisión, loading/error, retry), `test/progress_view_test.dart`
+  (renovación sin desmontar; «Últimos 30 días» sigue presente) y los tres
+  `*_rebuild_test.dart` (identidades débiles → selectividad observable).
+- **Comandos y resultados reales:**
+  - `flutter test` en 11 suites enfocadas → **142/142, exit 0**
+    (`/tmp/opencode/us-003/focused_final.log`).
+  - `flutter test` dominio + repositorio + providers nuevos → **62/62, exit 0**
+    (`/tmp/opencode/us-003/core_tests.log`).
+  - `flutter test` tendencia/peso/metas (5 suites) → **48/48, exit 0**.
+  - `flutter test test/ui/widgets/muscle_map_skeleton_test.dart` → **12/12, exit 0**
+    (suite fuera de alcance verificada contra regresión).
+  - `dart format --output=none --set-exit-if-changed` (11 Dart) → 0 cambios;
+    `git diff --check` limpio.
+  - `flutter analyze --no-fatal-infos` → exit 1 por 46 incidencias, todas en archivos
+    ajenos a US-003 (13 `async_value_builder.dart`, 11 `provider_audit.dart`,
+    8 `catalog_view.dart`, `live_workout_providers.dart` con el `show FatiguePanel`
+    preexistente, etc.). 0 incidencias en los archivos tocados.
+  - `flutter test test/live_workout_view_test.dart --timeout 30s` → reproduce los fallos
+    preexistentes y el timeout de `pumpAndSettle`; ajeno a US-003. La línea base previa
+    al cambio (`/tmp/opencode/us-003/baseline_focused.log`) ya fallaba en
+    `muestra la tabla de series…` y colgaba en `sin repeticiones…`.
+  - `flutter test --reporter json` (suite completa): **EXIT=124** (timeout de 600 s),
+    **766 successes / 56 errors** (99 `testDone` ocultos del runner). Los 56 errores
+    son exactamente los preexistentes documentados: `routines_view_test` 18,
+    `responsive_layout_test` 14, `custom_catalog_integration_test` 7,
+    `catalog_view_test` 5, `t006_consumers_test` 3, `small_screen_layout_test` 3,
+    `profile_view_test` 2, `app_shell_test` 2, `catalog_view_pagination_test` 1 y
+    `train_view_test` 1. **0 errores en las suites de US-003.** Frente a la línea base
+    de US-002 (656/56), +110 successes y los mismos 56 errores. Evidencia:
+    `/tmp/opencode/us-003/full_suite.json` y `full_suite.err`.
+- **Decisiones nuevas:**
+  - **D-190:** los tres campos del panel se exponen como proyecciones `StreamProvider`
+    (`_panelField`) y no como providers independientes, para conservar el tipo que los
+    consumidores existentes ya overridean (`fatigueHistoryProvider` sigue siendo
+    `StreamProvider<Map<String, double>>`) y no romper `muscle_map_skeleton_test.dart`.
+    `loading` → `Stream.empty()`, `error` → `Stream.error`, `data` → `Stream.value`.
+  - **D-191:** el retry de mapa y zonas en Progreso invalida `fatiguePanelProvider`
+    (la fuente), no la proyección: invalidar una proyección no re-suscribe el stream.
+  - **D-192:** se añade `DateTime Function()? clock` a `watchFatiguePanel` como seam de
+    reloj móvil; `now:` se mantiene intacto para determinismo. Sin cambiar la firma de
+    `weeklyZoneStats` ni la de los providers.
+  - **D-193:** las aserciones de identidad entre providers en los `*_rebuild_test.dart`
+    se sustituyen por pruebas de selectividad sobre un `StateProvider` sintético y por
+    comportamiento observable de fuente única en el nuevo test de providers; no se
+    borró ningún test de `select` ni se debilitó aserción alguna.
+- **Riesgo residual:** el botón de reintento de `muscle_map.dart` (fuera de alcance)
+  invalida `fatigueHistoryProvider`; con la proyección, un error del panel se reintenta
+  desde Progreso invalidando `fatiguePanelProvider`. No se tocó `muscle_map.dart`.
+
+### US-002 — COMPLETADA (2026-12-21)
+
+- **Estado:** [x] historia y T-001..T-003 terminadas. Ya se puede usar: al abrir Rutinas con
+  cualquier rutina guardada aparecen la destacada y las secundarias en el primer frame con
+  datos; los chips, altas y borrados posteriores siguen animados. `CA-001..CA-004` cubiertos.
+- **Usabilidad inmediata:** entrada directa a Rutinas sin elegir «Todas»; el empty real
+  («Aún no tienes rutinas») y el de categoría sin coincidencias se distinguen del estado de
+  carga; reduced motion se conserva.
+- **Arquitectura y patrones:** funciones puras reutilizables (`_orderRoutines`,
+  `_filterRoutines`, `_sameRoutineIds`), estado derivado sembrado de forma síncrona en `build`,
+  `AnimatedList` con `initialItemCount` coherente desde el primer frame, diff por id acotado a
+  emisiones/filtros posteriores. Sin capas ni dependencias nuevas; providers separados intactos.
+- **Archivos de producción:** `lib/ui/views/routines_view.dart` (único; US-001 untouched en
+  AppBar/padding). Tests: `test/routines_view_test.dart` (5 nuevos con `ProviderScope` y
+  overrides). Sin tocar `animated_list_perf_test.dart`, `routines_view_rebuild_test.dart`,
+  golden, providers, repositorios, DB ni pubspec.
+- **Comandos y resultados reales:**
+  - `flutter test test/routines_view_test.dart --plain-name 'US-002'` → **5/5, exit 0**.
+  - `flutter test test/routines_view_test.dart test/ui/views/animated_list_perf_test.dart test/ui/views/routines_view_rebuild_test.dart` → **15 pasados, 18 fallidos**, idénticos a la línea base (10 pasados, 18 fallidos) más los 5 tests nuevos; los 18 fallos son `No ProviderScope found` en el arnez antiguo + golden de ese mismo archivo, preexistentes y ajenos a US-002.
+  - `dart format --set-exit-if-changed` (2 Dart tocados) → 0 cambios; `git diff --check` → limpio.
+  - `flutter analyze --no-fatal-infos` → exit 1 por 13 warnings **preexistentes** en archivos fuera de alcance; 0 incidencias en los archivos de US-002.
+  - Golden `routines_view.png`: verificado sin regenerar mediante un arnez temporal con
+    `ProviderScope` y los datos exactos de la suite; comparación de pixeles OK. El test original
+    sigue cayendo por su arnez sin `ProviderScope` (fallo preexistente demostrado en línea base).
+  - `flutter test` (suite completa): timeout de 600 s a `09:49 +661 -56` (el proceso exterior
+    recibió SIGTERM 143 al mismo límite), frente a la línea base de US-001 de `656 pasados /
+    56 fallidos`. Exactamente **+5 pasados** (los 5 tests nuevos de US-002) y **los mismos 56
+    fallos** preexistentes (`routines_view_test` 18, `responsive_layout` 14,
+    `custom_catalog_integration` 7, `catalog_view` 5, `t006_consumers` 3,
+    `small_screen_layout` 3, etc., más el cierre de stream en `tearDownAll`). 0 fallos US-002.
+    Evidencia: `/tmp/opencode/us-002/full_suite_final.log`.
+- **Decisions nuevas:**
+  - **D-187:** el diff de la lista visible se aplica de forma **síncrona durante `build`**, antes de construir el `AnimatedList`, porque un callback post-frame insertaba el item pero no lo hacía visible en el mismo ciclo de frame. No hay `setState` explícito en build ni callbacks post-frame repetidos; `insertItem`/`removeItem` son llamados imperative sobre el estado del `AnimatedList` (descendiente) y conservan las animaciones.
+  - **D-188:** `_listKey` es `GlobalKey<AnimatedListState>` (no `SliverAnimatedListState`): el tipo anterior hacía que `currentState` fuera siempre null y las animaciones de inserción/borrado no ocurrieran; corregirlo era necesario para CA-003 y no cambia la API ni el diseño.
+  - **D-189:** el estado visible se expone al contenido mediante un getter (`readDisplayedRoutines`) en lugar de un snapshot, para que el `itemBuilder` lea la lista vigente durante las animaciones y no una copia obsoleta; la decisión de empty usa la lista filtrada calculada en el mismo build, evitando empties transitorios.
+
+### US-001 — COMPLETADA (2026-12-21)
+
+- **Estado:** [x] historia y T-001..T-004 terminadas. Ya se puede usar: las cuatro tabs muestran
+  una sola AppBar sin logo/divisor/título (avatar siempre, lupa solo en Entrenar), el contenido
+  se reserva bajo la barra translúcida, la lupa abre el catálogo con back, el avatar lleva a
+  Perfil y las 17 rutas secundarias conservan back/título/acciones con el mismo componente.
+- **Arquitectura:** componente presentacional compartido por composición (`HevyAppBar.main` /
+  `HevyAppBar.secondary`) + factories `hevyAppBar` / `hevySecondaryAppBar`, con métrica única
+  (`hevyAppBarHeight`, `hevyAppBarTopPadding`, `kHevyAppBarBlurSigma = 24`). La navegación y los
+  callbacks siguen en cada pantalla; no se añadió ninguna dependencia ni capa nueva.
+- **Archivos de producción:** `lib/ui/widgets/hevy_app_bar.dart`, `lib/main.dart` (solo
+  `_openCatalog`, `MainNavigator.build` y padding/solape), `lib/ui/views/exercise_info_view.dart`
+  y 16 vistas secundarias listadas en la feature (solo AppBar/padding). Sin tocar onboarding,
+  restauración, `HevyBottomNav`, providers ni esquemas.
+- **Tests nuevos/actualizados:** `test/ui/widgets/hevy_app_bar_test.dart` (7),
+  `test/app_shell_test.dart` (4 nuevos, logo reemplazado), `test/exercise_info_view_test.dart`
+  (3 nuevos), `test/ui/views/settings/privacy_settings_test.dart` (1 nuevo).
+  `test/goldens/routine_detail.png` regenerado; `live_workout_view.png` conservado.
+- **Comandos y resultados reales:**
+  - `flutter test test/ui/widgets/hevy_app_bar_test.dart` → 7/7, exit 0.
+  - `flutter test test/app_shell_test.dart --name 'las cuatro tabs|lupa solo|el shell deja|el contenido scrollea'` → 4/4, exit 0.
+  - `flutter test test/exercise_info_view_test.dart --name 'US-001'` → 3/3, exit 0.
+  - `flutter test test/routine_detail_view_test.dart --plain-name 'golden: detalle de rutina'` → 1/1, exit 0.
+  - `flutter test test/ui/views/settings/privacy_settings_test.dart --plain-name 'Ajustes usa la AppBar compartida'` → 1/1, exit 0.
+  - `flutter test test/routine_editor_view_test.dart --plain-name 'editar y restaurar músculos'` → 1/1, exit 0.
+  - `flutter test test/past_workout_editor_view_test.dart --plain-name 'editar y restaurar músculos'` → 1/1, exit 0.
+  - `flutter test` (lote en alcance de 11 archivos) → **102/102, exit 0**.
+  - `flutter test test/small_screen_layout_test.dart test/responsive_layout_test.dart` → 17 fallos, idénticos a la línea base (3 + 14); ninguno nuevo.
+  - `flutter analyze --no-fatal-infos` → exit 0, 0 errores; warnings/infos preexistentes en archivos ajenos.
+  - `flutter test` (suite completa, ejecución final): `EXIT=124` (timeout de 600 s); 656 pasados
+    y 56 fallidos, los dos últimos por cierre de stream en `tearDownAll`
+    (`/tmp/opencode/us-001/full_suite_final.log`). Ningún test nuevo de US-001 falló;
+    los fallos son las categorías preexistentes documentadas abajo (`routines_view_test`,
+    `catalog_view_test`, `custom_catalog_integration_test`, `app_shell_test` antiguo,
+    `responsive_layout_test`, `hero_navigation_test`, `live_workout_view_test`).
+    La línea base previa al cambio también agotó los 600 s con 141 pasados/24 fallidos en el
+    subconjunto enfocado.
+    Evidencia de la línea base **antes de tocar código** en
+    `/tmp/opencode/us-001/baseline_focused_timeout.log` (141 pasados, 24 fallidos al cortar):
+    `app_shell_test.dart` y `responsive_layout_test.dart` bombean `HevyWorkApp` sin `ProviderScope`
+    (`Bad state: No ProviderScope found`), `live_workout_view_test.dart` y
+    `hero_navigation_test.dart` arrastran el mismo arnes y/o timeouts de `pumpAndSettle`.
+    Ninguno de esos fallos fue introducido por US-001.
+- **Decisions nuevas:**
+  - **D-178:** `HevyAppBar` tiene dos modos por composición; en secundario el back es automático
+    solo si `Navigator.canPop(context)`, y el caller puede aportar `leading` propio (casos con
+    guardia `_saving`/`_busy`). El `tooltip` del back es siempre «Volver» (`find.byTooltip`).
+  - **D-179:** la reserva superior se aplica **fuera** del scrollable (`Padding` en el cuerpo del
+    `Scaffold`, dentro de `SafeArea(top: false)` cuando existe), no como espaciador interno.
+    Un primer intento con padding interno permitió que `ensureVisible` situara botones
+    interactivos bajo el frosted glass y rompió suites reales (`routine_editor_view_test`,
+    `past_workout_editor_view_test`, `custom_exercise_editor_view_test`); se corrigió en
+    producción en **todas** las vistas con scroll (ficha, editors, ajustes, comparador, medidas,
+    plantillas, rutinas y ficha de ejercicio) y esas suites vuelven a pasar.
+  - **D-180:** `live_workout_view.png` no se regenera. Al actualizarlo con
+    `--update-goldens` el arnez previo (`No ProviderScope found`) generó una imagen de error
+    roja/amarilla, no una UI válida; se restauró el baseline byte a byte. `routine_detail.png`
+    sí se regeneró porque su suite pasa limpia.
+  - **D-181:** en `app_shell_test.dart` se mantiene la cobertura existente, se sustituye la
+    aserción obsoleta del logo y se añade un arnez `ProviderScope` + `MainNavigator` para los
+    tests nuevos; los tests antiguos que bombean `HevyWorkApp` directamente se dejaron intactos
+    para no ocultar su fallo preexistente.
+  - **D-182:** en `privacy_settings_test.dart` se añadió `ensureVisible` antes de pulsar
+    `delete-account-button`: el viewport de test mide 600 dp y la reserva de 64 dp de la AppBar
+    lo dejaba fuera de pantalla. La aserción y el comportamiento se conservan; es un ajuste de
+    arnez exigido por el cambio visual aprobado, no un debilitamiento del test.
+### US-001 — CORRECCIÓN TRAS REVISIÓN (iteración 1, 2026-12-21)
+
+- **Bloqueante resuelto:** la prueba de scroll ya no es un `Scaffold` sintético. Ahora usa
+  `pumpShell` → `MainNavigator` → `TrainView` real con 10 sesiones sembradas, y comprueba
+  inicio, paso bajo AppBar y navbar, y última tarjeta accesible. `test/app_shell_test.dart`
+  4/4.
+- **Mayor resuelto (CA-003):** se eliminó el `Padding` exterior al `IndexedStack`.
+  `HevyScrollReserve` (nuevo `InheritedWidget` en `hevy_app_bar.dart`, default
+  `EdgeInsets.zero`) entrega la reserva desde `MainNavigator` a los scrollables de las
+  cuatro tabs; el viewport pasa a ocupar toda la pantalla y el contenido scrollea bajo el
+  frosted glass. Reserva inferior corregida con `HevyBottomNav.bottomOffset` (20).
+  `ExerciseInfoView` y `RoutineDetailView` migraron la reserva dentro de su scrollable.
+- **D-183:** `HevyScrollReserve` es el mecanismo equivalente exigido por el revisor: mantiene
+  los goldens aislados intactos (default cero) y hace que la reserva forme parte de la
+  geometría desplazable en la app real. Se aplica a las cuatro tabs; las secundarias con
+  arneses externos no listados conservan el patrón anterior para no romperlas.
+- **D-184:** `revealBelowAppBar` en tres tests permitidos desplaza el control a la zona
+  visible tras `ensureVisible`, porque con solape real `ensureVisible` alinea con el borde
+  superior del viewport, que está bajo la AppBar. No se debilitó ninguna aserción.
+- **Verificación:** lote 11 archivos **102/102, exit 0**; shell 4/4; goldens train/progress/
+  routine_detail pasan sin regenerar; 15 fallos preexistentes inalterados; analyze 0 errores;
+  format y `git diff --check` limpios. `flutter test` completo: `EXIT=124` (timeout 600 s),
+  656 pasados y 56 fallidos, idéntico al resultado previo a la corrección
+  (`/tmp/opencode/us-001/full_suite_review1.log`); ninguna regresión nueva.
+### US-001 — CORRECCIÓN TRAS REVISIÓN (iteración 2, 2026-12-21)
+
+- **Bloqueante resuelto:** `ProgressView._newGoalBar()` dejó de estar dentro del área de la
+  navbar. Ahora es un `Positioned` fijo con `Padding(bottom: reserve.bottom)` en el `Stack`
+  de la vista; el scroll reserva `24 + 73 + reserve.bottom` al final para no tapar la última
+  sección. La prueba real sobre `MainNavigator` verifica que el CTA está por encima de
+  `navTop` y que al pulsarlo se abre `GoalEditorView`.
+- **Mayor resuelto:** `ProgressView` pasó de `Column(header, Expanded(scroll), CTA)` a un
+  único `CustomScrollView` a pantalla completa: cabecera como primer sliver con
+  `reserve.top`, secciones con su `SliverPadding` y CTA fijo superpuesto. El contenido
+  scrollea realmente bajo AppBar y navbar. `progress_empty.png` sigue pasando sin regenerar.
+- **D-185:** `_goalBarHeight = 73` (8 + 48 + 16 + borde) es la geometría del CTA usada como
+  reserva final del scroll; evita acoplar el sliver al widget superpuesto sin duplicarlo en
+  el árbol de semántica.
+- **D-186:** la cabecera de Progreso es sliver (se desplaza bajo la barra), no overlay fijo;
+  el CTA sí permanece fijo porque es la acción principal y debe estar siempre accesible.
+  US-003 queda intacta: no se tocó `_FatigueSection` ni `ensureFresh`.
+- **Verificación:** lote 11 archivos **102/102, exit 0**; shell 5/5; goldens train/progress/
+  routine_detail pasan; analyze 0 errores; format y `git diff --check` limpios; 15 fallos
+  preexistentes inalterados en suites no listadas; sin regresiones.
+- **Siguiente historia disponible (al cierre de US-001):** `US-002` (F-02, primera población
+  de Rutinas, `docs/features/002-rutinas-primera-carga.md`). **Ya ejecutada y completada**;
+  `US-003` (fatiga 7 días) continúa después.
+
+### Orden recomendado
+
+| Orden | Funcionalidad / historia | Estado y razón |
+|---|---|---|
+| 1 | **F-01 / US-001 — AppBar global y frosted navigation** | **COMPLETADA (2026-12-21).** Geometría compartida de shell y rutas fijada sin mezclarla con los fixes de safe area/padding de US-002/US-003. |
+| 2 | **F-02 / US-002 — Primera población de Rutinas** | **COMPLETADA (2026-12-21).** Población síncrona antes del primer frame con datos; animaciones, keys y reduced motion conservados; 5 tests nuevos en verde. |
+| 3 | **F-03 / US-003 — Fatiga y zonas de últimos 7 días** | **COMPLETADA (2026-12-21).** Ventana 7 días inclusiva, panel vivo compartido y reloj por emisión; 142/142 en suites enfocadas, sin regresiones nuevas. |
+| Última | **F-LEGAL — Privacidad, términos, consentimientos y publicación** | Sin trabajo solicitado ni planificación en este encargo; permanece al final y no bloquea F-01…F-03. |
+
+### Decisiones
+
+- **D-173:** la AppBar principal unificada mide 64 dp + safe area, conserva blur sigma 24/superficie translúcida y elimina logo, divisor y label de sección en las cuatro tabs. Avatar siempre; lupa solo en Entrenar y abriendo el catálogo actual. Esta aprobación sustituye las referencias visuales anteriores de cabecera solo en esos puntos.
+- **D-174:** las pantallas secundarias/pushed usan el mismo componente, altura, blur y solape, pero conservan back, título y acciones contextuales. `ExerciseInfoView` migra su context bar local; onboarding/loading/transitorios sin AppBar no reciben una artificialmente. `HevyBottomNav` ya tiene blur y no se rediseña.
+- **D-175:** Rutinas debe poblar `_displayedRoutines` antes del primer frame con datos, de modo que `AnimatedList.initialItemCount` sea correcto sin filtros ni callback post-frame; los diffs y animaciones posteriores se mantienen.
+- **D-176:** por aprobación explícita del usuario, `kFatigueWindowDays` cambia **30 → 7**. La frontera es inclusiva (`<= 7` entra; `> 7` sale). Se conservan el modelo de fatiga, la tendencia muscular de 14 días, `kWeeklyZoneWindowDays = 7`, `ensureFresh(maxAge: 30 minutos)` y las ventanas no musculares de peso/metas. Esta decisión prevalece sobre la spec 007 únicamente en la ventana de fatiga.
+- **D-177:** series/volumen dejan de depender del `FutureProvider.autoDispose` de una única llamada a `weeklyZoneStats()`: mapa, zonas y tendencia se proyectan desde `fatiguePanelProvider`/`watchFatiguePanel`. El reloj de producción se resuelve por emisión para no congelar la ventana móvil; un reloj fijo inyectado conserva determinismo en tests.
+- **D-187:** el diff de `_displayedRoutines` se aplica síncronamente en `build`, antes de construir el `AnimatedList`; sin `setState` explícito en build ni callbacks post-frame repetidos (US-002).
+- **D-188:** `_listKey` en Rutinas es `GlobalKey<AnimatedListState>`; con `SliverAnimatedListState` el `currentState` era null y no había animaciones de inserción/borrado (US-002).
+- **D-189:** el `itemBuilder` del `AnimatedList` lee el estado visible mediante un getter, no un snapshot, para evitar listas obsoletas durante animaciones; el empty se decide con la lista filtrada del mismo build (US-002).
+- **D-190:** `fatigue`/`zones`/`trend` son proyecciones `StreamProvider` del único panel; se conserva el tipo de `fatigueHistoryProvider` para no romper overrides externos (US-003).
+- **D-191:** el retry del panel se hace invalidando `fatiguePanelProvider`, no la proyección (US-003).
+- **D-192:** `watchFatiguePanel` admite un reloj inyectable por emisión sin alterar `now:` (US-003).
+- **D-193:** las pruebas de providers sustituyen identidades débiles por selectividad y fuente única observables (US-003).
+
 ## Spec 023 — v2.3.0: Animaciones, Riverpod, Notificaciones, Skeletons — PLANIFICADA (2026-12-08)
 
 - **Slug**: `023-v2.3.0-animaciones-rendimiento-sonido`

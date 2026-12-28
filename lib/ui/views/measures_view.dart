@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../domain/body_metrics.dart';
 import '../../domain/units.dart';
@@ -34,8 +36,10 @@ class _MeasuresViewState extends State<MeasuresView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Medidas'),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: 'Medidas',
         actions: [
           IconButton(
             onPressed: _addRecord,
@@ -44,29 +48,32 @@ class _MeasuresViewState extends State<MeasuresView> {
           ),
         ],
       ),
-      body: StreamBuilder<List<BodyMetric>>(
-        stream: _records,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text(
-                'No se pudieron cargar las medidas',
-                style: TextStyle(color: kOnSurfaceVariant),
-              ),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: StreamBuilder<List<BodyMetric>>(
+          stream: _records,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(
+                child: Text(
+                  'No se pudieron cargar las medidas',
+                  style: TextStyle(color: kOnSurfaceVariant),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: Text('Cargando...'));
+            }
+            final records = snapshot.data!;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                MeasuresSection(records: records),
+                MeasureEvolution(records: records),
+              ],
             );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: Text('Cargando...'));
-          }
-          final records = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              MeasuresSection(records: records),
-              MeasureEvolution(records: records),
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }

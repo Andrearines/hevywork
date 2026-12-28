@@ -20,6 +20,7 @@ import 'package:hevywork/domain/services/privacy_service.dart';
 import 'package:hevywork/ui/views/settings/delete_account_view.dart';
 import 'package:hevywork/ui/views/settings/health_data_consent_view.dart';
 import 'package:hevywork/ui/views/settings/privacy_settings_view.dart';
+import 'package:hevywork/ui/widgets/hevy_app_bar.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -305,6 +306,8 @@ void main() {
 
     await tester.pumpWidget(buildApp(db: db, engine: engine, service: service));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('delete-account-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('delete-account-button')));
     await tester.pumpAndSettle();
 
@@ -419,5 +422,28 @@ void main() {
     expect(source, contains("'custom-exercise-images'"));
     expect(source, contains("'profile-photos'"));
     expect(source.contains("req.json()"), isFalse);
+  });
+
+  testWidgets('Ajustes usa la AppBar compartida con su título', (tester) async {
+    final db = await createDb();
+    final engine = createSyncEngine(db);
+    final profile = await db.select(db.localProfiles).getSingle();
+    final consent = createConsentService(db, engine, profile.localUserId);
+    final service = PrivacyService(
+      consentService: consent,
+      markHealthDataForSuppression: () async {},
+      sendInformationalPush: (_, _) async {},
+      deleteAccountRemote: () async {},
+    );
+
+    await tester.pumpWidget(buildApp(db: db, engine: engine, service: service));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HevyAppBar), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('Privacidad'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await closeDb(tester, db);
   });
 }

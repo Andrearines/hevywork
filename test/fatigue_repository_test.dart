@@ -243,18 +243,30 @@ void main() {
     expect((await cacheAtAge(3))['pectoralis_major'], kRecoveredValue);
   });
 
-  test('las sesiones fuera de la ventana de 30 días no cuentan', () async {
-    await seedWorkout(
-      workoutId: 'w-31',
-      exerciseId: 'ex-chest',
-      endedAt: now.subtract(const Duration(days: 31)),
-      weightKg: 100,
-      reps: 10,
-    );
+  test('frontera inclusiva de 7 días en el cache de fatiga (CA-001)', () async {
+    Future<Map<String, double>> cacheAtAge(Duration age) async {
+      await db.delete(db.workoutSets).go();
+      await db.delete(db.workoutExercises).go();
+      await db.delete(db.muscleFatigue).go();
+      await db.delete(db.workouts).go();
+      await seedWorkout(
+        workoutId: 'w-edge',
+        exerciseId: 'ex-chest',
+        endedAt: now.subtract(age),
+        weightKg: 100,
+        reps: 10,
+      );
+      await repo.recalculate(now: now);
+      return readCache();
+    }
 
-    await repo.recalculate(now: now);
+    final atLimit = await cacheAtAge(const Duration(days: 7));
+    expect(atLimit.containsKey('pectoralis_major'), isTrue);
+    expect(atLimit['pectoralis_major'], kRecoveredValue);
 
-    expect(await readCache(), isEmpty);
+    final pastLimit = await cacheAtAge(const Duration(days: 7, seconds: 1));
+    expect(pastLimit.containsKey('pectoralis_major'), isFalse);
+    expect(pastLimit, isEmpty);
   });
 
   test('recalcular reemplaza el cache (sin duplicados)', () async {
@@ -448,4 +460,109 @@ void main() {
     expect(glutes.sets, 1);
     expect(glutes.weeklyVolume, 0);
   });
+
+  test('weeklyZoneStats incluye 7 días exactos y excluye 7 días + 1s '
+      '(CA-002)', () async {
+    await seedWorkout(
+      workoutId: 'w-zone-limit',
+      exerciseId: 'ex-chest',
+      endedAt: now.subtract(const Duration(days: 7)),
+      weightKg: 100,
+      reps: 10,
+    );
+    await seedWorkout(
+      workoutId: 'w-zone-past',
+      exerciseId: 'ex-quads',
+      endedAt: now.subtract(const Duration(days: 7, seconds: 1)),
+      weightKg: 80,
+      reps: 5,
+    );
+
+    final stats = await repo.weeklyZoneStats(now: now);
+    final byMuscle = {for (final zone in stats) zone.muscle: zone};
+
+    expect(byMuscle.containsKey('pectoralis_major'), isTrue);
+    expect(byMuscle['pectoralis_major']!.weeklyVolume, 1000);
+    expect(byMuscle['pectoralis_major']!.sets, 1);
+    expect(byMuscle.containsKey('quadriceps'), isFalse);
+  });
+
+  Future<void> pumpEvents() async {
+    for (var i = 0; i < 8; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  test(
+    'watchFatiguePanel emite zonas nuevas sin cerrar el stream (CA-003)',
+    () async {
+      final events = <FatiguePanel>[];
+      final subscription = repo.watchFatiguePanel(now: now).listen(events.add);
+      await pumpEvents();
+      expect(events, isNotEmpty);
+      expect(events.last.zones, isEmpty);
+
+      await seedWorkout(
+        workoutId: 'w-live',
+        exerciseId: 'ex-chest',
+        endedAt: now,
+        weightKg: 100,
+        reps: 10,
+      );
+      await pumpEvents();
+
+      expect(subscription.isPaused, isFalse);
+      expect(
+        events.last.zones.map((z) => z.muscle),
+        contains('pectoralis_major'),
+      );
+      expect(events.last.zones.single.weeklyVolume, 1000);
+      await subscription.cancel();
+    },
+  );
+
+  test(
+    'watchFatiguePanel resuelve el reloj en cada emisión (CA-004)',
+    () async {
+      DateTime clock = now;
+      await seedWorkout(
+        workoutId: 'w-clock',
+        exerciseId: 'ex-chest',
+        endedAt: now.subtract(const Duration(days: 6, hours: 23)),
+        weightKg: 100,
+        reps: 10,
+      );
+
+      final events = <FatiguePanel>[];
+      final subscription = repo
+          .watchFatiguePanel(clock: () => clock)
+          .listen(events.add);
+      await pumpEvents();
+      expect(events, isNotEmpty);
+      expect(
+        events.last.zones.map((z) => z.muscle),
+        contains('pectoralis_major'),
+      );
+
+      clock = now.add(const Duration(hours: 2));
+      await seedWorkout(
+        workoutId: 'w-clock-refresh',
+        exerciseId: 'ex-lats',
+        endedAt: now,
+        weightKg: 50,
+        reps: 10,
+      );
+      await pumpEvents();
+
+      expect(
+        events.last.zones.map((z) => z.muscle),
+        isNot(contains('pectoralis_major')),
+      );
+      expect(
+        events.last.zones.map((z) => z.muscle),
+        contains('latissimus_dorsi'),
+      );
+      await subscription.cancel();
+    },
+  );
 }

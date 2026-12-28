@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hevywork/ui/widgets/hevy_app_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hevywork/domain/providers/consent_providers.dart';
 import 'package:hevywork/domain/providers/notification_providers.dart';
@@ -91,100 +92,105 @@ class _NotificationsSettingsViewState
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: AppBar(title: const Text('Notificaciones')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Avisos de descanso',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(context, title: 'Notificaciones'),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Avisos de descanso',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Elige cómo quieres recibir el aviso cuando termine '
-                'el descanso.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.5,
+                const SizedBox(height: 8),
+                Text(
+                  'Elige cómo quieres recibir el aviso cuando termine '
+                  'el descanso.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
-              if (!osGranted) ...[
-                _PermissionNotice(onOpenSettings: _openSettings),
-                const SizedBox(height: 16),
-              ],
-              _SettingsCard(
-                children: [
-                  NotificationToggle(
-                    consentId: ConsentId.restNotifications,
-                    icon: Icons.timer_outlined,
-                    title: 'Avisos de descanso (C-05)',
-                    subtitle: 'Recibe un aviso al terminar cada descanso.',
-                    value: restGranted,
-                    enabled: osGranted,
-                    onChanged: (value) => _setToggle(
-                      id: ConsentId.restNotifications,
-                      enabled: value,
-                      restEnabled: value,
-                      soundEnabled: soundGranted,
-                      vibrationEnabled: vibrationGranted,
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  NotificationToggle(
-                    consentId: ConsentId.restSound,
-                    icon: Icons.volume_up_outlined,
-                    title: 'Sonido (C-06)',
-                    subtitle: 'Usa el sonido de alarma del sistema.',
-                    value: soundGranted,
-                    enabled: osGranted,
-                    onChanged: (value) => _setToggle(
-                      id: ConsentId.restSound,
-                      enabled: value,
-                      restEnabled: restGranted,
-                      soundEnabled: value,
-                      vibrationEnabled: vibrationGranted,
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  NotificationToggle(
-                    consentId: ConsentId.restVibration,
-                    icon: Icons.vibration,
-                    title: 'Vibración (C-07)',
-                    subtitle: 'Vibra al recibir el aviso de descanso.',
-                    value: vibrationGranted,
-                    enabled: osGranted,
-                    onChanged: (value) => _setToggle(
-                      id: ConsentId.restVibration,
-                      enabled: value,
-                      restEnabled: restGranted,
-                      soundEnabled: soundGranted,
-                      vibrationEnabled: value,
-                    ),
-                  ),
+                const SizedBox(height: 24),
+                if (!osGranted) ...[
+                  _PermissionNotice(onOpenSettings: _openSettings),
+                  const SizedBox(height: 16),
                 ],
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  key: const Key('notification-system-settings-link'),
-                  onPressed: () => _openSettings(),
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('Gestionar en ajustes del sistema'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    alignment: Alignment.centerLeft,
+                _SettingsCard(
+                  children: [
+                    NotificationToggle(
+                      consentId: ConsentId.restNotifications,
+                      icon: Icons.timer_outlined,
+                      title: 'Avisos de descanso (C-05)',
+                      subtitle: 'Recibe un aviso al terminar cada descanso.',
+                      value: restGranted,
+                      enabled: osGranted,
+                      onChanged: (value) => _setToggle(
+                        id: ConsentId.restNotifications,
+                        enabled: value,
+                        restEnabled: value,
+                        soundEnabled: soundGranted,
+                        vibrationEnabled: vibrationGranted,
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    NotificationToggle(
+                      consentId: ConsentId.restSound,
+                      icon: Icons.volume_up_outlined,
+                      title: 'Sonido (C-06)',
+                      subtitle: 'Usa el sonido de alarma del sistema.',
+                      value: soundGranted,
+                      enabled: osGranted,
+                      onChanged: (value) => _setToggle(
+                        id: ConsentId.restSound,
+                        enabled: value,
+                        restEnabled: restGranted,
+                        soundEnabled: value,
+                        vibrationEnabled: vibrationGranted,
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    NotificationToggle(
+                      consentId: ConsentId.restVibration,
+                      icon: Icons.vibration,
+                      title: 'Vibración (C-07)',
+                      subtitle: 'Vibra al recibir el aviso de descanso.',
+                      value: vibrationGranted,
+                      enabled: osGranted,
+                      onChanged: (value) => _setToggle(
+                        id: ConsentId.restVibration,
+                        enabled: value,
+                        restEnabled: restGranted,
+                        soundEnabled: soundGranted,
+                        vibrationEnabled: value,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    key: const Key('notification-system-settings-link'),
+                    onPressed: () => _openSettings(),
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Gestionar en ajustes del sistema'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      alignment: Alignment.centerLeft,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -1117,6 +1117,66 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('Progreso renueva zonas sin desmontar ni invalidar (CA-003)', (
+    tester,
+  ) async {
+    await pumpView(tester);
+    expect(
+      find.text(
+        'Termina sesiones de entrenamiento para ver qué '
+        'músculos están fatigados y cuáles están frescos.',
+      ),
+      findsOneWidget,
+    );
+
+    final profile = await (localDb.select(
+      localDb.localProfiles,
+    )..where((t) => t.id.equals(1))).getSingle();
+    final now = DateTime.now();
+    await localDb
+        .into(localDb.workouts)
+        .insert(
+          WorkoutsCompanion.insert(
+            id: 'w-live-zones',
+            localUserId: profile.localUserId,
+            startedAt: now.subtract(const Duration(hours: 1)),
+            status: const Value('finished'),
+            endedAt: Value(now),
+          ),
+        );
+    await localDb
+        .into(localDb.workoutExercises)
+        .insert(
+          WorkoutExercisesCompanion.insert(
+            id: 'we-live-zones',
+            workoutId: 'w-live-zones',
+            exerciseId: 'bench-press',
+            orderIndex: 0,
+          ),
+        );
+    await localDb
+        .into(localDb.workoutSets)
+        .insert(
+          WorkoutSetsCompanion.insert(
+            id: 'set-live-zones',
+            workoutExerciseId: 'we-live-zones',
+            orderIndex: 0,
+            weightKg: const Value(100),
+            reps: const Value(10),
+            completed: const Value(true),
+          ),
+        );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pecho'), findsWidgets);
+    expect(find.text('1 series'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
   testWidgets('golden: Progreso sin datos (T-12)', (tester) async {
     await pumpView(tester);
     await tester.pumpAndSettle();

@@ -17,7 +17,7 @@ typedef FatiguePanel = ({
 });
 
 /// Cache del mapa de fatiga (spec 007, RF-6): recalcula la fatiga por
-/// músculo canónico desde las sesiones terminadas de los últimos 30 días y
+/// músculo canónico desde las sesiones terminadas de los últimos 7 días y
 /// la guarda en `muscle_fatigue`. La UI solo lee el cache.
 class FatigueRepository {
   final AppDatabase _db;
@@ -146,8 +146,10 @@ class FatigueRepository {
   /// caché del mapa con zonas semanales y tendencia de 14 días derivadas de
   /// las series. Vuelve a emitir cuando cambian las series (workouts/sets)
   /// o cuando cambia el caché (`muscle_fatigue`).
-  Stream<FatiguePanel> watchFatiguePanel({DateTime? now}) async* {
-    final clock = now ?? DateTime.now();
+  Stream<FatiguePanel> watchFatiguePanel({
+    DateTime? now,
+    DateTime Function()? clock,
+  }) async* {
     final profile = await _profile();
     final zonesAndTrend = _db
         .select(_db.workoutSets)
@@ -176,7 +178,7 @@ class FatigueRepository {
           ),
         ])
         .watch()
-        .asyncMap((rows) => _zonesAndTrend(rows, clock));
+        .asyncMap((rows) => _zonesAndTrend(rows, now, clock));
     yield* combineLatest2(
       watchFatigue(),
       zonesAndTrend,
@@ -187,7 +189,7 @@ class FatigueRepository {
 
   /// Desglose semanal por zona (spec 008, RF-24): volumen, series y fatiga
   /// normalizada de los últimos 7 días, ordenado por volumen descendente.
-  /// Reutiliza la normalización del cache de 30 días para que el color del
+  /// Reutiliza la normalización del cache de 7 días para que el color del
   /// mapa y el estado de la fila salgan de la misma escala. Incluye la
   /// sesión `active` con fecha `endedAt ?? startedAt` (RF-5 de la 014).
   Future<List<MuscleZoneStats>> weeklyZoneStats({DateTime? now}) async {
@@ -283,9 +285,15 @@ class FatigueRepository {
 
   /// Zonas semanales y tendencia diaria para el panel (spec 014, RF-8),
   /// derivadas de las series observadas en [rows] y del caché de
-  /// `muscle_fatigue` como escala de normalización.
+  /// `muscle_fatigue` como escala de normalización. El instante se resuelve
+  /// en cada emisión para que la ventana móvil no quede congelada.
   Future<({List<MuscleZoneStats> zones, List<FatigueTrendPoint> trend})>
-  _zonesAndTrend(List<TypedResult> rows, DateTime clock) async {
+  _zonesAndTrend(
+    List<TypedResult> rows,
+    DateTime? now,
+    DateTime Function()? clock,
+  ) async {
+    final current = clock?.call() ?? now ?? DateTime.now();
     final profile = await _profile();
     final fatigueSets = _setsFromRows(rows);
     final cacheRows = await (_db.select(
@@ -297,12 +305,12 @@ class FatigueRepository {
       zones: muscleZoneStats(
         sets: fatigueSets,
         normalizedFatigue: normalized,
-        now: clock,
+        now: current,
       ),
       trend: fatigueTrend(
         sets: fatigueSets,
         days: kFatigueTrendDays,
-        now: clock,
+        now: current,
       ),
     );
   }

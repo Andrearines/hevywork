@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/hevy_app_bar.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -47,6 +50,8 @@ class ProgressView extends StatefulWidget {
 }
 
 class _ProgressViewState extends State<ProgressView> {
+  static const double _goalBarHeight = 73;
+
   late final Stream<List<Goal>> _goals;
   late final Stream<List<BodyMetric>> _records;
   late final Stream<LocalProfile> _profile;
@@ -142,88 +147,112 @@ class _ProgressViewState extends State<ProgressView> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final reserve = HevyScrollReserve.of(context);
+    return Stack(
       children: [
-        _headerRow(),
-        Expanded(
-          child: StreamBuilder<List<Goal>>(
-            stream: _goals,
-            builder: (context, goalsSnap) {
-              final goals = goalsSnap.hasData ? _sorted(goalsSnap.data!) : null;
-              return StreamBuilder<List<BodyMetric>>(
-                stream: _records,
-                builder: (context, recordsSnap) {
-                  if (goals == null && !recordsSnap.hasData) {
-                    return const Center(
-                      child: Text(
-                        'Cargando...',
-                        style: TextStyle(
-                          color: kOnSurfaceVariant,
-                          fontSize: 14,
+        Positioned.fill(
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(top: reserve.top),
+                sliver: SliverToBoxAdapter(child: _headerRow()),
+              ),
+              StreamBuilder<List<Goal>>(
+                stream: _goals,
+                builder: (context, goalsSnap) {
+                  final goals = goalsSnap.hasData
+                      ? _sorted(goalsSnap.data!)
+                      : null;
+                  return StreamBuilder<List<BodyMetric>>(
+                    stream: _records,
+                    builder: (context, recordsSnap) {
+                      if (goals == null && !recordsSnap.hasData) {
+                        return const SliverToBoxAdapter(
+                          child: Center(
+                            child: Text(
+                              'Cargando...',
+                              style: TextStyle(
+                                color: kOnSurfaceVariant,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      final records = recordsSnap.data ?? const <BodyMetric>[];
+                      final sections = <Widget>[
+                        RepaintBoundary(child: _rangeHeader()),
+                        RepaintBoundary(
+                          child: _MetricsSection(
+                            range: _range,
+                            records: records,
+                            weightGoal: goals == null
+                                ? null
+                                : _activeWeightGoal(goals),
+                            onEdit: _editRecord,
+                            onDelete: _deleteRecord,
+                          ),
                         ),
-                      ),
-                    );
-                  }
-                  final records = recordsSnap.data ?? const <BodyMetric>[];
-                  final sections = <Widget>[
-                    RepaintBoundary(child: _rangeHeader()),
-                    RepaintBoundary(
-                      child: _MetricsSection(
-                        range: _range,
-                        records: records,
-                        weightGoal: goals == null
-                            ? null
-                            : _activeWeightGoal(goals),
-                        onEdit: _editRecord,
-                        onDelete: _deleteRecord,
-                      ),
-                    ),
-                    RepaintBoundary(
-                      child: StreamBuilder<LocalProfile>(
-                        stream: _profile,
-                        builder: (context, profileSnap) => _CompositionSection(
-                          records: records,
-                          onAdd: _addRecord,
-                          sex: profileSnap.data?.sex,
-                          heightCm: profileSnap.data?.heightCm,
+                        RepaintBoundary(
+                          child: StreamBuilder<LocalProfile>(
+                            stream: _profile,
+                            builder: (context, profileSnap) =>
+                                _CompositionSection(
+                                  records: records,
+                                  onAdd: _addRecord,
+                                  sex: profileSnap.data?.sex,
+                                  heightCm: profileSnap.data?.heightCm,
+                                ),
+                          ),
                         ),
-                      ),
-                    ),
-                    RepaintBoundary(child: const _FatigueSection()),
-                    if (goals != null)
-                      ..._goalSection(goals)
-                          .map((w) => RepaintBoundary(child: w)),
-                    RepaintBoundary(child: const _MeasuresEntry()),
-                    RepaintBoundary(
-                      child: _MeasuresInline(
-                        records: records,
-                        range: _range,
-                        weightGoal: goals == null
-                            ? null
-                            : _activeWeightGoal(goals),
-                      ),
-                    ),
-                    RepaintBoundary(child: const _PhotosSection()),
-                    RepaintBoundary(child: _MeasuresHistory(records: records)),
-                  ];
+                        RepaintBoundary(child: const _FatigueSection()),
+                        if (goals != null)
+                          ..._goalSection(goals)
+                              .map((w) => RepaintBoundary(child: w)),
+                        RepaintBoundary(child: const _MeasuresEntry()),
+                        RepaintBoundary(
+                          child: _MeasuresInline(
+                            records: records,
+                            range: _range,
+                            weightGoal: goals == null
+                                ? null
+                                : _activeWeightGoal(goals),
+                          ),
+                        ),
+                        RepaintBoundary(child: const _PhotosSection()),
+                        RepaintBoundary(
+                          child: _MeasuresHistory(records: records),
+                        ),
+                      ];
 
-                  return CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      return SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          24 + _goalBarHeight + reserve.bottom,
+                        ),
                         sliver: SliverList.builder(
                           itemCount: sections.length,
                           itemBuilder: (context, index) => sections[index],
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   );
                 },
-              );
-            },
+              ),
+            ],
           ),
         ),
-        _newGoalBar(),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: reserve.bottom),
+            child: _newGoalBar(),
+          ),
+        ),
       ],
     );
   }
@@ -414,8 +443,8 @@ class _FatigueSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Use separate providers for fatigue, zones, and trend to avoid rebuilds
-    // when only one field changes (T-RIVER-03).
+    // Los tres campos son proyecciones de un único panel vivo; cada
+    // consumidor se reconstruye solo cuando cambia su propio campo.
     final fatigueAsync = ref.watch(fatigueHistoryProvider);
     final zonesAsync = ref.watch(volumeChartProvider);
     final trendAsync = ref.watch(fatigueTrendProvider);
@@ -604,7 +633,7 @@ class _MuscleMapCrossFade extends ConsumerWidget {
       height: 300,
       selected: selectedMuscle,
       onMuscleTapped: onMuscleTapped,
-      onRetry: () => ref.invalidate(fatigueHistoryProvider),
+      onRetry: () => ref.invalidate(fatiguePanelProvider),
       reservedHeight: 300,
     );
   }
@@ -633,7 +662,7 @@ class _ZoneListCrossFade extends ConsumerWidget {
       data: (zones) => _buildZoneList(zones, fatigueAsync.value ?? {}),
       skeleton: const SkeletonZoneVolumeChart(enabled: true, barCount: 6),
       errorMessage: 'Error cargando zonas',
-      onRetry: () => ref.invalidate(volumeChartProvider),
+      onRetry: () => ref.invalidate(fatiguePanelProvider),
       reservedHeight: 300,
     );
   }
@@ -2996,14 +3025,12 @@ class _PhotoViewerPageState extends State<_PhotoViewerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: kOnSurface,
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: '${_currentIndex + 1} / ${widget.photos.length}',
+        titleStyle: const TextStyle(fontSize: 14, color: kOnSurface),
         centerTitle: true,
-        title: Text(
-          '${_currentIndex + 1} / ${widget.photos.length}',
-          style: const TextStyle(fontSize: 14),
-        ),
         actions: [
           IconButton(
             tooltip: 'Eliminar foto',
@@ -3061,53 +3088,57 @@ class _PhotoComparatorPageState extends State<_PhotoComparatorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Comparar fotos')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _DateChip(
-                  label: 'Antes',
-                  date: _before,
-                  dates: widget.dates,
-                  onSelected: (date) => setState(() => _before = date),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _DateChip(
-                  label: 'Después',
-                  date: _after,
-                  dates: widget.dates,
-                  onSelected: (date) => setState(() => _after = date),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          for (final view in kPhotoViews) ...[
-            Text(
-              photoViewLabel(view).toUpperCase(),
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: kOnSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 6),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(context, title: 'Comparar fotos'),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
             Row(
               children: [
-                Expanded(child: _CompareCell(photo: _photoOf(_before, view))),
+                Expanded(
+                  child: _DateChip(
+                    label: 'Antes',
+                    date: _before,
+                    dates: widget.dates,
+                    onSelected: (date) => setState(() => _before = date),
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Expanded(child: _CompareCell(photo: _photoOf(_after, view))),
+                Expanded(
+                  child: _DateChip(
+                    label: 'Después',
+                    date: _after,
+                    dates: widget.dates,
+                    onSelected: (date) => setState(() => _after = date),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
+            for (final view in kPhotoViews) ...[
+              Text(
+                photoViewLabel(view).toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: kOnSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: _CompareCell(photo: _photoOf(_before, view))),
+                  const SizedBox(width: 8),
+                  Expanded(child: _CompareCell(photo: _photoOf(_after, view))),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

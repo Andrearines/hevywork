@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
@@ -219,9 +221,10 @@ class _GoalEditorViewState extends State<GoalEditorView> {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: kSurface,
-      appBar: AppBar(
-        backgroundColor: kSurface,
-        title: Text(widget.goal == null ? 'Nueva meta' : 'Editar meta'),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: widget.goal == null ? 'Nueva meta' : 'Editar meta',
       ),
       body: _initializing
           ? const Center(
@@ -230,33 +233,36 @@ class _GoalEditorViewState extends State<GoalEditorView> {
                 style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                Text(
-                  'Tipo',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: kOnSurfaceVariant,
+          : Padding(
+              padding: hevyAppBarTopPadding(context),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                children: [
+                  Text(
+                    'Tipo',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: kOnSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final type in _types)
-                      ChoiceChip(
-                        label: Text(_fmtType(type)),
-                        selected: _type == type,
-                        onSelected: (_) => setState(() => _type = type),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                ..._typeFields(),
-                const SizedBox(height: 20),
-                _deadlineField(),
-              ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final type in _types)
+                        ChoiceChip(
+                          label: Text(_fmtType(type)),
+                          selected: _type == type,
+                          onSelected: (_) => setState(() => _type = type),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  ..._typeFields(),
+                  const SizedBox(height: 20),
+                  _deadlineField(),
+                ],
+              ),
             ),
       bottomNavigationBar: _initializing
           ? null

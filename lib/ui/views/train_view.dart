@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/hevy_app_bar.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../data/local/database.dart';
@@ -111,8 +114,12 @@ class _TrainViewState extends State<TrainView> {
 
   @override
   Widget build(BuildContext context) {
+    final reserve = HevyScrollReserve.of(context);
     return ListView(
-      padding: const EdgeInsets.only(top: 12, bottom: 24),
+      padding: EdgeInsets.only(
+        top: 12 + reserve.top,
+        bottom: 24 + reserve.bottom,
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hevywork/ui/widgets/hevy_app_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hevywork/domain/providers/consent_providers.dart';
 import 'package:hevywork/domain/providers/privacy_providers.dart';
@@ -73,118 +74,123 @@ class _PrivacySettingsViewState extends ConsumerState<PrivacySettingsView> {
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: AppBar(title: const Text('Privacidad')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Tus datos y consentimientos',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Gestiona el tratamiento de tus datos de salud, analytics y '
-                'la eliminación de tu cuenta.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Datos de salud',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _SettingsCard(
-                children: [
-                  _FatigueMapStatus(granted: healthGranted),
-                  const Divider(height: 1),
-                  ConsentToggle(
-                    key: const Key('retirar-salud-toggle'),
-                    icon: Icons.favorite_outline,
-                    title: 'Retirar consentimiento de datos de salud',
-                    subtitle: healthGranted
-                        ? 'Consentimiento activo (C-03). Desactívalo para '
-                              'retirarlo y marcar tus datos para supresión.'
-                        : 'Consentimiento retirado. Puedes volver a activarlo.',
-                    value: healthGranted,
-                    onChanged: (value) {
-                      if (value) {
-                        _grantHealthData();
-                      } else {
-                        _openHealthDataConfirmation();
-                      }
-                    },
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(context, title: 'Privacidad'),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tus datos y consentimientos',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
                   ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Analytics',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.primary,
                 ),
-              ),
-              const SizedBox(height: 8),
-              _SettingsCard(
-                children: [
-                  ConsentToggle(
-                    key: const Key('analytics-toggle'),
-                    icon: Icons.analytics_outlined,
-                    title: 'Analytics anonimizados (C-08)',
-                    subtitle: 'Eventos de uso sin identificar tu cuenta.',
-                    value: analyticsGranted,
-                    onChanged: _setAnalytics,
+                const SizedBox(height: 8),
+                Text(
+                  'Gestiona el tratamiento de tus datos de salud, analytics y '
+                  'la eliminación de tu cuenta.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    height: 1.5,
                   ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Cuenta',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.primary,
                 ),
-              ),
-              const SizedBox(height: 8),
-              _SettingsCard(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      key: const Key('delete-account-button'),
-                      onPressed: _openDeleteAccount,
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: colorScheme.error,
-                      ),
-                      label: Text(
-                        'Eliminar cuenta',
-                        style: TextStyle(color: colorScheme.error),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        side: BorderSide(color: colorScheme.error),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                const SizedBox(height: 24),
+                Text(
+                  'Datos de salud',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: [
+                    _FatigueMapStatus(granted: healthGranted),
+                    const Divider(height: 1),
+                    ConsentToggle(
+                      key: const Key('retirar-salud-toggle'),
+                      icon: Icons.favorite_outline,
+                      title: 'Retirar consentimiento de datos de salud',
+                      subtitle: healthGranted
+                          ? 'Consentimiento activo (C-03). Desactívalo para '
+                                'retirarlo y marcar tus datos para supresión.'
+                          : 'Consentimiento retirado. Puedes volver a activarlo.',
+                      value: healthGranted,
+                      onChanged: (value) {
+                        if (value) {
+                          _grantHealthData();
+                        } else {
+                          _openHealthDataConfirmation();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Analytics',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: [
+                    ConsentToggle(
+                      key: const Key('analytics-toggle'),
+                      icon: Icons.analytics_outlined,
+                      title: 'Analytics anonimizados (C-08)',
+                      subtitle: 'Eventos de uso sin identificar tu cuenta.',
+                      value: analyticsGranted,
+                      onChanged: _setAnalytics,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Cuenta',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('delete-account-button'),
+                        onPressed: _openDeleteAccount,
+                        icon: Icon(
+                          Icons.delete_outline,
+                          color: colorScheme.error,
+                        ),
+                        label: Text(
+                          'Eliminar cuenta',
+                          style: TextStyle(color: colorScheme.error),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          side: BorderSide(color: colorScheme.error),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

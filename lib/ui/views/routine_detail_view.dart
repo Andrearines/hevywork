@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../domain/routine_overview.dart';
 import '../../domain/units.dart';
@@ -81,19 +83,14 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
 
     return Scaffold(
       backgroundColor: kSurface,
-      appBar: AppBar(
-        backgroundColor: kSurface,
-        surfaceTintColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: kOnSurface),
-        title: Text(
-          routine.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w500,
-            color: kOnSurface,
-          ),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: routine.name,
+        titleStyle: const TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w500,
+          color: kOnSurface,
         ),
         actions: [
           IconButton(
@@ -116,7 +113,12 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8 + hevyAppBarHeight(context),
+                16,
+                24,
+              ),
               itemCount: 3 + (_entries.isEmpty ? 1 : _entries.length),
               itemBuilder: (context, index) {
                 if (index == 0) {

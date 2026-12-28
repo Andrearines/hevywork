@@ -533,12 +533,13 @@ class _MainNavigatorState extends State<MainNavigator> {
   void _openCatalog() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(
-            title: const Text('Ejercicios'),
-            automaticallyImplyLeading: true,
+        builder: (context) => Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: hevySecondaryAppBar(context, title: 'Ejercicios'),
+          body: Padding(
+            padding: hevyAppBarTopPadding(context),
+            child: const CatalogView(),
           ),
-          body: const CatalogView(),
         ),
       ),
     );
@@ -551,27 +552,32 @@ class _MainNavigatorState extends State<MainNavigator> {
     final screenClass = screenClassOf(width);
     final margin = horizontalMarginOf(screenClass);
 
-    // La pill flota sobre el contenido (mockup): el cuerpo ocupa toda la
-    // pantalla y solo se reserva el hueco inferior para poder hacer scroll
-    // hasta el final sin que la pill tape la última fila (T-1).
+    final scrollReserve = EdgeInsets.only(
+      top: hevyAppBarHeight(context),
+      bottom:
+          bottomInset +
+          HevyBottomNav.bottomOffset +
+          HevyBottomNav.height +
+          bottomGap,
+    );
     final body = Stack(
       children: [
-        Padding(
-          padding: EdgeInsets.only(
-            bottom: bottomInset + HevyBottomNav.height + bottomGap,
-          ),
-          child: IndexedStack(
-            index: _currentIndex,
-            children: [
-              for (var i = 0; i < destinations.length; i++)
-                if (_visited.contains(i))
-                  TickerMode(
-                    enabled: i == _currentIndex,
-                    child: destinations[i].body,
-                  )
-                else
-                  const SizedBox.shrink(),
-            ],
+        Positioned.fill(
+          child: HevyScrollReserve(
+            insets: scrollReserve,
+            child: IndexedStack(
+              index: _currentIndex,
+              children: [
+                for (var i = 0; i < destinations.length; i++)
+                  if (_visited.contains(i))
+                    TickerMode(
+                      enabled: i == _currentIndex,
+                      child: destinations[i].body,
+                    )
+                  else
+                    const SizedBox.shrink(),
+              ],
+            ),
           ),
         ),
         Positioned(
@@ -601,9 +607,9 @@ class _MainNavigatorState extends State<MainNavigator> {
     );
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: hevyAppBar(
         context,
-        title: destinations[_currentIndex].title,
         onProfileTap: () => _goTo(3),
         onCatalogTap: _currentIndex == 0 ? _openCatalog : null,
       ),

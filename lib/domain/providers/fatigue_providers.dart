@@ -13,40 +13,44 @@ final fatigueRepositoryProvider = Provider<FatigueRepository>((ref) {
   );
 });
 
-// Provider for the fatigue history (normalized fatigue per muscle).
-// Emits AsyncValue<Map<String, double>> with loading/error/data states.
-// Lazy-loaded with autoDispose; disposed when no listeners.
-final fatigueHistoryProvider = StreamProvider.autoDispose<Map<String, double>>((
-  ref,
-) {
-  final repository = ref.watch(fatigueRepositoryProvider);
-  return repository.watchFatigue();
-});
-
-// Provider for weekly zone stats (volume, sets, fatigue per muscle zone).
-// Emits AsyncValue<List<MuscleZoneStats>> with loading/error/data states.
-// Lazy-loaded with autoDispose; disposed when no listeners.
-final volumeChartProvider = FutureProvider.autoDispose<List<MuscleZoneStats>>((
-  ref,
-) {
-  final repository = ref.watch(fatigueRepositoryProvider);
-  return repository.weeklyZoneStats();
-});
-
-// Provider for the combined fatigue panel (fatigue map + zones + trend).
-// Emits AsyncValue<FatiguePanel> with loading/error/data states.
-// Lazy-loaded with autoDispose; disposed when no listeners.
+// Unique live source: one watchFatiguePanel subscription shared by every
+// consumer of fatigue, zones and trend.
 final fatiguePanelProvider = StreamProvider.autoDispose<FatiguePanel>((ref) {
   final repository = ref.watch(fatigueRepositoryProvider);
   return repository.watchFatiguePanel();
 });
 
-// Provider for fatigue trend (14-day daily fatigue points).
-// Emits AsyncValue<List<FatigueTrendPoint>> with loading/error/data states.
-// Lazy-loaded with autoDispose; disposed when no listeners.
+// Projects one field of the panel without opening a second stream. Loading,
+// error and data states are preserved while updates keep flowing to mounted
+// consumers (IndexedStack included).
+Stream<T> _panelField<T>(
+  AsyncValue<FatiguePanel> panel,
+  T Function(FatiguePanel panel) select,
+) {
+  if (panel.isLoading) return Stream<T>.empty();
+  final error = panel.error;
+  if (error != null) return Stream<T>.error(error, panel.stackTrace);
+  final value = panel.value;
+  if (value == null) return Stream<T>.empty();
+  return Stream<T>.value(select(value));
+}
+
+final fatigueHistoryProvider = StreamProvider.autoDispose<Map<String, double>>((
+  ref,
+) {
+  return _panelField(ref.watch(fatiguePanelProvider), (panel) => panel.fatigue);
+});
+
+final volumeChartProvider = StreamProvider.autoDispose<List<MuscleZoneStats>>((
+  ref,
+) {
+  return _panelField(ref.watch(fatiguePanelProvider), (panel) => panel.zones);
+});
+
 final fatigueTrendProvider =
     StreamProvider.autoDispose<List<FatigueTrendPoint>>((ref) {
-      final repository = ref.watch(fatigueRepositoryProvider);
-      // We need to extract trend from the panel stream.
-      return repository.watchFatiguePanel().map((panel) => panel.trend);
+      return _panelField(
+        ref.watch(fatiguePanelProvider),
+        (panel) => panel.trend,
+      );
     });

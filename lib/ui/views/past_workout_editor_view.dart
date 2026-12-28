@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/units.dart';
@@ -465,75 +467,79 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: kSurface,
-      appBar: AppBar(
-        backgroundColor: kSurface,
-        title: const Text('Registrar entrenamiento pasado'),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: 'Registrar entrenamiento pasado',
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          _label(theme, 'Cuándo'),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-            label: Text(
-              '${_date.day.toString().padLeft(2, '0')}/'
-              '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
-            ),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              minimumSize: const Size.fromHeight(48),
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _pickTime,
-            icon: const Icon(Icons.schedule, size: 18),
-            label: Text(_start.format(context)),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              minimumSize: const Size.fromHeight(48),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('past-duration'),
-            controller: _durationCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Duración (min)'),
-          ),
-          const SizedBox(height: 20),
-          _label(theme, 'Ejercicios'),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _pickRoutine,
-            icon: const Icon(Icons.playlist_play, size: 18),
-            label: const Text('Elegir rutina'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _pickExercise,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Añadir ejercicio'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-          ),
-          if (_drafts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 16),
-              child: Text(
-                'Añade los ejercicios que hiciste ese día: elige una rutina '
-                'o búscalos en el catálogo.',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: [
+            _label(theme, 'Cuándo'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _pickDate,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(
+                '${_date.day.toString().padLeft(2, '0')}/'
+                '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+              ),
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                minimumSize: const Size.fromHeight(48),
               ),
             ),
-          for (final draft in _drafts) _draftTile(draft),
-        ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _pickTime,
+              icon: const Icon(Icons.schedule, size: 18),
+              label: Text(_start.format(context)),
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('past-duration'),
+              controller: _durationCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Duración (min)'),
+            ),
+            const SizedBox(height: 20),
+            _label(theme, 'Ejercicios'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _pickRoutine,
+              icon: const Icon(Icons.playlist_play, size: 18),
+              label: const Text('Elegir rutina'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _pickExercise,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Añadir ejercicio'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            if (_drafts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text(
+                  'Añade los ejercicios que hiciste ese día: elige una rutina '
+                  'o búscalos en el catálogo.',
+                  style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
+                ),
+              ),
+            for (final draft in _drafts) _draftTile(draft),
+          ],
+        ),
       ),
       bottomNavigationBar: Container(
         width: double.infinity,

@@ -3,8 +3,8 @@
 
 import 'dart:math' as math;
 
-/// Ventana de cálculo de fatiga: 30 días de historial (NFR de la 007).
-const int kFatigueWindowDays = 30;
+/// Ventana de cálculo de fatiga: 7 días de historial (aprobación 2026-12-21).
+const int kFatigueWindowDays = 7;
 
 /// Tabla de equivalencias del vocabulario `secondary_muscles` (y de los
 /// nombres no normalizados del dataset): cada valor se mapea a un ID canónico

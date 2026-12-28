@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../app/theme/palette.dart' as palette;
 import '../../data/local/database.dart';
 import '../../data/repositories/catalog_repository.dart';
@@ -226,15 +228,24 @@ class _ExerciseMuscleEditorViewState extends State<ExerciseMuscleEditorView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: palette.kSurface,
-      appBar: AppBar(
-        title: const Text('Editar músculos'),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: 'Editar músculos',
         leading: IconButton(
           tooltip: 'Volver',
           onPressed: _busy ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
         ),
       ),
-      body: SafeArea(bottom: false, child: _buildBody()),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Padding(
+          padding: hevyAppBarTopPadding(context),
+          child: _buildBody(),
+        ),
+      ),
       bottomNavigationBar: _loading || _loadError != null
           ? null
           : SafeArea(

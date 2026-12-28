@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/data/local/database.dart';
 import 'package:hevywork/data/repositories/catalog_repository.dart';
+import 'package:hevywork/data/repositories/custom_exercise_repository.dart';
 import 'package:hevywork/data/repositories/gif_cache.dart';
 
 import 'dart:typed_data';
@@ -16,6 +17,7 @@ import 'package:hevywork/main.dart';
 import 'package:hevywork/ui/unit_system_scope.dart';
 import 'package:hevywork/ui/views/exercise_info_view.dart';
 import 'package:hevywork/ui/widgets/exercise_progress_chart.dart';
+import 'package:hevywork/ui/widgets/hevy_app_bar.dart';
 
 typedef SeedSet = ({
   String setType,
@@ -166,6 +168,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
   }
 
+  Future<void> revealBelowAppBar(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 8 && tester.getTopLeft(finder).dy < 72; i++) {
+      final scrollable = find
+          .ancestor(of: finder, matching: find.byType(Scrollable))
+          .first;
+      await tester.drag(scrollable, const Offset(0, 100));
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<Exercise> insertExercise(String id, String name) {
     return db
         .into(db.exercises)
@@ -272,7 +286,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await pumpView(tester);
 
-    await tester.ensureVisible(find.text('EN'));
+    await revealBelowAppBar(tester, find.text('EN'));
     await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
 
@@ -619,11 +633,11 @@ void main() {
       }
 
       await pumpView(tester, target: target);
-      await tester.ensureVisible(find.text('Volumen'));
+      await revealBelowAppBar(tester, find.text('Volumen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Volumen'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Todo'));
+      await revealBelowAppBar(tester, find.text('Todo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todo'));
       await tester.pumpAndSettle();
@@ -898,5 +912,111 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await unmount(tester);
+  });
+
+  group('US-001 — AppBar compartida en la ficha', () {
+    testWidgets('usa la barra compartida sin context bar duplicada', (
+      tester,
+    ) async {
+      await pumpView(tester);
+
+      expect(find.byType(HevyAppBar), findsOneWidget);
+      expect(find.text('BASE DE DATOS'), findsOneWidget);
+      expect(find.text('Detalle de Ejercicio'), findsOneWidget);
+      expect(find.byTooltip('Volver'), findsOneWidget);
+      expect(find.byKey(const Key('custom-edit')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('BASE DE DATOS'),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('volver de la ficha hace pop de la ruta', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                key: const Key('push-info'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ExerciseInfoView(
+                      exercise: exercise,
+                      database: db,
+                      workoutRepository: WorkoutRepository(db),
+                    ),
+                  ),
+                ),
+                child: const Text('Abrir ficha'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('push-info')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseInfoView), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseInfoView), findsNothing);
+      expect(find.byKey(const Key('push-info')), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('el ejercicio personalizado conserva la acción de edición', (
+      tester,
+    ) async {
+      final profile = await db.select(db.localProfiles).getSingle();
+      final custom = await db
+          .into(db.exercises)
+          .insertReturning(
+            ExercisesCompanion.insert(
+              id: 'custom-us001',
+              name: 'Press propio',
+              bodyPart: 'chest',
+              equipment: 'dumbbell',
+              target: 'pectorals',
+              muscleGroup: 'pecho',
+              origin: const Value('custom'),
+              localUserId: Value(profile.localUserId),
+              imageUploadStatus: const Value('none'),
+              updatedAt: Value(DateTime(2026, 12, 20)),
+            ),
+          );
+
+      final repository = CustomExerciseRepository(db);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExerciseInfoView(
+            exercise: custom,
+            database: db,
+            workoutRepository: WorkoutRepository(db),
+            customExerciseRepository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final edit = tester.widget<IconButton>(
+        find.byKey(const Key('custom-edit')),
+      );
+      expect(edit.onPressed, isNotNull);
+      expect(edit.tooltip, 'Editar ejercicio');
+      expect(find.byTooltip('Editar ejercicio'), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const Key('custom-edit'))).width,
+        greaterThanOrEqualTo(48),
+      );
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
   });
 }

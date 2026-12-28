@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../data/repositories/body_metric_repository.dart';
 import '../../domain/body_composition.dart';
@@ -228,109 +230,119 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: kSurface,
-      appBar: AppBar(
-        backgroundColor: kSurface,
-        title: Text(
-          widget.record == null ? 'Nuevo registro' : 'Editar registro',
-        ),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: widget.record == null ? 'Nuevo registro' : 'Editar registro',
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          Text(
-            'Fecha',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: [
+            Text(
+              'Fecha',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-            label: Text(
-              '${_date.day.toString().padLeft(2, '0')}/'
-              '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _pickDate,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(
+                '${_date.day.toString().padLeft(2, '0')}/'
+                '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+              ),
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                minimumSize: const Size.fromHeight(48),
+              ),
             ),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              minimumSize: const Size.fromHeight(48),
+            const SizedBox(height: 20),
+            Text(
+              'Peso',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Peso',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _weightCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Peso (${weightUnitOf(_unitSystem)})',
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Composición',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _fatCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: '% de grasa'),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _leanCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Masa magra (${weightUnitOf(_unitSystem)}) · opcional',
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Medidas',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _unitSystem == 'imperial' ? 'En pulgadas.' : 'En centímetros.',
-            style: const TextStyle(color: kOnSurfaceVariant, fontSize: 13),
-          ),
-          const SizedBox(height: 8),
-          for (final id in kBodyMeasures) ...[
+            const SizedBox(height: 8),
             TextField(
-              controller: _measureCtrls[id],
+              controller: _weightCtrl,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: '${measureLabel(id)} (${lengthUnitOf(_unitSystem)})',
+                labelText: 'Peso (${weightUnitOf(_unitSystem)})',
               ),
             ),
-            if (id != kBodyMeasures.last) const SizedBox(height: 8),
-          ],
-          const SizedBox(height: 20),
-          Text(
-            'Notas',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
+            const SizedBox(height: 20),
+            Text(
+              'Composición',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _notesCtrl,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Notas'),
-          ),
-        ],
+            const SizedBox(height: 8),
+            TextField(
+              controller: _fatCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: '% de grasa'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _leanCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText:
+                    'Masa magra (${weightUnitOf(_unitSystem)}) · opcional',
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Medidas',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _unitSystem == 'imperial' ? 'En pulgadas.' : 'En centímetros.',
+              style: const TextStyle(color: kOnSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            for (final id in kBodyMeasures) ...[
+              TextField(
+                controller: _measureCtrls[id],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      '${measureLabel(id)} (${lengthUnitOf(_unitSystem)})',
+                ),
+              ),
+              if (id != kBodyMeasures.last) const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 20),
+            Text(
+              'Notas',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: kOnSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _notesCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Notas'),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: Container(
         width: double.infinity,

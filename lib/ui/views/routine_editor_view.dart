@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/hevy_app_bar.dart';
+
 import '../../data/local/database.dart';
 import '../../data/repositories/routine_repository.dart';
 import '../../data/repositories/catalog_repository.dart';
@@ -438,98 +440,104 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
 
     return Scaffold(
       backgroundColor: kSurface,
-      appBar: AppBar(
-        backgroundColor: kSurface,
-        title: Text(widget.routine == null ? 'Nueva rutina' : 'Editar rutina'),
+      extendBodyBehindAppBar: true,
+      appBar: hevySecondaryAppBar(
+        context,
+        title: widget.routine == null ? 'Nueva rutina' : 'Editar rutina',
       ),
-      body: _loading
-          ? const Center(
-              child: Text(
-                'Cargando rutina...',
-                style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-              ),
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Column(
-                    children: [
-                      TextField(
-                        key: const Key('routine-name'),
-                        controller: _nameCtrl,
-                        decoration: const InputDecoration(labelText: 'Nombre'),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _descCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Descripción (opcional)',
-                        ),
-                      ),
-                    ],
-                  ),
+      body: Padding(
+        padding: hevyAppBarTopPadding(context),
+        child: _loading
+            ? const Center(
+                child: Text(
+                  'Cargando rutina...',
+                  style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
                 ),
-                _planningSection(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Row(
-                    children: [
-                      Text(
-                        'EJERCICIOS',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: kOnSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${_drafts.length}',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: kPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _drafts.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Añade ejercicios a tu rutina',
-                            style: TextStyle(
-                              color: kOnSurfaceVariant,
-                              fontSize: 14,
-                            ),
-                          ),
-                        )
-                      : ReorderableListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          buildDefaultDragHandles: false,
-                          onReorderItem: _onReorder,
-                          itemCount: _drafts.length,
-                          itemBuilder: (context, index) => _draftTile(
-                            _drafts[index],
-                            index,
-                            key: ValueKey(_drafts[index].key),
+              )
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Column(
+                      children: [
+                        TextField(
+                          key: const Key('routine-name'),
+                          controller: _nameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre',
                           ),
                         ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      onPressed: _pickExercise,
-                      icon: const Icon(Icons.add, size: 20),
-                      label: const Text('Añadir ejercicio'),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _descCtrl,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Descripción (opcional)',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                _saveBar(),
-              ],
-            ),
+                  _planningSection(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          'EJERCICIOS',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: kOnSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${_drafts.length}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: kPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: _drafts.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Añade ejercicios a tu rutina',
+                              style: TextStyle(
+                                color: kOnSurfaceVariant,
+                                fontSize: 14,
+                              ),
+                            ),
+                          )
+                        : ReorderableListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            buildDefaultDragHandles: false,
+                            onReorderItem: _onReorder,
+                            itemCount: _drafts.length,
+                            itemBuilder: (context, index) => _draftTile(
+                              _drafts[index],
+                              index,
+                              key: ValueKey(_drafts[index].key),
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: _pickExercise,
+                        icon: const Icon(Icons.add, size: 20),
+                        label: const Text('Añadir ejercicio'),
+                      ),
+                    ),
+                  ),
+                  _saveBar(),
+                ],
+              ),
+      ),
     );
   }
 

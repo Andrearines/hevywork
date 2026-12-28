@@ -624,5 +624,33 @@ void main() {
       expect(byMuscle['biceps']!.weeklyVolume, 500);
       expect(byMuscle['biceps']!.sets, 1);
     });
+
+    test('frontera de zona inclusiva: 7 días entra, 7 días + 1s sale', () {
+      final stats = muscleZoneStats(
+        now: now,
+        normalizedFatigue: const {},
+        sets: [
+          (
+            endedAt: now.subtract(const Duration(days: 7)),
+            volume: 1000,
+            setType: 'normal',
+            target: 'quads',
+            secondaryMuscles: const [],
+          ),
+          (
+            endedAt: now.subtract(const Duration(days: 7, seconds: 1)),
+            volume: 500,
+            setType: 'normal',
+            target: 'biceps',
+            secondaryMuscles: const [],
+          ),
+        ],
+      );
+
+      expect(stats, hasLength(1));
+      expect(stats.single.muscle, 'quadriceps');
+      expect(stats.single.weeklyVolume, 1000);
+      expect(stats.single.sets, 1);
+    });
   });
 }

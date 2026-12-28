@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/hevy_app_bar.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -361,10 +364,9 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
     if (workout == null) return;
     const legacyKey = RestNotificationService.legacyKey;
     final legacyPhase = _restOf(workout).phaseAt(now);
-    final legacyPreviouslyDone = _lastRestPhases[legacyKey] ==
-        RestTimerPhase.done;
-    if (legacyPhase == RestTimerPhase.done &&
-        !legacyPreviouslyDone) {
+    final legacyPreviouslyDone =
+        _lastRestPhases[legacyKey] == RestTimerPhase.done;
+    if (legacyPhase == RestTimerPhase.done && !legacyPreviouslyDone) {
       _managedRestKeys.add(legacyKey);
       unawaited(_restNotifier.cancel());
       unawaited(_restNotifier.alertNow());
@@ -850,123 +852,126 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
 
         return Scaffold(
           backgroundColor: kSurface,
+          extendBodyBehindAppBar: true,
+          appBar: hevySecondaryAppBar(context, title: 'Entrenar'),
+          body: Padding(
+            padding: hevyAppBarTopPadding(context),
+            child:
+                StreamBuilder<
+                  List<({WorkoutExercise item, Exercise exercise})>
+                >(
+                  stream: _exercises,
 
-          appBar: AppBar(
-            backgroundColor: kSurface,
+                  builder: (context, exercisesSnapshot) {
+                    // Update exercises loading state
 
-            title: const Text('Entrenar'),
-          ),
+                    final exercisesLoading =
+                        exercisesSnapshot.connectionState ==
+                            ConnectionState.waiting ||
+                        exercisesSnapshot.connectionState ==
+                            ConnectionState.none;
 
-          body:
-              StreamBuilder<List<({WorkoutExercise item, Exercise exercise})>>(
-                stream: _exercises,
+                    if (_exercisesLoading.value != exercisesLoading) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!_disposed) {
+                          _exercisesLoading.value = exercisesLoading;
+                        }
+                      });
+                    }
 
-                builder: (context, exercisesSnapshot) {
-                  // Update exercises loading state
+                    if (!exercisesSnapshot.hasData) {
+                      // Build skeleton content for cross-fade
 
-                  final exercisesLoading =
-                      exercisesSnapshot.connectionState ==
-                          ConnectionState.waiting ||
-                      exercisesSnapshot.connectionState == ConnectionState.none;
+                      return _buildSkeletonContent();
+                    }
 
-                  if (_exercisesLoading.value != exercisesLoading) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!_disposed) {
-                        _exercisesLoading.value = exercisesLoading;
-                      }
-                    });
-                  }
+                    final entries = exercisesSnapshot.data!;
 
-                  if (!exercisesSnapshot.hasData) {
-                    // Build skeleton content for cross-fade
+                    _currentEntries = entries;
 
-                    return _buildSkeletonContent();
-                  }
+                    return StreamBuilder<List<WorkoutSet>>(
+                      stream: _sets,
 
-                  final entries = exercisesSnapshot.data!;
+                      builder: (context, setsSnapshot) {
+                        // Update sets loading state
 
-                  _currentEntries = entries;
+                        final setsLoading =
+                            setsSnapshot.connectionState ==
+                                ConnectionState.waiting ||
+                            setsSnapshot.connectionState ==
+                                ConnectionState.none;
 
-                  return StreamBuilder<List<WorkoutSet>>(
-                    stream: _sets,
+                        if (_setsLoading.value != setsLoading) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!_disposed) _setsLoading.value = setsLoading;
+                          });
+                        }
 
-                    builder: (context, setsSnapshot) {
-                      // Update sets loading state
+                        if (setsSnapshot.hasError) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!_disposed)
+                              _setsError.value = setsSnapshot.error;
+                          });
+                        }
 
-                      final setsLoading =
-                          setsSnapshot.connectionState ==
-                              ConnectionState.waiting ||
-                          setsSnapshot.connectionState == ConnectionState.none;
+                        return StreamBuilder<FatiguePanel>(
+                          stream: _fatiguePanel,
 
-                      if (_setsLoading.value != setsLoading) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!_disposed) _setsLoading.value = setsLoading;
-                        });
-                      }
+                          builder: (context, fatigueSnap) {
+                            // Update fatigue loading state
 
-                      if (setsSnapshot.hasError) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!_disposed) _setsError.value = setsSnapshot.error;
-                        });
-                      }
+                            final fatigueLoading =
+                                fatigueSnap.connectionState ==
+                                    ConnectionState.waiting ||
+                                fatigueSnap.connectionState ==
+                                    ConnectionState.none;
 
-                      return StreamBuilder<FatiguePanel>(
-                        stream: _fatiguePanel,
+                            if (_fatigueLoading.value != fatigueLoading) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!_disposed) {
+                                  _fatigueLoading.value = fatigueLoading;
+                                }
+                              });
+                            }
 
-                        builder: (context, fatigueSnap) {
-                          // Update fatigue loading state
+                            if (fatigueSnap.hasError) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!_disposed) {
+                                  _fatigueError.value = fatigueSnap.error;
+                                }
+                              });
+                            }
 
-                          final fatigueLoading =
-                              fatigueSnap.connectionState ==
-                                  ConnectionState.waiting ||
-                              fatigueSnap.connectionState ==
-                                  ConnectionState.none;
+                            if (setsLoading || fatigueLoading) {
+                              return _buildSkeletonContent();
+                            }
 
-                          if (_fatigueLoading.value != fatigueLoading) {
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (!_disposed) {
-                                _fatigueLoading.value = fatigueLoading;
-                              }
-                            });
-                          }
+                            if (setsSnapshot.hasError || fatigueSnap.hasError) {
+                              return ErrorPlaceholder(
+                                message: 'Error cargando la sesión',
 
-                          if (fatigueSnap.hasError) {
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (!_disposed) {
-                                _fatigueError.value = fatigueSnap.error;
-                              }
-                            });
-                          }
+                                onRetry: setsSnapshot.hasError
+                                    ? _retrySets
+                                    : _retryFatigue,
+                              );
+                            }
 
-                          if (setsLoading || fatigueLoading) {
-                            return _buildSkeletonContent();
-                          }
+                            return _buildWorkoutContent(
+                              workout: workout,
 
-                          if (setsSnapshot.hasError || fatigueSnap.hasError) {
-                            return ErrorPlaceholder(
-                              message: 'Error cargando la sesión',
+                              entries: entries,
 
-                              onRetry: setsSnapshot.hasError
-                                  ? _retrySets
-                                  : _retryFatigue,
+                              setsSnapshot: setsSnapshot,
+
+                              fatigueSnap: fatigueSnap,
                             );
-                          }
-
-                          return _buildWorkoutContent(
-                            workout: workout,
-
-                            entries: entries,
-
-                            setsSnapshot: setsSnapshot,
-
-                            fatigueSnap: fatigueSnap,
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+          ),
         );
       },
     );
@@ -1723,9 +1728,7 @@ Widget _nameHero({
   required String tag,
   required bool enabled,
   required Widget child,
-}) => enabled
-    ? ExerciseHero(tag: tag, child: child)
-    : child;
+}) => enabled ? ExerciseHero(tag: tag, child: child) : child;
 
 class _ExerciseCard extends StatefulWidget {
   final WorkoutExercise item;
@@ -2350,12 +2353,7 @@ class _EditableSetRow extends StatefulWidget {
   final int number;
   final PreviousSet? previous;
   final Future<void> Function(double weightKg, int reps, int rir) onConfirm;
-  final Future<void> Function(
-    String setId,
-    double weightKg,
-    int reps,
-    int rir,
-  )?
+  final Future<void> Function(String setId, double weightKg, int reps, int rir)?
   onConfirmDraft;
   final Future<String?> Function(
     String? setId,

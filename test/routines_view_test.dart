@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/app/theme/app_theme.dart';
 import 'package:hevywork/data/local/database.dart';
@@ -10,6 +13,7 @@ import 'package:hevywork/data/repositories/routine_repository.dart';
 import 'package:hevywork/data/repositories/template_repository.dart';
 import 'package:hevywork/data/repositories/workout_repository.dart';
 import 'package:hevywork/data/sync/sync_engine.dart';
+import 'package:hevywork/domain/providers/routine_providers.dart';
 import 'package:hevywork/main.dart';
 import 'package:hevywork/ui/views/live_workout_view.dart';
 import 'package:hevywork/ui/views/routine_detail_view.dart';
@@ -666,4 +670,178 @@ void main() {
 
     await unmount(tester);
   }, tags: ['golden']);
+
+  Widget viewWithProviders({
+    required Stream<List<Routine>> routines,
+    required Stream<Map<String, int>> counts,
+    required Stream<Map<String, RoutineSetsStats>> setStats,
+    required Stream<Map<String, DateTime>> lastUsed,
+    required Stream<List<({RoutineExercise item, Exercise exercise})>> catalog,
+    required Stream<Workout?> activeWorkout,
+    required Stream<List<WorkoutSummary>> history,
+  }) {
+    return ProviderScope(
+      overrides: [
+        routinesProvider.overrideWith((ref) => routines),
+        exerciseCountsProvider.overrideWith((ref) => counts),
+        routineSetsStatsProvider.overrideWith((ref) => setStats),
+        routineLastUsedProvider.overrideWith((ref) => lastUsed),
+        routineCatalogProvider.overrideWith((ref) => catalog),
+        activeWorkoutProvider.overrideWith((ref) => activeWorkout),
+        workoutHistoryProvider.overrideWith((ref) => history),
+        routineRepositoryProvider.overrideWithValue(routineRepository),
+        workoutRepositoryProvider.overrideWithValue(workoutRepository),
+      ],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(body: RoutinesView()),
+      ),
+    );
+  }
+
+  Future<void> pumpViewWithProviders(
+    WidgetTester tester, {
+    required List<Routine> routines,
+  }) async {
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      viewWithProviders(
+        routines: Stream.value(routines),
+        counts: Stream.value(const {}),
+        setStats: Stream.value(const {}),
+        lastUsed: Stream.value(const {}),
+        catalog: Stream.value(const []),
+        activeWorkout: Stream<Workout?>.value(null),
+        history: Stream.value(const []),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  testWidgets(
+    'US-002 CA-001: las rutinas son visibles en el primer frame con datos',
+    (tester) async {
+      final first = await createRoutine(name: 'Tren superior');
+      final second = await createRoutine(name: 'Piernas');
+      await pumpViewWithProviders(tester, routines: [first, second]);
+
+      expect(find.text('Tren superior'), findsOneWidget);
+      expect(find.byKey(ValueKey('routine-card-${first.id}')), findsOneWidget);
+      expect(find.text('Piernas'), findsOneWidget);
+      expect(find.byKey(ValueKey('routine-card-${second.id}')), findsOneWidget);
+      expect(find.text('No hay rutinas en esta categoría'), findsNothing);
+      expect(find.text('Aún no tienes rutinas'), findsNothing);
+    },
+  );
+
+  testWidgets('US-002 CA-002: sin rutinas se invita a crear la primera', (
+    tester,
+  ) async {
+    await pumpViewWithProviders(tester, routines: const []);
+
+    expect(find.text('Aún no tienes rutinas'), findsOneWidget);
+    expect(find.text('No hay rutinas en esta categoría'), findsNothing);
+  });
+
+  testWidgets(
+    'US-002 CA-002: una categoría sin coincidencias muestra su empty propio',
+    (tester) async {
+      final routine = await createRoutine(
+        name: 'Fuerza total',
+        category: 'PPL',
+      );
+      await pumpViewWithProviders(tester, routines: [routine]);
+
+      expect(find.text('Fuerza total'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('routine-filter-fuerza')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('No hay rutinas en esta categoría'), findsOneWidget);
+      expect(find.text('Fuerza total'), findsNothing);
+      expect(find.text('Aún no tienes rutinas'), findsNothing);
+    },
+  );
+
+  testWidgets('US-002 CA-003: el diff por id inserta y borra sin duplicados', (
+    tester,
+  ) async {
+    final controller = StreamController<List<Routine>>();
+    addTearDown(controller.close);
+    final first = await createRoutine(name: 'Original');
+    controller.add([first]);
+
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      viewWithProviders(
+        routines: controller.stream,
+        counts: Stream.value(const {}),
+        setStats: Stream.value(const {}),
+        lastUsed: Stream.value(const {}),
+        catalog: Stream.value(const []),
+        activeWorkout: Stream<Workout?>.value(null),
+        history: Stream.value(const []),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Original'), findsOneWidget);
+
+    final second = await createRoutine(name: 'Rutina nueva');
+    controller.add([first, second]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Original'), findsOneWidget);
+    expect(find.text('Rutina nueva'), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('animated-routine-${second.id}')),
+      findsOneWidget,
+    );
+
+    controller.add([second]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Original'), findsNothing);
+    expect(find.text('Rutina nueva'), findsOneWidget);
+    expect(find.byKey(ValueKey('animated-routine-${first.id}')), findsNothing);
+  });
+
+  testWidgets('US-002 CA-004: reduced motion mantiene la lista visible', (
+    tester,
+  ) async {
+    final routine = await createRoutine(name: 'Sin movimiento');
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: viewWithProviders(
+          routines: Stream.value([routine]),
+          counts: Stream.value(const {}),
+          setStats: Stream.value(const {}),
+          lastUsed: Stream.value(const {}),
+          catalog: Stream.value(const []),
+          activeWorkout: Stream<Workout?>.value(null),
+          history: Stream.value(const []),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Sin movimiento'), findsOneWidget);
+    expect(find.text('No hay rutinas en esta categoría'), findsNothing);
+  });
 }

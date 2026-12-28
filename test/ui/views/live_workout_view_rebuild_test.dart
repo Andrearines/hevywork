@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:hevywork/domain/providers/fatigue_providers.dart';
 import 'package:hevywork/domain/providers/live_workout_providers.dart';
 
 /// Verifies that consumers of live-workout providers can select a single
@@ -23,55 +22,58 @@ void main() {
 
     tearDown(() => container.dispose());
 
-    Widget probe(ProviderListenable<int> provider) =>
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            home: _Probe(provider: provider, onBuild: () => buildCount++),
-          ),
-        );
+    Widget probe(ProviderListenable<int> provider) => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: _Probe(provider: provider, onBuild: () => buildCount++),
+      ),
+    );
 
-    testWidgets('rebuilds only when rest timer changes, not when sets change',
-        (WidgetTester tester) async {
+    testWidgets('rebuilds only when rest timer changes, not when sets change', (
+      WidgetTester tester,
+    ) async {
       final restTimer = selected.select((state) => state.sets);
       await tester.pumpWidget(probe(restTimer));
       await tester.pumpAndSettle();
       final initialBuildCount = buildCount;
 
-      container.read(selected.notifier).state =
-          (sets: 0, fatigue: 1, zones: 0);
+      container.read(selected.notifier).state = (sets: 0, fatigue: 1, zones: 0);
       await tester.pumpAndSettle();
       expect(buildCount, equals(initialBuildCount));
 
-      container.read(selected.notifier).state =
-          (sets: 1, fatigue: 1, zones: 0);
+      container.read(selected.notifier).state = (sets: 1, fatigue: 1, zones: 0);
       await tester.pumpAndSettle();
       expect(buildCount, greaterThan(initialBuildCount));
       expect(find.text('1'), findsOneWidget);
 
-      expect(workoutRestTimerProvider('w'), isNot(liveWorkoutSetsProvider('w')));
-      expect(exerciseRestTimerProvider('e'), isNot(liveWorkoutSetsProvider('w')));
+      expect(
+        workoutRestTimerProvider('w'),
+        isNot(liveWorkoutSetsProvider('w')),
+      );
+      expect(
+        exerciseRestTimerProvider('e'),
+        isNot(liveWorkoutSetsProvider('w')),
+      );
     });
 
-    testWidgets('rebuilds only when fatigue changes, not when zones change',
-        (WidgetTester tester) async {
+    testWidgets('rebuilds only when fatigue changes, not when zones change', (
+      WidgetTester tester,
+    ) async {
       final fatigue = selected.select((state) => state.fatigue);
       await tester.pumpWidget(probe(fatigue));
       await tester.pumpAndSettle();
       final initialBuildCount = buildCount;
 
-      container.read(selected.notifier).state =
-          (sets: 2, fatigue: 0, zones: 3);
+      container.read(selected.notifier).state = (sets: 2, fatigue: 0, zones: 3);
       await tester.pumpAndSettle();
       expect(buildCount, equals(initialBuildCount));
 
-      container.read(selected.notifier).state =
-          (sets: 2, fatigue: 4, zones: 3);
+      container.read(selected.notifier).state = (sets: 2, fatigue: 4, zones: 3);
       await tester.pumpAndSettle();
       expect(buildCount, greaterThan(initialBuildCount));
       expect(find.text('4'), findsOneWidget);
 
-      expect(fatigueHistoryProvider, isNot(volumeChartProvider));
+      expect(container.read(selected.select((s) => s.zones)), 3);
       expect(liveFatiguePanelProvider, isNot(liveWorkoutSetsProvider('w')));
     });
   });
