@@ -21,6 +21,8 @@ import '../../domain/providers/fatigue_providers.dart';
 import '../../domain/units.dart';
 import '../../domain/weight_progress.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/animated_list_item.dart';
@@ -51,7 +53,7 @@ class ProgressView extends StatefulWidget {
 }
 
 class _ProgressViewState extends State<ProgressView> {
-  static const double _goalBarHeight = 73;
+  static const double _fabSize = 56;
 
   late final Stream<List<Goal>> _goals;
   late final Stream<List<BodyMetric>> _records;
@@ -149,14 +151,25 @@ class _ProgressViewState extends State<ProgressView> {
   @override
   Widget build(BuildContext context) {
     final reserve = HevyScrollReserve.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final sizeClass = windowSizeClassOf(width);
+    final margin = adaptiveMarginOf(sizeClass);
+    final gutter = adaptiveGutterOf(sizeClass);
+    final isWide = sizeClass != WindowSizeClass.compact;
+
     return Stack(
       children: [
         Positioned.fill(
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: EdgeInsets.only(top: reserve.top),
-                sliver: SliverToBoxAdapter(child: _headerRow()),
+                padding: EdgeInsets.fromLTRB(margin, reserve.top, margin, 0),
+                sliver: SliverToBoxAdapter(
+                  child: ResponsiveContainer(
+                    mode: ResponsiveWidthMode.workspace,
+                    child: _headerRow(),
+                  ),
+                ),
               ),
               StreamBuilder<List<Goal>>(
                 stream: _goals,
@@ -170,72 +183,133 @@ class _ProgressViewState extends State<ProgressView> {
                       if (goals == null && !recordsSnap.hasData) {
                         return const SliverToBoxAdapter(
                           child: Center(
-                            child: Text(
-                              'Cargando...',
-                              style: TextStyle(
-                                color: kOnSurfaceVariant,
-                                fontSize: 14,
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text(
+                                'Cargando...',
+                                style: TextStyle(
+                                  color: kOnSurfaceVariant,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
                           ),
                         );
                       }
                       final records = recordsSnap.data ?? const <BodyMetric>[];
-                      final sections = <Widget>[
-                        RepaintBoundary(child: _rangeHeader()),
-                        RepaintBoundary(
-                          child: _MetricsSection(
-                            range: _range,
-                            records: records,
-                            weightGoal: goals == null
-                                ? null
-                                : _activeWeightGoal(goals),
-                            onEdit: _editRecord,
-                            onDelete: _deleteRecord,
-                          ),
+                      final metricsCard = RepaintBoundary(
+                        child: _MetricsSection(
+                          range: _range,
+                          records: records,
+                          weightGoal: goals == null
+                              ? null
+                              : _activeWeightGoal(goals),
+                          onEdit: _editRecord,
+                          onDelete: _deleteRecord,
                         ),
-                        RepaintBoundary(
-                          child: StreamBuilder<LocalProfile>(
-                            stream: _profile,
-                            builder: (context, profileSnap) =>
-                                _CompositionSection(
-                                  records: records,
-                                  onAdd: _addRecord,
-                                  sex: profileSnap.data?.sex,
-                                  heightCm: profileSnap.data?.heightCm,
+                      );
+                      final compositionCard = RepaintBoundary(
+                        child: StreamBuilder<LocalProfile>(
+                          stream: _profile,
+                          builder: (context, profileSnap) =>
+                              _CompositionSection(
+                                records: records,
+                                onAdd: _addRecord,
+                                sex: profileSnap.data?.sex,
+                                heightCm: profileSnap.data?.heightCm,
+                              ),
+                        ),
+                      );
+                      final fatigueCard = const RepaintBoundary(
+                        child: _FatigueSection(),
+                      );
+                      final goalsColumn = goals == null
+                          ? const SizedBox.shrink()
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: _goalSection(goals)
+                                  .map((w) => RepaintBoundary(child: w))
+                                  .toList(),
+                            );
+                      final measuresBlock = Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const RepaintBoundary(child: _MeasuresEntry()),
+                          RepaintBoundary(
+                            child: _MeasuresInline(
+                              records: records,
+                              range: _range,
+                              weightGoal: goals == null
+                                  ? null
+                                  : _activeWeightGoal(goals),
+                            ),
+                          ),
+                        ],
+                      );
+
+                      final bottomPadding =
+                          reserve.bottom + _fabSize + (isWide ? 32 : 24);
+
+                      final content = isWide
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                RepaintBoundary(child: _rangeHeader()),
+                                SizedBox(height: gutter),
+                                ResponsiveTwoPane(
+                                  breakpoint: kMediumBreakpoint,
+                                  gutter: gutter,
+                                  primary: metricsCard,
+                                  secondary: compositionCard,
                                 ),
-                          ),
-                        ),
-                        RepaintBoundary(child: const _FatigueSection()),
-                        if (goals != null)
-                          ..._goalSection(goals)
-                              .map((w) => RepaintBoundary(child: w)),
-                        RepaintBoundary(child: const _MeasuresEntry()),
-                        RepaintBoundary(
-                          child: _MeasuresInline(
-                            records: records,
-                            range: _range,
-                            weightGoal: goals == null
-                                ? null
-                                : _activeWeightGoal(goals),
-                          ),
-                        ),
-                        RepaintBoundary(child: const _PhotosSection()),
-                        RepaintBoundary(
-                          child: _MeasuresHistory(records: records),
-                        ),
-                      ];
+                                SizedBox(height: gutter),
+                                fatigueCard,
+                                SizedBox(height: gutter),
+                                if (goals != null)
+                                  ResponsiveTwoPane(
+                                    breakpoint: kMediumBreakpoint,
+                                    gutter: gutter,
+                                    primary: goalsColumn,
+                                    secondary: measuresBlock,
+                                  )
+                                else
+                                  measuresBlock,
+                                SizedBox(height: gutter),
+                                const RepaintBoundary(child: _PhotosSection()),
+                                SizedBox(height: gutter),
+                                RepaintBoundary(
+                                  child: _MeasuresHistory(records: records),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                RepaintBoundary(child: _rangeHeader()),
+                                metricsCard,
+                                compositionCard,
+                                fatigueCard,
+                                if (goals != null) goalsColumn,
+                                measuresBlock,
+                                const RepaintBoundary(child: _PhotosSection()),
+                                RepaintBoundary(
+                                  child: _MeasuresHistory(records: records),
+                                ),
+                              ],
+                            );
 
                       return SliverPadding(
                         padding: EdgeInsets.fromLTRB(
-                          16,
+                          margin,
                           0,
-                          16,
-                          24 + _goalBarHeight + reserve.bottom,
+                          margin,
+                          bottomPadding,
                         ),
-                        sliver: SliverList.builder(
-                          itemCount: sections.length,
-                          itemBuilder: (context, index) => sections[index],
+                        sliver: SliverToBoxAdapter(
+                          child: ResponsiveContainer(
+                            mode: ResponsiveWidthMode.workspace,
+                            child: content,
+                          ),
                         ),
                       );
                     },
@@ -246,13 +320,9 @@ class _ProgressViewState extends State<ProgressView> {
           ),
         ),
         Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: reserve.bottom),
-            child: _newGoalBar(),
-          ),
+          right: isWide ? 24 : 16,
+          bottom: isWide ? 24 : reserve.bottom + 8,
+          child: _newGoalFab(),
         ),
       ],
     );
@@ -261,13 +331,14 @@ class _ProgressViewState extends State<ProgressView> {
   Widget _headerRow() {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
       child: Row(
         children: [
           Text(
             'Mis metas',
             style: theme.textTheme.labelLarge?.copyWith(
               color: kOnSurfaceVariant,
+              letterSpacing: 0.6,
             ),
           ),
         ],
@@ -275,20 +346,24 @@ class _ProgressViewState extends State<ProgressView> {
     );
   }
 
-  Widget _newGoalBar() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      decoration: const BoxDecoration(
-        color: kSurface,
-        border: Border(top: BorderSide(color: kSurfaceContainerHighest)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: ElevatedButton.icon(
+  Widget _newGoalFab() {
+    return Semantics(
+      button: true,
+      label: 'Nueva meta',
+      child: Tooltip(
+        message: 'Nueva meta',
+        child: FloatingActionButton(
+          key: const Key('progress-new-goal-fab'),
           onPressed: () => _openEditor(),
-          icon: const Icon(Icons.add, size: 20),
-          label: const Text('Nueva meta'),
+          elevation: 0,
+          focusElevation: 0,
+          hoverElevation: 0,
+          highlightElevation: 0,
+          disabledElevation: 0,
+          backgroundColor: kPrimary,
+          foregroundColor: kOnPrimary,
+          shape: const CircleBorder(),
+          child: const Icon(Icons.add, size: 26),
         ),
       ),
     );
@@ -553,12 +628,11 @@ class _FatigueContent extends ConsumerWidget {
       _selectedMuscleProvider.select((String? value) => value),
     );
 
-    return Column(
+    final mapPane = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _ZoneLegend(count: kCanonicalMuscles.length),
         const SizedBox(height: 12),
-        // MuscleMap with skeleton while fatigue is loading
         _MuscleMapCrossFade(
           fatigueAsync: fatigueAsync,
           showBack: showBack,
@@ -582,25 +656,32 @@ class _FatigueContent extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        // Zone list with skeleton while zones are loading
-        _ZoneListCrossFade(
-          zonesAsync: zonesAsync,
-          fatigueAsync: fatigueAsync,
-          showBack: showBack,
-          selectedMuscle: selectedMuscle,
-          onMuscleSelected: (muscle) {
-            ref.read(_selectedMuscleProvider.notifier).state = muscle;
-            if (kBackCanonicals.contains(muscle) &&
-                !kFrontCanonicals.contains(muscle)) {
-              ref.read(_showBackProvider.notifier).state = true;
-            } else if (kFrontCanonicals.contains(muscle) &&
-                !kBackCanonicals.contains(muscle)) {
-              ref.read(_showBackProvider.notifier).state = false;
-            }
-          },
-        ),
       ],
+    );
+
+    final zonesPane = _ZoneListCrossFade(
+      zonesAsync: zonesAsync,
+      fatigueAsync: fatigueAsync,
+      showBack: showBack,
+      selectedMuscle: selectedMuscle,
+      onMuscleSelected: (muscle) {
+        ref.read(_selectedMuscleProvider.notifier).state = muscle;
+        if (kBackCanonicals.contains(muscle) &&
+            !kFrontCanonicals.contains(muscle)) {
+          ref.read(_showBackProvider.notifier).state = true;
+        } else if (kFrontCanonicals.contains(muscle) &&
+            !kBackCanonicals.contains(muscle)) {
+          ref.read(_showBackProvider.notifier).state = false;
+        }
+      },
+    );
+
+    return ResponsiveTwoPane(
+      breakpoint: 720,
+      primaryFlex: 5,
+      secondaryFlex: 6,
+      primary: mapPane,
+      secondary: zonesPane,
     );
   }
 }

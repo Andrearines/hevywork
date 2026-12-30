@@ -4,6 +4,7 @@ import '../widgets/hevy_app_bar.dart';
 
 import '../../data/repositories/template_repository.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 
 /// Detalle de una plantilla (spec 010, H1/H2): metadata, desglose de días y
@@ -79,7 +80,9 @@ class _TemplateDetailViewState extends State<TemplateDetailView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: _loading
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: _loading
             ? const Center(
                 child: Text(
                   'Cargando plantilla...',
@@ -135,6 +138,7 @@ class _TemplateDetailViewState extends State<TemplateDetailView> {
                   ],
                 ],
               ),
+        ),
       ),
       bottomNavigationBar: _loading || detail == null
           ? null

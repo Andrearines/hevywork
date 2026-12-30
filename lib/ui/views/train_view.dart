@@ -11,6 +11,8 @@ import '../../domain/profile_stats.dart';
 import '../../domain/training_calendar.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/pill_toggle.dart';
@@ -115,14 +117,15 @@ class _TrainViewState extends State<TrainView> {
   @override
   Widget build(BuildContext context) {
     final reserve = HevyScrollReserve.of(context);
-    return ListView(
-      padding: EdgeInsets.only(
-        top: 12 + reserve.top,
-        bottom: 24 + reserve.bottom,
-      ),
+    final width = MediaQuery.sizeOf(context).width;
+    final sizeClass = windowSizeClassOf(width);
+    final margin = adaptiveMarginOf(sizeClass);
+
+    final topControls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: margin),
           child: PillToggle<TrainMode>(
             expand: true,
             selected: _mode,
@@ -148,7 +151,7 @@ class _TrainViewState extends State<TrainView> {
             final active = snapshot.data;
             if (active == null) return const SizedBox.shrink();
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: margin),
               child: _ActiveSessionCard(
                 workout: active,
                 now: _timeNow(),
@@ -157,34 +160,52 @@ class _TrainViewState extends State<TrainView> {
             );
           },
         ),
-        if (_mode == TrainMode.register) ...[
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _NewSessionCard(onStart: _startNewSession),
+      ],
+    );
+
+    return ListView(
+      padding: EdgeInsets.only(
+        top: 12 + reserve.top,
+        bottom: 24 + reserve.bottom,
+      ),
+      children: [
+        ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              topControls,
+              if (_mode == TrainMode.register) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: margin),
+                  child: _NewSessionCard(onStart: _startNewSession),
+                ),
+              ] else ...[
+                StreamBuilder<List<Routine>>(
+                  stream: routineRepository.watchRoutines(),
+                  builder: (context, routineSnapshot) {
+                    final routines = routineSnapshot.data ?? const <Routine>[];
+                    return StreamBuilder<ProfileStats>(
+                      stream: _stats,
+                      builder: (context, statsSnapshot) {
+                        return StreamBuilder<List<WorkoutSummary>>(
+                          stream: _history,
+                          builder: (context, snapshot) => _buildHistory(
+                            context,
+                            snapshot.data ?? const <WorkoutSummary>[],
+                            routines,
+                            _prCounts(statsSnapshot.data),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
+            ],
           ),
-        ] else ...[
-          StreamBuilder<List<Routine>>(
-            stream: routineRepository.watchRoutines(),
-            builder: (context, routineSnapshot) {
-              final routines = routineSnapshot.data ?? const <Routine>[];
-              return StreamBuilder<ProfileStats>(
-                stream: _stats,
-                builder: (context, statsSnapshot) {
-                  return StreamBuilder<List<WorkoutSummary>>(
-                    stream: _history,
-                    builder: (context, snapshot) => _buildHistory(
-                      context,
-                      snapshot.data ?? const <WorkoutSummary>[],
-                      routines,
-                      _prCounts(statsSnapshot.data),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ],
+        ),
       ],
     );
   }
@@ -203,7 +224,7 @@ class _TrainViewState extends State<TrainView> {
             for (final summary in history)
               if (summary.routineId == _routineFilter) summary,
           ];
-    return Column(
+    final calendarPane = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _MonthSelector(
@@ -227,6 +248,11 @@ class _TrainViewState extends State<TrainView> {
         ),
         _StreakBanner(history: history, now: now),
         _MetricsCluster(history: history, now: now),
+      ],
+    );
+    final feedPane = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         _RecentSessionsHeader(count: feed.length),
         if (history.isEmpty)
           _EmptyHistory()
@@ -254,6 +280,14 @@ class _TrainViewState extends State<TrainView> {
             ),
         const _PastSessionCta(),
       ],
+    );
+    return ResponsiveTwoPane(
+      breakpoint: kExpandedBreakpoint,
+      primaryFlex: 5,
+      secondaryFlex: 6,
+      verticalSpacing: 0,
+      primary: calendarPane,
+      secondary: feedPane,
     );
   }
 

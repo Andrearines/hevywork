@@ -406,9 +406,19 @@ extension DesignTokensExt on BuildContext {
 
   // Screen classification
   ScreenClass get screenClass => screenClassOf(MediaQuery.sizeOf(this).width);
+  WindowSizeClass get windowSizeClass =>
+      windowSizeClassOf(MediaQuery.sizeOf(this).width);
   bool get isTablet => screenClass == ScreenClass.tablet;
   bool get isPhone => screenClass == ScreenClass.phone;
+  bool get isCompact => windowSizeClass == WindowSizeClass.compact;
+  bool get isMedium => windowSizeClass == WindowSizeClass.medium;
+  bool get isExpanded => windowSizeClass == WindowSizeClass.expanded;
+  bool get isLarge => windowSizeClass == WindowSizeClass.large;
+  bool get useNavRail => isMedium;
+  bool get useSideNav => isExpanded || isLarge;
   double get horizontalMargin => horizontalMarginOf(screenClass);
+  double get adaptiveMargin => adaptiveMarginOf(windowSizeClass);
   double get gridGutter => gutterOf(screenClass);
+  double get adaptiveGutter => adaptiveGutterOf(windowSizeClass);
   double get contentMaxWidth => isTablet ? DesignTokens.contentMaxWidth : double.infinity;
 }

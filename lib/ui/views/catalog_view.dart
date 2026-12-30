@@ -13,6 +13,7 @@ import '../../domain/exercise_filter.dart';
 import '../../domain/providers/catalog_providers.dart';
 import '../../domain/providers/routine_providers.dart'
     show activeWorkoutProvider, workoutRepositoryProvider;
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../widgets/common/index.dart';
 import '../widgets/exercise_filter_bar.dart';
@@ -152,8 +153,10 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
       )),
     );
 
-    return Column(
-      children: [
+    return ResponsiveContainer(
+      mode: ResponsiveWidthMode.workspace,
+      child: Column(
+        children: [
         activeWorkoutAsync.when(
           data: (active) => Padding(
             padding: const EdgeInsets.all(16.0),
@@ -241,6 +244,7 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
           ),
         ),
       ],
+      ),
     );
   }
 

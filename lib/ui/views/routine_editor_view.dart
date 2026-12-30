@@ -8,6 +8,7 @@ import '../../data/repositories/catalog_repository.dart';
 import '../../domain/progression.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
@@ -447,7 +448,9 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: _loading
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.reading,
+          child: _loading
             ? const Center(
                 child: Text(
                   'Cargando rutina...',
@@ -537,6 +540,7 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
                   _saveBar(),
                 ],
               ),
+        ),
       ),
     );
   }

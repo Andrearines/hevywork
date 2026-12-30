@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../layout/responsive_layout.dart';
 import '../widgets/hevy_app_bar.dart';
 
 import '../../app/theme/palette.dart' as palette;
@@ -243,7 +244,10 @@ class _ExerciseMuscleEditorViewState extends State<ExerciseMuscleEditorView> {
         bottom: false,
         child: Padding(
           padding: hevyAppBarTopPadding(context),
-          child: _buildBody(),
+          child: ResponsiveContainer(
+            mode: ResponsiveWidthMode.reading,
+            child: _buildBody(),
+          ),
         ),
       ),
       bottomNavigationBar: _loading || _loadError != null

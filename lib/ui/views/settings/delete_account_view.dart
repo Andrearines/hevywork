@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hevywork/ui/layout/responsive_layout.dart';
 import 'package:hevywork/ui/widgets/hevy_app_bar.dart';
 import 'package:hevywork/domain/services/privacy_service.dart';
 
@@ -68,7 +69,9 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
         padding: hevyAppBarTopPadding(context),
         child: SafeArea(
           top: false,
-          child: SingleChildScrollView(
+          child: ResponsiveContainer(
+            mode: ResponsiveWidthMode.reading,
+            child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,6 +159,7 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
                 ),
               ],
             ),
+          ),
           ),
         ),
       ),

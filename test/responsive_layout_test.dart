@@ -82,7 +82,7 @@ void main() {
     // Each width is tested with text scale 1.0 (the HevyWorkApp builder
     // clamps textScaler to 1.0-1.3, ensuring layout independence from
     // system text scaling).
-    final testWidths = [320, 360, 375, 412, 768, 1024, 1366];
+    final testWidths = [320, 360, 375, 412, 600, 768, 900, 1024, 1200, 1366];
 
     for (final widthDp in testWidths) {
       testWidgets('width=$widthDp dp — no render exceptions', (tester) async {

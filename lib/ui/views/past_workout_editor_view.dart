@@ -6,6 +6,7 @@ import '../../data/local/database.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
@@ -474,7 +475,9 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: ListView(
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.reading,
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             _label(theme, 'Cuándo'),
@@ -539,6 +542,7 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
               ),
             for (final draft in _drafts) _draftTile(draft),
           ],
+        ),
         ),
       ),
       bottomNavigationBar: Container(

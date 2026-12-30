@@ -46,6 +46,7 @@ import 'ui/views/profile_view.dart';
 import 'ui/views/progress_view.dart';
 import 'ui/views/routines_view.dart';
 import 'ui/views/train_view.dart';
+import 'ui/widgets/hevy_adaptive_nav.dart';
 import 'ui/widgets/hevy_app_bar.dart';
 import 'ui/widgets/hevy_bottom_nav.dart';
 
@@ -554,73 +555,85 @@ class _MainNavigatorState extends State<MainNavigator> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    final width = MediaQuery.of(context).size.width;
-    final screenClass = screenClassOf(width);
-    final margin = horizontalMarginOf(screenClass);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final width = MediaQuery.sizeOf(context).width;
+    final sizeClass = windowSizeClassOf(width);
 
-    final scrollReserve = EdgeInsets.only(
-      top: hevyAppBarHeight(context),
-      bottom:
-          bottomInset +
-          HevyBottomNav.bottomOffset +
-          HevyBottomNav.height +
-          bottomGap,
-    );
-    final body = Stack(
+    final pages = IndexedStack(
+      index: _currentIndex,
       children: [
-        Positioned.fill(
-          child: HevyScrollReserve(
-            insets: scrollReserve,
-            child: IndexedStack(
-              index: _currentIndex,
-              children: [
-                for (var i = 0; i < destinations.length; i++)
-                  if (_visited.contains(i))
-                    TickerMode(
-                      enabled: i == _currentIndex,
-                      child: destinations[i].body,
-                    )
-                  else
-                    const SizedBox.shrink(),
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: HevyBottomNav(currentIndex: _currentIndex, onTap: _goTo),
-        ),
+        for (var i = 0; i < destinations.length; i++)
+          if (_visited.contains(i))
+            TickerMode(
+              enabled: i == _currentIndex,
+              child: destinations[i].body,
+            )
+          else
+            const SizedBox.shrink(),
       ],
     );
 
-    // Aplica margins/Constrained según screenClass (D-025):
-    // phone: margen 16 dp, contenido fluido
-    // tablet: contenido centrado máximo 640 dp
-    final content = Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: screenClass == ScreenClass.tablet
-              ? kContentMaxWidth
-              : double.infinity,
+    if (sizeClass == WindowSizeClass.compact) {
+      final scrollReserve = EdgeInsets.only(
+        top: hevyAppBarHeight(context),
+        bottom:
+            bottomInset +
+            HevyBottomNav.bottomOffset +
+            HevyBottomNav.height +
+            bottomGap,
+      );
+      return Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: hevyAppBar(
+          context,
+          onProfileTap: () => _goTo(3),
+          onCatalogTap: _currentIndex == 0 ? _openCatalog : null,
         ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: margin),
-          child: body,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: HevyScrollReserve(insets: scrollReserve, child: pages),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: HevyBottomNav(currentIndex: _currentIndex, onTap: _goTo),
+            ),
+          ],
         ),
-      ),
+      );
+    }
+
+    final wideScrollReserve = EdgeInsets.only(
+      top: topInset + 16,
+      bottom: bottomInset + 24,
     );
+    final nav = sizeClass == WindowSizeClass.medium
+        ? HevyNavigationRail(
+            currentIndex: _currentIndex,
+            onTap: _goTo,
+            onCatalogTap: _openCatalog,
+          )
+        : HevySideNavigation(
+            currentIndex: _currentIndex,
+            onTap: _goTo,
+            onCatalogTap: _openCatalog,
+          );
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: hevyAppBar(
-        context,
-        onProfileTap: () => _goTo(3),
-        onCatalogTap: _currentIndex == 0 ? _openCatalog : null,
+      body: Row(
+        children: [
+          nav,
+          Expanded(
+            child: HevyScrollReserve(
+              insets: wideScrollReserve,
+              child: pages,
+            ),
+          ),
+        ],
       ),
-      body: content,
     );
   }
 }

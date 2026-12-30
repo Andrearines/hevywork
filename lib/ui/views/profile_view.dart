@@ -20,6 +20,8 @@ import '../../domain/profile_stats.dart';
 import '../../domain/services/auth_service.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/capped_scroll.dart';
@@ -482,13 +484,13 @@ class _ProfileViewState extends State<ProfileView> {
   @override
   Widget build(BuildContext context) {
     final reserve = HevyScrollReserve.of(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8 + reserve.top,
-        16,
-        32 + reserve.bottom,
-      ),
+    final width = MediaQuery.sizeOf(context).width;
+    final sizeClass = windowSizeClassOf(width);
+    final margin = adaptiveMarginOf(sizeClass);
+    final gutter = adaptiveGutterOf(sizeClass);
+
+    final primaryColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Header(
           profile: _profile,
@@ -496,9 +498,38 @@ class _ProfileViewState extends State<ProfileView> {
           onEditName: _editName,
           onPickAvatar: _pickAvatar,
         ),
-        const SectionHeader(title: 'Objetivos'),
-        _Goals(goals: _goals),
-        _Records(profile: _profile, stats: _stats),
+        SizedBox(height: gutter),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: kSurfaceContainer,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: kSurfaceContainerHighest),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(title: 'Objetivos'),
+              _Goals(goals: _goals),
+            ],
+          ),
+        ),
+        SizedBox(height: gutter),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: kSurfaceContainer,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: kSurfaceContainerHighest),
+          ),
+          child: _Records(profile: _profile, stats: _stats),
+        ),
+      ],
+    );
+
+    final secondaryColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const SectionHeader(title: 'Configuración de Atleta'),
         _Settings(
           profile: _profile,
@@ -511,6 +542,29 @@ class _ProfileViewState extends State<ProfileView> {
           onPickHeight: _pickHeight,
           onOpenDevices: _openDevices,
           onOpenNotifications: _openNotifications,
+        ),
+      ],
+    );
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        margin,
+        reserve.top + 8,
+        margin,
+        reserve.bottom + 32,
+      ),
+      children: [
+        ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: ResponsiveTwoPane(
+            breakpoint: kMediumBreakpoint + 160,
+            primaryFlex: 5,
+            secondaryFlex: 6,
+            gutter: gutter,
+            verticalSpacing: gutter,
+            primary: primaryColumn,
+            secondary: secondaryColumn,
+          ),
         ),
       ],
     );
@@ -544,65 +598,116 @@ class _Header extends StatelessWidget {
             final level = athleteLevel(
               statsSnapshot.data?.finishedSessions ?? 0,
             );
-            return Row(
-              children: [
-                Semantics(
-                  button: true,
-                  label: 'Cambiar foto de perfil',
-                  child: GestureDetector(
-                    onTap: onPickAvatar,
-                    child: CircleAvatar(
-                      radius: 32,
-                      backgroundColor: kSurfaceContainerHigh,
-                      child: avatarUrl == null || avatarUrl.isEmpty
-                          ? const Icon(Icons.person, size: 32)
-                          : ClipOval(
-                              child: CachedNetworkImage(
-                                imageUrl: avatarUrl,
-                                key: const ValueKey('profile-avatar'),
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => const Icon(Icons.person, size: 32),
-                                errorWidget: (context, url, error) => const Icon(Icons.person, size: 32),
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            return Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: kSurfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kSurfaceContainerHighest),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      GestureDetector(
-                        onTap: () => onEditName(displayName),
-                        child: Row(
+                      Semantics(
+                        button: true,
+                        label: 'Cambiar foto de perfil',
+                        child: GestureDetector(
+                          onTap: onPickAvatar,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                radius: 32,
+                                backgroundColor: kSurfaceContainerHigh,
+                                child: avatarUrl == null || avatarUrl.isEmpty
+                                    ? const Icon(Icons.person, size: 32)
+                                    : ClipOval(
+                                        child: CachedNetworkImage(
+                                          imageUrl: avatarUrl,
+                                          key: const ValueKey('profile-avatar'),
+                                          width: 64,
+                                          height: 64,
+                                          fit: BoxFit.cover,
+                                          placeholder: (context, url) =>
+                                              const Icon(
+                                                Icons.person,
+                                                size: 32,
+                                              ),
+                                          errorWidget: (context, url, error) =>
+                                              const Icon(
+                                                Icons.person,
+                                                size: 32,
+                                              ),
+                                        ),
+                                      ),
+                              ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: BoxDecoration(
+                                    color: kSurfaceContainerHighest,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: kSurfaceContainer,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 12,
+                                    color: kOnSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Flexible(
-                              child: Text(
-                                displayName ?? 'Atleta',
-                                style: textTheme.headlineSmall,
-                                overflow: TextOverflow.ellipsis,
+                            GestureDetector(
+                              onTap: () => onEditName(displayName),
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      displayName ?? 'Atleta',
+                                      style: textTheme.headlineSmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.edit,
+                                    size: 16,
+                                    color: kOnSurfaceVariant,
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.edit,
-                              size: 16,
-                              color: kOnSurfaceVariant,
-                            ),
+                            const SizedBox(height: 8),
+                            _AthleteBadge(level: level),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      _AthleteBadge(level: level),
-                      const SizedBox(height: 12),
-                      _MetricsHeader(profile: profile, stats: stats),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  const SizedBox(height: 16),
+                  _MetricsHeader(profile: profile, stats: stats),
+                ],
+              ),
             );
           },
         );
@@ -1155,75 +1260,96 @@ class _Settings extends StatelessWidget {
             ? 'Imperial (lb / in)'
             : 'Métrico (kg / cm)';
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _SyncStatusCard(),
-            _SettingsRow(
-              icon: Icons.straighten,
-              title: 'Unidades de medida',
-              subtitle: unitLabel,
-              onTap: onPickUnits,
-            ),
-            _SettingsRow(
-              icon: Icons.wc,
-              title: 'Sexo',
-              subtitle: sexLabel,
-              onTap: onPickSex,
-            ),
-            _SettingsRow(
-              icon: Icons.height,
-              title: 'Altura',
-              subtitle: heightLabel,
-              onTap: onPickHeight,
-            ),
-            _SettingsRow(
-              icon: Icons.tune,
-              title: 'Ajustes de RIR y RPE',
-              subtitle: preferRpe
-                  ? 'Esfuerzo percibido (RPE) activo'
-                  : 'Cálculo automático de 1RM activo',
-              onTap: () => onPickRirPreference(preferRpe),
-            ),
-            _SettingsRow(
-              icon: Icons.notifications_none,
-              title: 'Notificaciones',
-              subtitle: 'Avisos de descanso, sonido y vibración',
-              onTap: onOpenNotifications,
-            ),
-            _SettingsRow(
-              icon: Icons.download,
-              title: 'Exportar datos',
-              subtitle: 'CSV / Copia de seguridad completa',
-              onTap: onExport,
-            ),
-            _SettingsRow(
-              icon: Icons.bluetooth,
-              title: 'Dispositivos',
-              subtitle: 'Báscula, caliper y frecuencia cardiaca',
-              onTap: onOpenDevices,
-            ),
-            _SettingsRow(
-              icon: signedIn ? Icons.logout : Icons.login,
-              iconColor: signedIn ? kError : kOnSurfaceVariant,
-              title: signedIn
-                  ? 'Cerrar sesión'
-                  : canSignIn
-                  ? 'Iniciar sesión'
-                  : 'Sincronización sin configurar',
-              subtitle: signedIn
-                  ? 'Dejar de sincronizar en este dispositivo'
-                  : canSignIn
-                  ? 'Correo y contraseña para sincronizar'
-                  : 'La app funciona en local, sin cuenta',
-              enabled: signedIn || canSignIn,
-              onTap: signedIn
-                  ? () => onSignOut()
-                  : canSignIn
-                  ? () => onSignIn()
-                  : null,
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: kSurfaceContainer,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kSurfaceContainerHighest),
+              ),
+              child: Column(
+                children: [
+                  _SettingsRow(
+                    icon: Icons.straighten,
+                    title: 'Unidades de medida',
+                    subtitle: unitLabel,
+                    onTap: onPickUnits,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.wc,
+                    title: 'Sexo',
+                    subtitle: sexLabel,
+                    onTap: onPickSex,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.height,
+                    title: 'Altura',
+                    subtitle: heightLabel,
+                    onTap: onPickHeight,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.tune,
+                    title: 'Ajustes de RIR y RPE',
+                    subtitle: preferRpe
+                        ? 'Esfuerzo percibido (RPE) activo'
+                        : 'Cálculo automático de 1RM activo',
+                    onTap: () => onPickRirPreference(preferRpe),
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.notifications_none,
+                    title: 'Notificaciones',
+                    subtitle: 'Avisos de descanso, sonido y vibración',
+                    onTap: onOpenNotifications,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.download,
+                    title: 'Exportar datos',
+                    subtitle: 'CSV / Copia de seguridad completa',
+                    onTap: onExport,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: Icons.bluetooth,
+                    title: 'Dispositivos',
+                    subtitle: 'Báscula, caliper y frecuencia cardiaca',
+                    onTap: onOpenDevices,
+                  ),
+                  const Divider(height: 1, color: kSurfaceContainerHighest),
+                  _SettingsRow(
+                    icon: signedIn ? Icons.logout : Icons.login,
+                    iconColor: signedIn ? kError : kOnSurfaceVariant,
+                    title: signedIn
+                        ? 'Cerrar sesión'
+                        : canSignIn
+                        ? 'Iniciar sesión'
+                        : 'Sincronización sin configurar',
+                    subtitle: signedIn
+                        ? 'Dejar de sincronizar en este dispositivo'
+                        : canSignIn
+                        ? 'Correo y contraseña para sincronizar'
+                        : 'La app funciona en local, sin cuenta',
+                    enabled: signedIn || canSignIn,
+                    onTap: signedIn
+                        ? () => onSignOut()
+                        : canSignIn
+                        ? () => onSignIn()
+                        : null,
+                  ),
+                ],
+              ),
             ),
             if (!signedIn && !canSignIn)
               Padding(
-                padding: const EdgeInsets.only(top: 4, left: 56),
+                padding: const EdgeInsets.only(top: 8, left: 4),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -1259,11 +1385,12 @@ class _SyncStatusCard extends StatelessWidget {
           label: 'Estado de sincronización: ${state.label}',
           child: Container(
             width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 8),
+            margin: const EdgeInsets.only(bottom: 4),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kSurfaceContainerHigh,
-              borderRadius: BorderRadius.circular(12),
+              color: kSurfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: kSurfaceContainerHighest),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

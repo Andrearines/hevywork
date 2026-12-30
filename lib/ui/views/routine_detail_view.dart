@@ -6,6 +6,7 @@ import '../../data/local/database.dart';
 import '../../domain/routine_overview.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_thumb.dart';
@@ -112,7 +113,9 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
                 style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
               ),
             )
-          : ListView.builder(
+          : ResponsiveContainer(
+              mode: ResponsiveWidthMode.workspace,
+              child: ListView.builder(
               padding: EdgeInsets.fromLTRB(
                 16,
                 8 + hevyAppBarHeight(context),
@@ -157,6 +160,7 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
                   child: _ExerciseCard(entry: entry, onExerciseChanged: _load),
                 );
               },
+              ),
             ),
       bottomNavigationBar: _loading || _entries.isEmpty
           ? null

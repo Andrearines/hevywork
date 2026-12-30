@@ -17,6 +17,7 @@ import '../../domain/units.dart';
 import '../../domain/weight_progress.dart';
 import '../../main.dart' show customExerciseRepository, gifCache;
 import '../../app/theme/palette.dart' as palette;
+import '../layout/responsive_layout.dart';
 import '../unit_system_scope.dart';
 import '../widgets/chart_enums.dart';
 import '../widgets/common/index.dart';
@@ -320,8 +321,10 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: CustomScrollView(
+            slivers: [
             SliverPadding(
               padding: EdgeInsets.only(top: hevyAppBarHeight(context)),
               sliver: SliverToBoxAdapter(
@@ -391,6 +394,7 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
               ),
             ),
           ],
+          ),
         ),
       ),
       bottomNavigationBar: _buildCTABar(),

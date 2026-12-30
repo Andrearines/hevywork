@@ -5,6 +5,8 @@ import '../widgets/hevy_app_bar.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/template_repository.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import 'template_detail_view.dart';
 
@@ -97,77 +99,116 @@ class _TemplatesViewState extends State<TemplatesView> {
       appBar: hevySecondaryAppBar(context, title: 'Biblioteca de plantillas'),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: _loading
-            ? const Center(
-                child: Text(
-                  'Cargando plantillas...',
-                  style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-                ),
-              )
-            : _templates.isEmpty
-            ? _EmptyState(offline: _offline, onRetry: _load)
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    child: TextField(
-                      onChanged: (value) => setState(() => _query = value),
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search, size: 20),
-                        hintText: 'Buscar plantillas',
-                      ),
-                    ),
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: _loading
+              ? const Center(
+                  child: Text(
+                    'Cargando plantillas...',
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
                   ),
-                  if (_categories.isNotEmpty)
-                    SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 8,
+                )
+              : _templates.isEmpty
+              ? _EmptyState(offline: _offline, onRetry: _load)
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: TextField(
+                        onChanged: (value) => setState(() => _query = value),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search, size: 20),
+                          hintText: 'Buscar plantillas',
                         ),
-                        children: [
-                          _CategoryChip(
-                            label: 'Todas',
-                            selected: _category.isEmpty,
-                            onTap: () => setState(() => _category = ''),
-                          ),
-                          for (final category in _categories)
-                            _CategoryChip(
-                              label: category,
-                              selected: _category == category,
-                              onTap: () => setState(() => _category = category),
-                            ),
-                        ],
                       ),
                     ),
-                  Expanded(
-                    child: _filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              'No hay plantillas con ese filtro',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: kOnSurfaceVariant,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                            itemCount: _filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final template = _filtered[index];
-                              return _TemplateCard(
-                                template: template,
-                                onTap: () => _open(template.id),
-                              );
-                            },
+                    if (_categories.isNotEmpty)
+                      SizedBox(
+                        height: 48,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 8,
                           ),
-                  ),
-                ],
-              ),
+                          children: [
+                            _CategoryChip(
+                              label: 'Todas',
+                              selected: _category.isEmpty,
+                              onTap: () => setState(() => _category = ''),
+                            ),
+                            for (final category in _categories)
+                              _CategoryChip(
+                                label: category,
+                                selected: _category == category,
+                                onTap: () =>
+                                    setState(() => _category = category),
+                              ),
+                          ],
+                        ),
+                      ),
+                    Expanded(
+                      child: _filtered.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No hay plantillas con ese filtro',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: kOnSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          : Builder(
+                              builder: (context) {
+                                final sizeClass = windowSizeClassOf(
+                                  MediaQuery.sizeOf(context).width,
+                                );
+                                final gutter = adaptiveGutterOf(sizeClass);
+                                final cols = gridColumnsOf(sizeClass);
+                                if (cols == 1) {
+                                  return ListView.separated(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      8,
+                                      20,
+                                      32,
+                                    ),
+                                    itemCount: _filtered.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 12),
+                                    itemBuilder: (context, index) {
+                                      final template = _filtered[index];
+                                      return _TemplateCard(
+                                        template: template,
+                                        onTap: () => _open(template.id),
+                                      );
+                                    },
+                                  );
+                                }
+                                return SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    8,
+                                    20,
+                                    32,
+                                  ),
+                                  child: ResponsiveBentoGrid(
+                                    gutter: gutter,
+                                    runSpacing: gutter,
+                                    children: [
+                                      for (final template in _filtered)
+                                        _TemplateCard(
+                                          template: template,
+                                          onTap: () => _open(template.id),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

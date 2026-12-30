@@ -8,6 +8,7 @@ import '../../domain/body_composition.dart';
 import '../../domain/body_metrics.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 
@@ -237,7 +238,9 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: ListView(
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.reading,
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             Text(
@@ -342,6 +345,7 @@ class _BodyMetricEditorViewState extends State<BodyMetricEditorView> {
               decoration: const InputDecoration(labelText: 'Notas'),
             ),
           ],
+        ),
         ),
       ),
       bottomNavigationBar: Container(

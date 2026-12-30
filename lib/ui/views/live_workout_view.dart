@@ -20,6 +20,7 @@ import '../../domain/units.dart';
 import '../../domain/use_cases/fatigue_notifier.dart';
 import '../../domain/use_cases/workout_manager.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_picker.dart';
@@ -857,8 +858,9 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
           appBar: hevySecondaryAppBar(context, title: 'Entrenar'),
           body: Padding(
             padding: hevyAppBarTopPadding(context),
-            child:
-                StreamBuilder<
+            child: ResponsiveContainer(
+              mode: ResponsiveWidthMode.workspace,
+              child: StreamBuilder<
                   List<({WorkoutExercise item, Exercise exercise})>
                 >(
                   stream: _exercises,
@@ -972,6 +974,7 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
                     );
                   },
                 ),
+            ),
           ),
         );
       },
