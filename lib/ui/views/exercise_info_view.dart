@@ -19,6 +19,7 @@ import '../../main.dart' show customExerciseRepository, gifCache;
 import '../../app/theme/palette.dart' as palette;
 import '../unit_system_scope.dart';
 import '../widgets/chart_enums.dart';
+import '../widgets/common/index.dart';
 import '../widgets/hevy_app_bar.dart';
 import '../widgets/exercise_thumb.dart';
 import '../widgets/muscle_map.dart';

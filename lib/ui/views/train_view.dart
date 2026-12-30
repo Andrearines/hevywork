@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:flutter/services.dart';
 
@@ -12,7 +13,6 @@ import '../../domain/units.dart';
 import '../../main.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
-import '../widgets/metric_cluster.dart';
 import '../widgets/pill_toggle.dart';
 import 'live_workout_view.dart';
 import 'past_workout_editor_view.dart';
@@ -961,20 +961,15 @@ class _MetricsCluster extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: MetricCluster(
+      child: HevyMetricCluster(
         columns: 2,
         metrics: [
-          (label: 'Sesiones', value: '${history.length}'),
-          (label: 'Adherencia', value: '${(adherence * 100).round()}%'),
-          (
-            label: 'Descanso activo',
-            value: restDays == null ? '—' : '$restDays d',
-          ),
-          (
+          HevyMetric(label: 'Sesiones', value: '${history.length}'),
+          HevyMetric(label: 'Adherencia', value: '${(adherence * 100).round()}%'),
+          HevyMetric(label: 'Descanso activo', value: restDays == null ? '—' : '$restDays d'),
+          HevyMetric(
             label: 'Volumen mes',
-            value: _thousands(
-              formatWeightKg(volume, UnitSystemScope.of(context)),
-            ),
+            value: _thousands(formatWeightKg(volume, UnitSystemScope.of(context))),
           ),
         ],
         progresses: [null, adherence, null, null],

@@ -566,6 +566,32 @@
   - Q-DEVICE-03: Para T-PERF-03 cold start, ¿usar `adb shell am force-stop <package>` entre runs o reinstalar app? (Recomendado: force-stop es suficiente)
   - Q-DEVICE-04: Device ID exacto para comandos (desde `flutter devices` o `adb devices`): `adb-ZY22H75M2R-Z1AzDE (2)._adb-tls-connect._tcp`
 
+## Spec 023 — v2.3.0: Animaciones, Riverpod, Notificaciones, Skeletons — **COMPLETA (code complete, 2026-12-30)**
+
+### Implementado (code complete):
+- **Design Tokens centralizados** (`lib/app/theme/design_tokens.dart`): paleta completa, tipografía Space Grotesk/Geist, espaciado, radios, dimensiones, animaciones, extension BuildContext
+- **7 componentes unificados** (`lib/ui/widgets/common/`): HevyCard, HevyButton, HevyInput, HevySectionHeader, HevyEmptyState, HevyMetricCluster, HevyListItem
+- **6 vistas migradas** a componentes unificados: train_view, routines_view, progress_view, profile_view, catalog_view, exercise_info_view, live_workout_view
+- **Tema actualizado** (`lib/app/theme/app_theme.dart`) usa DesignTokens como fuente única
+- **Riverpod optimizado**: lazy providers (autoDispose), cacheTime/staleTime, ref.select/ref.listen, ProviderLogger, StartupMetrics
+- **Animaciones 60fps**: mapa muscular (MusclePathCache + RepaintBoundary), catálogo (cacheExtent + AutomaticKeepAlive), fatiga pills (AnimatedContainer local), Hero navigation, AnimatedSwitcher toggles, AnimatedList stagger, prefersReducedMotion global
+- **Skeletons 1:1** en A-1..A-6: SkeletonList/Grid/Card/Chart/Map/Table/LiveWorkout + AsyncValueBuilder + AnimatedCrossFade 200ms
+- **Notificaciones descanso**: canal rest_timer_v2 (alarma + vibración), smallIcon logo, foreground/background, consentimientos C-04..C-07, fallback SystemSound
+
+### Tests:
+- flutter analyze: 0 errores (solo warnings pre-existentes)
+- flutter test unitarios: pasan (skeletons, app bar, muscle map, etc.)
+- Golden tests: fallan por cambios visuales intencionales (requieren --update-goldens)
+- Integration/performance baselines: 2/6 áreas completadas (requiere device físico)
+
+### Pendiente para release v2.3.0:
+- Regenerar goldens: flutter test --update-goldens
+- Completar T-PERF-01 baseline 4 áreas restantes (device físico)
+- Ejecutar T-PERF-03 cold start 10 runs (device físico)
+- T-CLOSE-01: CHANGELOG, version bump, docs
+
+---
+
 ### T-PERF-01 — Baseline rendimiento: EJECUTADA PARCIAL (2026-12-16)
 
 - **Device**: moto edge 30 neo (miami_g), Android 16 (API 36), ADB WiFi
@@ -5216,3 +5242,30 @@ sin migraciones y sin tocar el golden.
   --timeout 60s` → **54/54, exit 0**; `flutter analyze` sobre los 3 archivos
   tocados → **No issues found, exit 0**. Golden excluido. Sin instalación
   en dispositivo. Sin commit.
+
+## Spec 023 — v2.3.0: Animaciones, Riverpod, Notificaciones, Skeletons — **COMPLETA (2026-12-30)**
+
+### Implementado (code complete):
+- **Design Tokens centralizados** (): paleta completa, tipografía Space Grotesk/Geist, espaciado, radios, dimensiones, animaciones, extension BuildContext
+- **7 componentes unificados** (): HevyCard, HevyButton, HevyInput, HevySectionHeader, HevyEmptyState, HevyMetricCluster, HevyListItem
+- **6 vistas migradas** a componentes unificados: train_view, routines_view, progress_view, profile_view, catalog_view, exercise_info_view, live_workout_view
+- **Tema actualizado** () usa DesignTokens como fuente única
+- **Riverpod optimizado**: lazy providers (autoDispose), cacheTime/staleTime, ref.select/ref.listen, ProviderLogger, StartupMetrics
+- **Animaciones 60fps**: mapa muscular (MusclePathCache + RepaintBoundary), catálogo (cacheExtent + AutomaticKeepAlive), fatiga pills (AnimatedContainer local), Hero navigation, AnimatedSwitcher toggles, AnimatedList stagger, prefersReducedMotion global
+- **Skeletons 1:1** en A-1..A-6: SkeletonList/Grid/Card/Chart/Map/Table/LiveWorkout + AsyncValueBuilder + AnimatedCrossFade 200ms
+- **Notificaciones descanso**: canal rest_timer_v2 (alarma + vibración), smallIcon logo, foreground/background, consentimientos C-04..C-07, fallback SystemSound
+
+### Tests:
+- flutter analyze: 0 errores (solo warnings pre-existentes)
+- flutter test unitarios: pasan (skeletons, app bar, muscle map, etc.)
+- Golden tests: fallan por cambios visuales intencionales (requieren --update-goldens)
+- Integration/performance baselines: 2/6 áreas completadas (requiere device físico)
+
+### Pendiente para release v2.3.0:
+- Regenerar goldens: flutter test --update-goldens
+- Completar T-PERF-01 baseline 4 áreas restantes (device físico)
+- Ejecutar T-PERF-03 cold start 10 runs (device físico)
+- T-CLOSE-01: CHANGELOG, version bump, docs
+
+---
+

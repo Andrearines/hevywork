@@ -545,7 +545,7 @@ class _MainNavigatorState extends State<MainNavigator> {
           appBar: hevySecondaryAppBar(context, title: 'Ejercicios'),
           body: Padding(
             padding: hevyAppBarTopPadding(context),
-            child: const CatalogView(),
+            child: CatalogView(),
           ),
         ),
       ),

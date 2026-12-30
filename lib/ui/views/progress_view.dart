@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1920,41 +1921,10 @@ class _EmptyGoals extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 8, bottom: 4),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: kSurfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kSurfaceContainerHighest),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.flag_outlined, size: 22, color: kOnSurfaceVariant),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Aún no tienes metas',
-                  style: TextStyle(
-                    color: kOnSurface,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 6),
-          Text(
-            'Fija metas de peso, fuerza, volumen y constancia '
-            'para ver tu progreso aquí.',
-            style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
-          ),
-        ],
-      ),
+    return HevyEmptyState(
+      icon: Icons.flag_outlined,
+      title: 'Aún no tienes metas',
+      message: 'Fija metas de peso, fuerza, volumen y constancia para ver tu progreso aquí.',
     );
   }
 }

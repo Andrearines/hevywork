@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';

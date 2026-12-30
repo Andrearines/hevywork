@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -553,14 +554,10 @@ class _RoutinesContent extends ConsumerWidget {
     required Map<String, DateTime> lastUsed,
   }) {
     if (filteredRoutines.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(
-          child: Text(
-            'No hay rutinas en esta categoría',
-            style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-          ),
-        ),
+      return HevyEmptyState(
+        icon: Icons.filter_list_off,
+        title: 'No hay rutinas en esta categoría',
+        message: 'Prueba con otro filtro o crea una nueva rutina.',
       );
     }
 
@@ -648,48 +645,16 @@ class _EmptyRoutines extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.fitness_center,
-              size: 40,
-              color: kOnSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Aún no tienes rutinas',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineSmall?.copyWith(
-                color: kOnSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Crea una plantilla con tus ejercicios y entrena con ella.',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => RoutineEditorView(
-                      catalogRepository: ref.read(catalogRepositoryProvider),
-                    ),
-                  ),
-                ),
-                child: const Text('Nueva rutina'),
-              ),
-            ),
-          ],
+    return HevyEmptyState(
+      icon: Icons.fitness_center,
+      title: 'Aún no tienes rutinas',
+      message: 'Crea una plantilla con tus ejercicios y entrena con ella.',
+      actionLabel: 'Nueva rutina',
+      onActionTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RoutineEditorView(
+            catalogRepository: ref.read(catalogRepositoryProvider),
+          ),
         ),
       ),
     );
