@@ -462,7 +462,9 @@ class _ProfileViewState extends State<ProfileView> {
       final url = Supabase.instance.client.storage
           .from(_avatarBucket)
           .getPublicUrl(path);
-      await profileRepository.setAvatarUrl(url);
+      // Cache-busting: añadir timestamp para forzar recarga de Image.network
+      final urlWithCacheBust = '$url?v=${DateTime.now().millisecondsSinceEpoch}';
+      await profileRepository.setAvatarUrl(urlWithCacheBust);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Foto de perfil actualizada')),

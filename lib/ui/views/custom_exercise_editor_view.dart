@@ -199,7 +199,7 @@ class _CustomExerciseEditorViewState extends State<CustomExerciseEditorView> {
         } else if (error.message ==
                 'Selecciona músculos secundarios conocidos' ||
             error.message ==
-                'No repitas el objetivo ni los músculos secundarios') {
+                'El músculo secundario no puede ser el mismo que el objetivo') {
           _secondaryError = error.message;
           _saveError = null;
         } else {

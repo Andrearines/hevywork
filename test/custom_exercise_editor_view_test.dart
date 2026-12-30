@@ -354,7 +354,7 @@ void main() {
   );
 
   testWidgets(
-    'equivalencia con el objetivo muestra error junto a secundarios',
+    'secundario igual al objetivo muestra error',
     (tester) async {
       await pumpEditor(tester);
       await fillValid(tester);
@@ -367,7 +367,7 @@ void main() {
       expect(find.byKey(const Key('custom-secondary-error')), findsOneWidget);
       expect(find.byKey(const Key('custom-save-error')), findsNothing);
       expect(
-        find.text('No repitas el objetivo ni los músculos secundarios'),
+        find.text('El músculo secundario no puede ser el mismo que el objetivo'),
         findsOneWidget,
       );
       expect(
@@ -383,7 +383,7 @@ void main() {
   );
 
   testWidgets(
-    'duplicados canónicos muestran error inline y conservan selección',
+    'duplicados canónicos entre secundarios se permiten y guardan',
     (tester) async {
       await pumpEditor(tester);
       await fillValid(tester);
@@ -394,17 +394,11 @@ void main() {
       }
       await save(tester);
 
-      expect(find.byKey(const Key('custom-secondary-error')), findsOneWidget);
+      // No debe haber error de secundarios (duplicados permitidos)
+      expect(find.byKey(const Key('custom-secondary-error')), findsNothing);
       expect(find.byKey(const Key('custom-save-error')), findsNothing);
-      for (final muscle in ['chest', 'pectoralis_major']) {
-        expect(
-          tester
-              .widget<FilterChip>(find.byKey(Key('custom-secondary-$muscle')))
-              .selected,
-          isTrue,
-        );
-      }
-      expect(await db.select(db.exercises).get(), isEmpty);
+      // Debe guardarse el ejercicio
+      expect(await db.select(db.exercises).get(), hasLength(1));
     },
   );
 

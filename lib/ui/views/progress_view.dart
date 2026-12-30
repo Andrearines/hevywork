@@ -2942,7 +2942,9 @@ class _PhotoImageState extends State<_PhotoImage> {
   @override
   void didUpdateWidget(covariant _PhotoImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.photo.id != widget.photo.id) {
+    if (oldWidget.photo.id != widget.photo.id ||
+        oldWidget.photo.path != widget.photo.path ||
+        oldWidget.photo.uploadStatus != widget.photo.uploadStatus) {
       _resolve();
     }
   }

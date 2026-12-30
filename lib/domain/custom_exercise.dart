@@ -48,7 +48,6 @@ class MuscleSelection {
   ValidatedMuscleSelection validate() {
     final cleanTarget = _normalizeTarget(target);
     final cleanSecondary = <String>[];
-    final seen = <String>{};
     final canonicalTarget = canonicalTargetMuscle(cleanTarget);
     for (final muscle in secondaryMuscles) {
       final normalized = _normalizeSecondary(muscle);
@@ -58,9 +57,9 @@ class MuscleSelection {
           'Selecciona músculos secundarios conocidos',
         );
       }
-      if (canonical == canonicalTarget || !seen.add(canonical)) {
+      if (canonical == canonicalTarget) {
         throw const CustomExerciseValidationException(
-          'No repitas el objetivo ni los músculos secundarios',
+          'El músculo secundario no puede ser el mismo que el objetivo',
         );
       }
       cleanSecondary.add(canonical);

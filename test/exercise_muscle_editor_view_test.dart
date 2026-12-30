@@ -235,7 +235,7 @@ void main() {
     );
   });
 
-  testWidgets('cancelar no escribe y la equivalencia muestra error inline', (
+  testWidgets('cancelar no escribe y secundario=objetivo muestra error', (
     tester,
   ) async {
     await pumpEditor(tester);
@@ -250,7 +250,7 @@ void main() {
 
     expect(find.byKey(const Key('muscle-secondary-error')), findsOneWidget);
     expect(
-      find.text('No repitas el objetivo ni los músculos secundarios'),
+      find.text('El músculo secundario no puede ser el mismo que el objetivo'),
       findsOneWidget,
     );
     expect(
