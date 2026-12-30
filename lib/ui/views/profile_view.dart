@@ -9,6 +9,7 @@ import '../widgets/hevy_app_bar.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../data/local/database.dart';
 import '../../data/sync/sync_state.dart';
@@ -462,9 +463,9 @@ class _ProfileViewState extends State<ProfileView> {
       final url = Supabase.instance.client.storage
           .from(_avatarBucket)
           .getPublicUrl(path);
-      // Cache-busting: añadir timestamp para forzar recarga de Image.network
-      final urlWithCacheBust = '$url?v=${DateTime.now().millisecondsSinceEpoch}';
-      await profileRepository.setAvatarUrl(urlWithCacheBust);
+      // Invalidar cache de la imagen anterior para forzar recarga tras subir
+      await CachedNetworkImage.evictFromCache(url);
+      await profileRepository.setAvatarUrl(url);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Foto de perfil actualizada')),
@@ -555,17 +556,14 @@ class _Header extends StatelessWidget {
                       child: avatarUrl == null || avatarUrl.isEmpty
                           ? const Icon(Icons.person, size: 32)
                           : ClipOval(
-                              child: Image.network(
-                                avatarUrl,
+                              child: CachedNetworkImage(
+                                imageUrl: avatarUrl,
+                                key: const ValueKey('profile-avatar'),
                                 width: 64,
                                 height: 64,
                                 fit: BoxFit.cover,
-                                loadingBuilder: (context, child, progress) =>
-                                    progress == null
-                                    ? child
-                                    : const Icon(Icons.person, size: 32),
-                                errorBuilder: (context, error, stack) =>
-                                    const Icon(Icons.person, size: 32),
+                                placeholder: (context, url) => const Icon(Icons.person, size: 32),
+                                errorWidget: (context, url, error) => const Icon(Icons.person, size: 32),
                               ),
                             ),
                     ),

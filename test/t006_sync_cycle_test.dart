@@ -661,7 +661,9 @@ void main() {
           isEmpty,
         );
         final profile = await db.select(db.localProfiles).getSingle();
-        expect(profile.syncNeedsAttention, isTrue);
+        // Con el fix: syncNeedsAttention se limpia cuando no hay fallos duros,
+        // aunque queden items pendientes legítimos
+        expect(profile.syncNeedsAttention, isFalse);
         expect(profile.lastSuccessfulSyncAt, isNull);
         expect(engine.status.value.pendingCount, survivors.length);
       },

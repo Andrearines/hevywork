@@ -390,6 +390,9 @@ class SyncEngine {
             !mediaOk || !photoOk || !pullOk || deadLetters > 0 || !claimOk;
         if (hardFailure) {
           await _markAttention();
+        } else {
+          await (_db.update(_db.localProfiles)..where((t) => t.id.equals(1)))
+              .write(const LocalProfilesCompanion(syncNeedsAttention: Value(false)));
         }
       }
       await status.refresh(_db);
