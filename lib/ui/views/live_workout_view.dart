@@ -21,6 +21,7 @@ import '../../domain/use_cases/fatigue_notifier.dart';
 import '../../domain/use_cases/workout_manager.dart';
 import '../../main.dart';
 import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_picker.dart';
@@ -445,13 +446,74 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
       setsByExercise.putIfAbsent(set.workoutExerciseId, () => []).add(set);
     }
 
+    final width = MediaQuery.sizeOf(context).width;
+    final isExpanded = width >= kExpandedBreakpoint;
+
+    if (isExpanded) {
+      return Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 7,
+                child: CustomScrollView(
+                  slivers: [
+                    if (entries.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            'Añade tu primer ejercicio para empezar',
+                            style: TextStyle(
+                              color: kOnSurfaceVariant,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 0, 96),
+                        sliver: SliverList.builder(
+                          itemCount: entries.length,
+                          itemBuilder: (context, index) => _exerciseCard(
+                            entry: entries[index],
+                            sets:
+                                setsByExercise[entries[index].item.id] ??
+                                const <WorkoutSet>[],
+                            isFirst: index == 0,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const VerticalDivider(width: 1, color: kSurfaceContainerHighest),
+              Expanded(
+                flex: 5,
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(child: _summaryStrip(workout, sets)),
+                    SliverToBoxAdapter(child: _progressionStrip()),
+                    _buildFatigueSectionSliver(fatigueSnap),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _restIsland(),
+        ],
+      );
+    }
+
     return Stack(
       children: [
         CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _summaryStrip(workout, sets)),
             SliverToBoxAdapter(child: _progressionStrip()),
-            // Fatigue section after progression strip
             _buildFatigueSectionSliver(fatigueSnap),
             if (entries.isEmpty)
               SliverFillRemaining(

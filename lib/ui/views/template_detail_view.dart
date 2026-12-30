@@ -126,16 +126,40 @@ class _TemplateDetailViewState extends State<TemplateDetailView> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  for (final day in detail.days) ...[
-                    Text(
-                      day.day.name,
-                      style: textTheme.titleMedium?.copyWith(color: kOnSurface),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final entry in day.exercises)
-                      _ExerciseRow(entry: entry),
-                    const SizedBox(height: 20),
-                  ],
+                  ResponsiveBentoGrid(
+                    compactColumns: 1,
+                    mediumColumns: 2,
+                    expandedColumns: 2,
+                    largeColumns: 3,
+                    gutter: 16,
+                    runSpacing: 16,
+                    children: [
+                      for (final day in detail.days)
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: kSurfaceContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: kSurfaceContainerHighest),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                day.day.name,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: kOnSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final entry in day.exercises)
+                                _ExerciseRow(entry: entry),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
         ),

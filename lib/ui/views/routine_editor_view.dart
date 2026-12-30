@@ -9,6 +9,7 @@ import '../../domain/progression.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
 import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
@@ -449,61 +450,77 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
       body: Padding(
         padding: hevyAppBarTopPadding(context),
         child: ResponsiveContainer(
-          mode: ResponsiveWidthMode.reading,
+          mode: ResponsiveWidthMode.workspace,
           child: _loading
-            ? const Center(
-                child: Text(
-                  'Cargando rutina...',
-                  style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-                ),
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Column(
-                      children: [
-                        TextField(
-                          key: const Key('routine-name'),
-                          controller: _nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Nombre',
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _descCtrl,
-                          maxLines: 2,
-                          decoration: const InputDecoration(
-                            labelText: 'Descripción (opcional)',
-                          ),
-                        ),
-                      ],
-                    ),
+              ? const Center(
+                  child: Text(
+                    'Cargando rutina...',
+                    style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
                   ),
-                  _planningSection(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Row(
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide =
+                        constraints.maxWidth >= kExpandedBreakpoint;
+                    final metaPane = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'EJERCICIOS',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: kOnSurfaceVariant,
+                        Container(
+                          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: kSurfaceContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: kSurfaceContainerHighest,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              TextField(
+                                key: const Key('routine-name'),
+                                controller: _nameCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nombre',
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _descCtrl,
+                                maxLines: 2,
+                                decoration: const InputDecoration(
+                                  labelText: 'Descripción (opcional)',
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${_drafts.length}',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: kPrimary,
-                          ),
-                        ),
+                        _planningSection(),
                       ],
-                    ),
-                  ),
-                  Expanded(
-                    child: _drafts.isEmpty
+                    );
+
+                    final exercisesHeader = Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Row(
+                        children: [
+                          Text(
+                            'EJERCICIOS',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: kOnSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${_drafts.length}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: kPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    final exercisesList = _drafts.isEmpty
                         ? const Center(
                             child: Text(
                               'Añade ejercicios a tu rutina',
@@ -523,23 +540,68 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
                               index,
                               key: ValueKey(_drafts[index].key),
                             ),
-                          ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 44,
-                      child: OutlinedButton.icon(
-                        onPressed: _pickExercise,
-                        icon: const Icon(Icons.add, size: 20),
-                        label: const Text('Añadir ejercicio'),
+                          );
+
+                    final addExerciseBtn = Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          onPressed: _pickExercise,
+                          icon: const Icon(Icons.add, size: 20),
+                          label: const Text('Añadir ejercicio'),
+                        ),
                       ),
-                    ),
-                  ),
-                  _saveBar(),
-                ],
-              ),
+                    );
+
+                    if (isWide) {
+                      return Column(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  flex: 4,
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: metaPane,
+                                  ),
+                                ),
+                                const VerticalDivider(
+                                  width: 1,
+                                  color: kSurfaceContainerHighest,
+                                ),
+                                Expanded(
+                                  flex: 6,
+                                  child: Column(
+                                    children: [
+                                      exercisesHeader,
+                                      Expanded(child: exercisesList),
+                                      addExerciseBtn,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _saveBar(),
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      children: [
+                        metaPane,
+                        exercisesHeader,
+                        Expanded(child: exercisesList),
+                        addExerciseBtn,
+                        _saveBar(),
+                      ],
+                    );
+                  },
+                ),
         ),
       ),
     );

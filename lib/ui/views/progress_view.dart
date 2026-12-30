@@ -52,6 +52,8 @@ class ProgressView extends StatefulWidget {
   State<ProgressView> createState() => _ProgressViewState();
 }
 
+enum _ProgressTab { overview, measures, goals, photos }
+
 class _ProgressViewState extends State<ProgressView> {
   static const double _fabSize = 56;
 
@@ -60,6 +62,7 @@ class _ProgressViewState extends State<ProgressView> {
   late final Stream<LocalProfile> _profile;
   Map<String, String> _exerciseNames = const {};
   int _range = 30;
+  _ProgressTab _tab = _ProgressTab.overview;
 
   @override
   void initState() {
@@ -163,11 +166,11 @@ class _ProgressViewState extends State<ProgressView> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(margin, reserve.top, margin, 0),
+                padding: EdgeInsets.fromLTRB(margin, reserve.top + 8, margin, 0),
                 sliver: SliverToBoxAdapter(
                   child: ResponsiveContainer(
                     mode: ResponsiveWidthMode.workspace,
-                    child: _headerRow(),
+                    child: _pageHeader(isWide: isWide),
                   ),
                 ),
               ),
@@ -197,118 +200,67 @@ class _ProgressViewState extends State<ProgressView> {
                         );
                       }
                       final records = recordsSnap.data ?? const <BodyMetric>[];
-                      final metricsCard = RepaintBoundary(
-                        child: _MetricsSection(
-                          range: _range,
-                          records: records,
-                          weightGoal: goals == null
-                              ? null
-                              : _activeWeightGoal(goals),
-                          onEdit: _editRecord,
-                          onDelete: _deleteRecord,
-                        ),
-                      );
-                      final compositionCard = RepaintBoundary(
-                        child: StreamBuilder<LocalProfile>(
-                          stream: _profile,
-                          builder: (context, profileSnap) =>
-                              _CompositionSection(
-                                records: records,
-                                onAdd: _addRecord,
-                                sex: profileSnap.data?.sex,
-                                heightCm: profileSnap.data?.heightCm,
-                              ),
-                        ),
-                      );
-                      final fatigueCard = const RepaintBoundary(
-                        child: _FatigueSection(),
-                      );
-                      final goalsColumn = goals == null
-                          ? const SizedBox.shrink()
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: _goalSection(goals)
-                                  .map((w) => RepaintBoundary(child: w))
-                                  .toList(),
-                            );
-                      final measuresBlock = Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const RepaintBoundary(child: _MeasuresEntry()),
-                          RepaintBoundary(
-                            child: _MeasuresInline(
-                              records: records,
-                              range: _range,
-                              weightGoal: goals == null
-                                  ? null
-                                  : _activeWeightGoal(goals),
-                            ),
-                          ),
-                        ],
-                      );
-
                       final bottomPadding =
                           reserve.bottom + _fabSize + (isWide ? 32 : 24);
-
-                      final content = isWide
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                RepaintBoundary(child: _rangeHeader()),
-                                SizedBox(height: gutter),
-                                ResponsiveTwoPane(
-                                  breakpoint: kMediumBreakpoint,
-                                  gutter: gutter,
-                                  primary: metricsCard,
-                                  secondary: compositionCard,
-                                ),
-                                SizedBox(height: gutter),
-                                fatigueCard,
-                                SizedBox(height: gutter),
-                                if (goals != null)
-                                  ResponsiveTwoPane(
-                                    breakpoint: kMediumBreakpoint,
-                                    gutter: gutter,
-                                    primary: goalsColumn,
-                                    secondary: measuresBlock,
-                                  )
-                                else
-                                  measuresBlock,
-                                SizedBox(height: gutter),
-                                const RepaintBoundary(child: _PhotosSection()),
-                                SizedBox(height: gutter),
-                                RepaintBoundary(
-                                  child: _MeasuresHistory(records: records),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                RepaintBoundary(child: _rangeHeader()),
-                                metricsCard,
-                                compositionCard,
-                                fatigueCard,
-                                if (goals != null) goalsColumn,
-                                measuresBlock,
-                                const RepaintBoundary(child: _PhotosSection()),
-                                RepaintBoundary(
-                                  child: _MeasuresHistory(records: records),
-                                ),
-                              ],
-                            );
 
                       return SliverPadding(
                         padding: EdgeInsets.fromLTRB(
                           margin,
-                          0,
+                          gutter,
                           margin,
                           bottomPadding,
                         ),
                         sliver: SliverToBoxAdapter(
                           child: ResponsiveContainer(
                             mode: ResponsiveWidthMode.workspace,
-                            child: content,
+                            child: StreamBuilder<LocalProfile>(
+                              stream: _profile,
+                              builder: (context, profileSnap) {
+                                final profile = profileSnap.data;
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _ProgressSummaryStrip(
+                                      records: records,
+                                      goals: goals ?? const <Goal>[],
+                                      range: _range,
+                                      sex: profile?.sex,
+                                      heightCm: profile?.heightCm,
+                                    ),
+                                    SizedBox(height: gutter),
+                                    _ProgressTabBar(
+                                      selected: _tab,
+                                      goalCount: (goals ?? const <Goal>[])
+                                          .where((g) => g.status == 'active')
+                                          .length,
+                                      onChanged: (tab) =>
+                                          setState(() => _tab = tab),
+                                    ),
+                                    SizedBox(height: gutter),
+                                    AnimatedSwitcher(
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 180),
+                                      child: KeyedSubtree(
+                                        key: ValueKey(_tab),
+                                        child: _buildTabContent(
+                                          tab: _tab,
+                                          isWide: isWide,
+                                          gutter: gutter,
+                                          records: records,
+                                          goals: goals,
+                                          profile: profile,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
                           ),
                         ),
                       );
@@ -328,21 +280,207 @@ class _ProgressViewState extends State<ProgressView> {
     );
   }
 
-  Widget _headerRow() {
+  Widget _buildTabContent({
+    required _ProgressTab tab,
+    required bool isWide,
+    required double gutter,
+    required List<BodyMetric> records,
+    required List<Goal>? goals,
+    required LocalProfile? profile,
+  }) {
+    switch (tab) {
+      case _ProgressTab.overview:
+        final metricsCard = RepaintBoundary(
+          child: _MetricsSection(
+            range: _range,
+            records: records,
+            weightGoal: goals == null ? null : _activeWeightGoal(goals),
+            onEdit: _editRecord,
+            onDelete: _deleteRecord,
+          ),
+        );
+        final compositionCard = RepaintBoundary(
+          child: _CompositionSection(
+            records: records,
+            onAdd: _addRecord,
+            sex: profile?.sex,
+            heightCm: profile?.heightCm,
+          ),
+        );
+        final fatigueCard = const RepaintBoundary(child: _FatigueSection());
+        if (isWide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ResponsiveTwoPane(
+                breakpoint: kMediumBreakpoint,
+                gutter: gutter,
+                primary: metricsCard,
+                secondary: compositionCard,
+              ),
+              SizedBox(height: gutter),
+              fatigueCard,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            metricsCard,
+            SizedBox(height: gutter),
+            compositionCard,
+            SizedBox(height: gutter),
+            fatigueCard,
+          ],
+        );
+      case _ProgressTab.measures:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const RepaintBoundary(child: _MeasuresEntry()),
+            SizedBox(height: gutter),
+            RepaintBoundary(
+              child: _MeasuresInline(
+                records: records,
+                range: _range,
+                weightGoal: goals == null ? null : _activeWeightGoal(goals),
+              ),
+            ),
+            SizedBox(height: gutter),
+            RepaintBoundary(child: _MeasuresHistory(records: records)),
+          ],
+        );
+      case _ProgressTab.goals:
+        if (goals == null) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _goalSection(goals)
+              .map((w) => RepaintBoundary(child: w))
+              .toList(),
+        );
+      case _ProgressTab.photos:
+        return const RepaintBoundary(child: _PhotosSection());
+    }
+  }
+
+  Widget _pageHeader({required bool isWide}) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Row(
-        children: [
-          Text(
-            'Mis metas',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
-              letterSpacing: 0.6,
+    final label = switch (_range) {
+      90 => '90 días',
+      365 => '1 año',
+      _ => '30 días',
+    };
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'ANÁLISIS',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: kOnSurfaceVariant,
+            letterSpacing: 0.9,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Progreso',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            color: kOnSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Tendencias, fatiga muscular y metas',
+          style: theme.textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
+        ),
+      ],
+    );
+
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<int>(
+          initialValue: _range,
+          onSelected: (value) => setState(() => _range = value),
+          color: kSurfaceContainerHigh,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 30, child: Text('Últimos 30 días')),
+            PopupMenuItem(value: 90, child: Text('Últimos 90 días')),
+            PopupMenuItem(value: 365, child: Text('Último año')),
+          ],
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: kSurfaceContainer,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: kSurfaceContainerHighest),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 15,
+                  color: kOnSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: kOnSurface,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.expand_more,
+                  size: 17,
+                  color: kOnSurfaceVariant,
+                ),
+              ],
             ),
           ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          height: 40,
+          child: FilledButton.icon(
+            onPressed: _addRecord,
+            style: FilledButton.styleFrom(
+              backgroundColor: kPrimary,
+              foregroundColor: kOnPrimary,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nueva Medida'),
+          ),
+        ),
+      ],
+    );
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: titleBlock),
+          const SizedBox(width: 16),
+          actions,
         ],
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        titleBlock,
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [actions]),
+      ],
     );
   }
 
@@ -421,88 +559,249 @@ class _ProgressViewState extends State<ProgressView> {
     if (ref == null) return null;
     return _exerciseNames[ref] ?? ref;
   }
+}
 
-  /// Cabecera del mockup (spec 008, RF-22): chip de rango que alimenta la
-  /// tendencia de peso y acción «Nueva Medida».
-  Widget _rangeHeader() {
-    final theme = Theme.of(context);
-    final label = switch (_range) {
-      90 => 'Últimos 90 días',
-      365 => 'Último año',
-      _ => 'Últimos 30 días',
-    };
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Row(
+class _ProgressSummaryStrip extends StatelessWidget {
+  const _ProgressSummaryStrip({
+    required this.records,
+    required this.goals,
+    required this.range,
+    required this.sex,
+    required this.heightCm,
+  });
+
+  final List<BodyMetric> records;
+  final List<Goal> goals;
+  final int range;
+  final String? sex;
+  final double? heightCm;
+
+  @override
+  Widget build(BuildContext context) {
+    final unitSystem = UnitSystemScope.of(context);
+    final weightUnit = weightUnitOf(unitSystem);
+    final today = BodyMetricRepository.dayOf(DateTime.now());
+    final cutoff = today.subtract(Duration(days: range - 1));
+    final inRangeCount = records
+        .where((r) => !r.date.isBefore(cutoff) && !r.date.isAfter(today))
+        .length;
+
+    final weighted = [
+      for (final record in records)
+        if (record.weightKg != null) record,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+    final latestWeight = weighted.isEmpty ? null : weighted.last.weightKg!;
+
+    final composition = latestComposition(
+      records,
+      sex: sex,
+      heightCm: heightCm,
+    );
+    final bodyFatPct = composition?.bodyFatPct;
+    final bodyFatLabel = bodyFatPct == null
+        ? null
+        : '${bodyFatPct.toStringAsFixed(1)} %';
+    final bodyFatCaption = composition == null || bodyFatPct == null
+        ? 'Faltan medidas'
+        : bodyFatSourceLabel(estimated: composition.estimatedBodyFat);
+
+    final activeGoals = goals.where((g) => g.status == 'active').length;
+    final achievedGoals = goals.where((g) => g.status == 'achieved').length;
+
+    return ResponsiveBentoGrid(
+      compactColumns: 2,
+      mediumColumns: 4,
+      expandedColumns: 4,
+      largeColumns: 4,
+      gutter: 10,
+      runSpacing: 10,
+      children: [
+        _SummaryKpiTile(
+          label: 'PESO ACTUAL',
+          value: latestWeight == null
+              ? '—'
+              : '${_fmtValue(displayWeightKg(latestWeight, unitSystem))} $weightUnit',
+          caption: latestWeight == null ? 'Sin registro' : 'Última medida',
+          icon: Icons.monitor_weight_outlined,
+        ),
+        _SummaryKpiTile(
+          label: 'GRASA EST.',
+          value: bodyFatLabel ?? '—',
+          caption: bodyFatCaption,
+          icon: Icons.percent,
+        ),
+        _SummaryKpiTile(
+          label: 'METAS ACTIVAS',
+          value: '$activeGoals',
+          caption: achievedGoals == 1
+              ? '1 lograda'
+              : '$achievedGoals logradas',
+          icon: Icons.flag_outlined,
+        ),
+        _SummaryKpiTile(
+          label: 'REGISTROS',
+          value: '$inRangeCount',
+          caption: range == 365 ? 'Último año' : 'Últimos $range días',
+          icon: Icons.calendar_today_outlined,
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryKpiTile extends StatelessWidget {
+  const _SummaryKpiTile({
+    required this.label,
+    required this.value,
+    required this.caption,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final String caption;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kSurfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kSurfaceContainerHighest),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flexible(
-            child: PopupMenuButton<int>(
-              initialValue: _range,
-              onSelected: (value) => setState(() => _range = value),
-              color: kSurfaceContainerHigh,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 30, child: Text('Últimos 30 días')),
-                PopupMenuItem(value: 90, child: Text('Últimos 90 días')),
-                PopupMenuItem(value: 365, child: Text('Último año')),
-              ],
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: kSurfaceContainerLow,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: kSurfaceContainerHighest),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.calendar_today_outlined,
-                      size: 16,
-                      color: kOnSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: kOnSurface,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.expand_more,
-                      size: 18,
-                      color: kOnSurfaceVariant,
-                    ),
-                  ],
+          Row(
+            children: [
+              Icon(icon, size: 14, color: kOnSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: kOnSurfaceVariant,
+                    letterSpacing: 0.7,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.titleMedium?.copyWith(
+              color: kOnSurface,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: SizedBox(
-              height: 40,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: _addRecord,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kPrimary,
-                    foregroundColor: kOnPrimary,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Nueva Medida'),
-                ),
-              ),
-            ),
+          const SizedBox(height: 2),
+          Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.copyWith(color: kOnSurfaceVariant),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ProgressTabBar extends StatelessWidget {
+  const _ProgressTabBar({
+    required this.selected,
+    required this.goalCount,
+    required this.onChanged,
+  });
+
+  final _ProgressTab selected;
+  final int goalCount;
+  final ValueChanged<_ProgressTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final items = <(_ProgressTab, String, IconData)>[
+      (_ProgressTab.overview, 'Resumen', Icons.dashboard_outlined),
+      (_ProgressTab.measures, 'Medidas', Icons.straighten),
+      (
+        _ProgressTab.goals,
+        goalCount > 0 ? 'Metas ($goalCount)' : 'Metas',
+        Icons.flag_outlined,
+      ),
+      (_ProgressTab.photos, 'Fotos', Icons.photo_library_outlined),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: kSurfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kSurfaceContainerHighest),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final item in items) ...[
+              if (item != items.first) const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                selected: selected == item.$1,
+                label: item.$2,
+                child: InkWell(
+                  key: ValueKey('progress-tab-${item.$1.name}'),
+                  onTap: () => onChanged(item.$1),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: selected == item.$1
+                          ? kSurfaceContainerHighest
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          item.$3,
+                          size: 16,
+                          color: selected == item.$1
+                              ? kPrimary
+                              : kOnSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          item.$2,
+                          style: textTheme.labelLarge?.copyWith(
+                            color: selected == item.$1
+                                ? kPrimary
+                                : kOnSurfaceVariant,
+                            fontWeight: selected == item.$1
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1112,26 +1411,25 @@ class _MetricsSectionState extends State<_MetricsSection> {
       }
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Peso y medidas',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: kOnSurfaceVariant,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Peso y medidas',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: kOnSurfaceVariant,
           ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: kSurfaceContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: kSurfaceContainer,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: kSurfaceContainerHighest),
+          ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1277,7 +1575,6 @@ class _MetricsSectionState extends State<_MetricsSection> {
               ],
             ),
         ],
-      ),
     );
   }
 }
