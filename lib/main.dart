@@ -173,11 +173,6 @@ Future<void> main() async {
     localDb,
     supabase: hasSupabase ? Supabase.instance.client : null,
     enqueue: syncEngine.enqueueMutation,
-    downloader: hasSupabase
-        ? (remotePath) => Supabase.instance.client.storage
-              .from('progress-photos')
-              .download(remotePath)
-        : null,
     // RF-7: subida en segundo plano al bucket privado `progress-photos`.
     uploader: (storagePath, bytes) async {
       await Supabase.instance.client.storage
@@ -374,7 +369,7 @@ class _HevyWorkAppState extends ConsumerState<HevyWorkApp>
   }
 }
 
-class OnboardingGate extends ConsumerWidget {
+class OnboardingGate extends ConsumerStatefulWidget {
   const OnboardingGate({super.key, this.mainBuilder = _defaultMain});
 
   final WidgetBuilder mainBuilder;
@@ -382,17 +377,29 @@ class OnboardingGate extends ConsumerWidget {
   static Widget _defaultMain(BuildContext context) => const MainNavigator();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final localUserId = ref.watch(localUserIdProvider);
-    if (!localUserId.hasValue) {
+  ConsumerState<OnboardingGate> createState() => _OnboardingGateState();
+}
+
+class _OnboardingGateState extends ConsumerState<OnboardingGate> {
+  String? _consentsLocalUserId;
+  Future<bool>? _consentsFuture;
+
+  @override
+  Widget build(BuildContext context) {
+    final localUserIdAsync = ref.watch(localUserIdProvider);
+    if (!localUserIdAsync.hasValue) {
       return const _LoadingScreen();
     }
+    final localUserId = localUserIdAsync.value!;
     final onboardingComplete = ref.watch(onboardingCompleteProvider);
     final consentService = ref.watch(consentServiceProvider);
+    if (_consentsFuture == null || _consentsLocalUserId != localUserId) {
+      _consentsLocalUserId = localUserId;
+      _consentsFuture = _checkRequiredConsents(consentService);
+    }
 
-    // Check if required consentimientos (C-01, C-02) are granted
     return FutureBuilder<bool>(
-      future: _checkRequiredConsents(consentService),
+      future: _consentsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const _LoadingScreen();
@@ -405,7 +412,7 @@ class OnboardingGate extends ConsumerWidget {
           return const OnboardingFlowView();
         }
 
-        return mainBuilder(context);
+        return widget.mainBuilder(context);
       },
     );
   }

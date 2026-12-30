@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/custom_exercise_image.dart';
 import '../local/database.dart';
+import '../repositories/photo_repository.dart';
 import 'media_service.dart';
 import 'sync_outbox.dart';
 import 'sync_records.dart';
@@ -107,9 +108,12 @@ class DefaultHydrationSink {
   )?
   imageHydrator;
 
-  /// Resuelve y persiste la ruta local de una foto remota. Si devuelve `null`
-  /// la fila conserva `path` vacío y la UI muestra un fallback explícito.
-  final Future<String?> Function(String photoId, String remotePath)?
+  /// Resuelve y persiste la ruta local de una foto remota. `missing` elimina
+  /// la fila local huérfana y `failed` conserva `path` vacío para reintentar.
+  final Future<PhotoHydrationResult> Function(
+    String photoId,
+    String remotePath,
+  )?
   photoHydrator;
 
   final ImageBytesValidator imageBytesValidator;
@@ -452,19 +456,53 @@ class DefaultHydrationSink {
         break;
       case 'progress_photos':
         final spec = _legacy[table];
+        final preservedPaths = <String, String>{};
+        for (final row in rows) {
+          final id = '${row['id']}';
+          final stored = await (db.select(
+            db.progressPhotos,
+          )..where((t) => t.id.equals(id))).getSingleOrNull();
+          final path = stored?.path;
+          if (path != null && path.isNotEmpty && File(path).existsSync()) {
+            preservedPaths[id] = path;
+          }
+        }
         if (spec != null) await _hydrateLegacy(table, spec, rows);
+        for (final entry in preservedPaths.entries) {
+          await (db.update(db.progressPhotos)
+                ..where((t) => t.id.equals(entry.key)))
+              .write(ProgressPhotosCompanion(path: Value(entry.value)));
+        }
         if (photoHydrator == null) break;
         final failures = <String>[];
+        final protectedPhotos = await unconfirmedKeys(db, 'progress_photos');
         for (final row in rows) {
           final id = '${row['id']}';
           final remotePath = '${row['path']}';
           if (remotePath.isEmpty) continue;
-          final resolved = await photoHydrator!(id, remotePath);
-          if (resolved != null && resolved.isNotEmpty) {
-            await (db.update(db.progressPhotos)..where((t) => t.id.equals(id)))
-                .write(ProgressPhotosCompanion(path: Value(resolved)));
-          } else {
-            failures.add(id);
+          PhotoHydrationResult result;
+          try {
+            result = await photoHydrator!(id, remotePath);
+          } catch (_) {
+            result = const PhotoHydrationResult.failed();
+          }
+          switch (result.status) {
+            case PhotoHydrationStatus.resolved:
+              final path = result.path;
+              if (path == null || path.isEmpty) {
+                failures.add(id);
+                break;
+              }
+              await (db.update(db.progressPhotos)
+                    ..where((t) => t.id.equals(id)))
+                  .write(ProgressPhotosCompanion(path: Value(path)));
+            case PhotoHydrationStatus.missing:
+              if (protectedPhotos.contains(id)) break;
+              await (db.delete(
+                db.progressPhotos,
+              )..where((t) => t.id.equals(id))).go();
+            case PhotoHydrationStatus.failed:
+              failures.add(id);
           }
         }
         // El photoRunner ya pasó (fase anterior al pull): sin esta excepción

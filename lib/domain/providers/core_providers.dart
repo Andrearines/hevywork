@@ -35,8 +35,10 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
 /// Se usa como clave foránea en todas las tablas locales (user_consents, workouts, etc.).
 final localUserIdProvider = StreamProvider.autoDispose<String>((ref) {
   final profileRepository = ref.watch(profileRepositoryProvider);
-  return Stream.value(const Uuid().v4())
-      .asyncExpand((_) => profileRepository.watchProfile().map((p) => p.localUserId));
+  return Stream.value(const Uuid().v4()).asyncExpand(
+    (_) =>
+        profileRepository.watchProfile().map((p) => p.localUserId).distinct(),
+  );
 });
 
 /// Provider síncrono del `localUserId` actual (para uso en servicios no-UI).

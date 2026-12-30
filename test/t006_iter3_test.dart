@@ -10,11 +10,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hevywork/data/local/database.dart';
 import 'package:hevywork/data/repositories/photo_repository.dart'
-    show PhotoCycleResult, PhotoRepository;
+    show PhotoCycleResult, PhotoObjectNotFoundException, PhotoRepository;
 import 'package:hevywork/data/sync/media_service.dart';
 import 'package:hevywork/data/sync/sync_engine.dart';
 import 'package:hevywork/data/sync/sync_hydration.dart';
 import 'package:hevywork/data/sync/sync_records.dart';
+import 'package:hevywork/data/sync/sync_state.dart';
 
 const String userA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 final DateTime fixedNow = DateTime(2026, 12, 1, 10);
@@ -604,6 +605,225 @@ void main() {
         expect(stored.imageUploadStatus, 'pending_upload');
         expect(stored.imagePath, shared.path);
         expect(await File(shared.path).readAsBytes(), pngB);
+      },
+    );
+  });
+
+  group('US-004 — foto remota huérfana sin bloquear el ciclo', () {
+    test(
+      'objeto ausente no bloquea el ciclo; la foto sana se hidrata',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final documents = await Directory.systemTemp.createTemp(
+          't006-us004-photo-',
+        );
+        addTearDown(() {
+          if (documents.existsSync()) documents.deleteSync(recursive: true);
+        });
+        final bytes = validJpegImageBytes();
+        final downloads = <String>[];
+        final photos = PhotoRepository(
+          db,
+          documentsDir: () async => documents,
+          downloader: (path) async {
+            downloads.add(path);
+            if (path.endsWith('photo-orphan.jpg')) {
+              throw const PhotoObjectNotFoundException();
+            }
+            return bytes;
+          },
+        );
+        final remote = MemRemote();
+        final iso = fixedNow.toUtc().toIso8601String();
+        remote.seed('progress_photos', {
+          'id': 'photo-healthy',
+          'date': '2026-12-01',
+          'view': 'front',
+          'path': '$userA/photo-healthy.jpg',
+          'created_at': iso,
+          'updated_at': iso,
+        });
+        remote.seed('progress_photos', {
+          'id': 'photo-orphan',
+          'date': '2026-11-06',
+          'view': 'front',
+          'path': '$userA/photo-orphan.jpg',
+          'created_at': iso,
+          'updated_at': iso,
+        });
+        final sink = DefaultHydrationSink(
+          db: db,
+          photoHydrator: (id, path) =>
+              photos.hydrateRemotePhoto(id: id, remotePath: path),
+        );
+        final engine = buildEngine(
+          db,
+          remote,
+          sink,
+          photoRunner: () => photos.uploadPending(),
+        );
+
+        await engine.runCycle();
+
+        var profile = await db.select(db.localProfiles).getSingle();
+        expect(profile.lastSuccessfulSyncAt, fixedNow);
+        expect(profile.syncNeedsAttention, isFalse);
+        expect(engine.status.value.status, SyncStatus.upToDate);
+        expect(engine.status.value.mediaPendingCount, 0);
+        final local = await db.select(db.progressPhotos).get();
+        expect(local.map((row) => row.id), ['photo-healthy']);
+        final healthy = local.single;
+        expect(healthy.uploadStatus, 'uploaded');
+        expect(healthy.path, isNotEmpty);
+        expect(File(healthy.path).existsSync(), isTrue);
+        expect(await File(healthy.path).readAsBytes(), bytes);
+        expect(
+          remote.pushes.where((p) => p['table'] == 'progress_photos'),
+          isEmpty,
+        );
+        expect(downloads, hasLength(2));
+
+        downloads.clear();
+        await engine.runCycle();
+
+        profile = await db.select(db.localProfiles).getSingle();
+        expect(profile.lastSuccessfulSyncAt, fixedNow);
+        expect(profile.syncNeedsAttention, isFalse);
+        expect(engine.status.value.status, SyncStatus.upToDate);
+        expect(engine.status.value.mediaPendingCount, 0);
+        final after = await db.select(db.progressPhotos).get();
+        expect(after.map((row) => row.id), ['photo-healthy']);
+        expect(after.single.path, healthy.path);
+        expect(downloads, hasLength(1));
+        expect(downloads.single, '$userA/photo-orphan.jpg');
+        expect(
+          remote.pushes.where((p) => p['table'] == 'progress_photos'),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'fallo real de descarga bloquea el ciclo y conserva la fila',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final documents = await Directory.systemTemp.createTemp(
+          't006-us004-fail-',
+        );
+        addTearDown(() {
+          if (documents.existsSync()) documents.deleteSync(recursive: true);
+        });
+        final photos = PhotoRepository(
+          db,
+          documentsDir: () async => documents,
+          downloader: (_) async => throw StateError('red caída'),
+        );
+        final remote = MemRemote();
+        final iso = fixedNow.toUtc().toIso8601String();
+        remote.seed('progress_photos', {
+          'id': 'photo-net-fail',
+          'date': '2026-12-01',
+          'view': 'front',
+          'path': '$userA/photo-net-fail.jpg',
+          'created_at': iso,
+          'updated_at': iso,
+        });
+        final sink = DefaultHydrationSink(
+          db: db,
+          photoHydrator: (id, path) =>
+              photos.hydrateRemotePhoto(id: id, remotePath: path),
+        );
+        final engine = buildEngine(
+          db,
+          remote,
+          sink,
+          photoRunner: () => photos.uploadPending(),
+        );
+
+        await engine.runCycle();
+
+        final profile = await db.select(db.localProfiles).getSingle();
+        expect(profile.lastSuccessfulSyncAt, isNull);
+        expect(profile.syncNeedsAttention, isTrue);
+        expect(engine.status.value.status, isNot(SyncStatus.upToDate));
+        final row = await db.select(db.progressPhotos).getSingle();
+        expect(row.id, 'photo-net-fail');
+        expect(row.uploadStatus, 'uploaded');
+        expect(row.path, isEmpty);
+        expect(engine.status.value.mediaPendingCount, greaterThan(0));
+      },
+    );
+
+    test(
+      'missing no elimina una fila local con mutación sin confirmar',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final documents = await Directory.systemTemp.createTemp(
+          't006-us004-protected-',
+        );
+        addTearDown(() {
+          if (documents.existsSync()) documents.deleteSync(recursive: true);
+        });
+        final owner =
+            (await db.select(db.localProfiles).getSingle()).localUserId;
+        await db
+            .into(db.progressPhotos)
+            .insert(
+              ProgressPhotosCompanion.insert(
+                id: 'photo-protected',
+                localUserId: owner,
+                date: DateTime(2026, 12, 1),
+                view: 'front',
+                path: '',
+                storagePath: '$userA/photo-protected.jpg',
+                uploadStatus: const Value('uploaded'),
+              ),
+            );
+        await db
+            .into(db.syncQueue)
+            .insert(
+              SyncQueueCompanion.insert(
+                id: 'q-photo-local',
+                operation: 'upsert',
+                targetTable: 'progress_photos',
+                payload: jsonEncode({'id': 'photo-protected'}),
+                nextAttemptAt: fixedNow,
+              ),
+            );
+        final photos = PhotoRepository(
+          db,
+          documentsDir: () async => documents,
+          downloader: (_) async => throw const PhotoObjectNotFoundException(),
+        );
+        final sink = DefaultHydrationSink(
+          db: db,
+          photoHydrator: (id, path) =>
+              photos.hydrateRemotePhoto(id: id, remotePath: path),
+        );
+
+        await sink.call(
+          'progress_photos',
+          [
+            {
+              'id': 'photo-protected',
+              'date': '2026-12-01',
+              'view': 'front',
+              'path': '$userA/photo-protected.jpg',
+              'created_at': fixedNow.toUtc().toIso8601String(),
+              'updated_at': fixedNow.toUtc().toIso8601String(),
+            },
+          ],
+          {'photo-protected'},
+        );
+
+        final rows = await db.select(db.progressPhotos).get();
+        expect(rows.map((row) => row.id), ['photo-protected']);
+        final queue = await db.select(db.syncQueue).get();
+        expect(queue.map((item) => item.operation), ['upsert']);
+        expect(queue.any((item) => item.operation == 'delete'), isFalse);
       },
     );
   });

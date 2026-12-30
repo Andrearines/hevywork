@@ -155,7 +155,8 @@ void main() {
       },
       // Sin I/O en fake-async: `hydrateRemotePhoto` (descarga + escritura)
       // se cubre en `t006_iter2_test.dart` con `test()` de zona real.
-      photoHydrator: (photoId, remotePath) async => preResolvedPhotoPath,
+      photoHydrator: (photoId, remotePath) async =>
+          PhotoHydrationResult.resolved(preResolvedPhotoPath),
     );
     final owner =
         (await localDb.select(localDb.localProfiles).getSingle()).localUserId;

@@ -52,6 +52,30 @@ typedef PhotoCycleRunner = Future<PhotoCycleResult> Function();
 
 const int syncPageSize = 50;
 
+const Map<String, ({String table, String column})> _relationalParentRefs = {
+  'workout_exercises': (table: 'workouts', column: 'workout_id'),
+  'workout_sets': (table: 'workout_exercises', column: 'workout_exercise_id'),
+  'routine_exercises': (table: 'routines', column: 'routine_id'),
+  'routine_sets': (table: 'routine_exercises', column: 'routine_exercise_id'),
+  'workouts': (table: 'routines', column: 'routine_id'),
+};
+
+const Set<String> _relationalTables = {
+  'routines',
+  'routine_exercises',
+  'routine_sets',
+  'workouts',
+  'workout_exercises',
+  'workout_sets',
+};
+
+const Set<String> _requiredParentTables = {
+  'workout_exercises',
+  'workout_sets',
+  'routine_exercises',
+  'routine_sets',
+};
+
 class PushPhaseResult {
   const PushPhaseResult({
     required this.pushed,
@@ -210,6 +234,7 @@ class SyncEngine {
     var deadLetters = 0;
 
     try {
+      await _purgeInvalidConsentIntents();
       var profile = await _profile();
 
       // Cambio de cuenta A→B detectado de forma PERSISTENTE: `AuthService`
@@ -381,6 +406,31 @@ class SyncEngine {
   Future<LocalProfile> _profile() =>
       (_db.select(_db.localProfiles)..where((t) => t.id.equals(1))).getSingle();
 
+  Future<void> _purgeInvalidConsentIntents() async {
+    final query = _db.select(_db.syncQueue)
+      ..where((t) => t.targetTable.equals('user_consents'))
+      ..where((t) => t.operation.equals('upsert'));
+    for (final item in await query.get()) {
+      if (!item.id.startsWith('adopt_') &&
+          !_payloadLacksConsentId(item.payload)) {
+        continue;
+      }
+      await (_db.delete(
+        _db.syncQueue,
+      )..where((t) => t.id.equals(item.id))).go();
+    }
+  }
+
+  bool _payloadLacksConsentId(String payloadJson) {
+    try {
+      final decoded = jsonDecode(payloadJson);
+      return decoded is Map<String, dynamic> &&
+          !decoded.containsKey('consent_id');
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> _pullPhase(String userId) async {
     final snapshots = <String, List<Map<String, dynamic>>>{};
     final keysByTable = <String, Set<String>>{};
@@ -438,28 +488,42 @@ class SyncEngine {
   }
 
   Future<PushPhaseResult> _pushPhase(String userId, SyncPusher doPush) async {
+    await _purgeObsoleteRelationalUpserts();
+    await _purgeOrphanRelationalUpserts();
+    final unconfirmed = await _unconfirmedEntityCounts();
     final query = _db.select(_db.syncQueue)
       ..where((t) => t.status.equals('pending'))
-      ..where((t) => t.nextAttemptAt.isSmallerOrEqualValue(clock()))
-      ..orderBy([
-        (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
-        (t) => OrderingTerm(expression: t.id, mode: OrderingMode.asc),
-      ])
-      ..limit(50);
+      ..where((t) => t.nextAttemptAt.isSmallerOrEqualValue(clock()));
+    final due = await query.get();
+    due.sort((a, b) {
+      final rank = syncEntityRank(a.targetTable)
+          .compareTo(syncEntityRank(b.targetTable));
+      if (rank != 0) return rank;
+      final created = a.createdAt.compareTo(b.createdAt);
+      if (created != 0) return created;
+      return a.id.compareTo(b.id);
+    });
 
     final blockedEntities = <String>{};
     var pushed = 0;
     var failed = 0;
     var deadLetters = 0;
-    for (final item in await query.get()) {
+    for (final item in due) {
+      if (pushed + failed >= 50) break;
       final entity = _entityOf(item);
       // Un fallo bloquea operaciones posteriores de esa misma entidad para
       // que un retry antiguo no revierta una escritura más nueva.
       if (blockedEntities.contains(entity)) continue;
+      final parentEntity = _parentEntityOf(item);
+      if (parentEntity != null && (unconfirmed[parentEntity] ?? 0) > 0) {
+        blockedEntities.add(entity);
+        continue;
+      }
+      var confirmed = false;
       try {
         final row = buildRemoteRow(
           table: item.targetTable,
-          payloadJson: item.payload,
+          payloadJson: await _payloadForPush(item),
           userId: userId,
         );
         await doPush(item.targetTable, item.operation, row);
@@ -468,12 +532,17 @@ class SyncEngine {
           _db.syncQueue,
         )..where((t) => t.id.equals(item.id))).go();
         pushed++;
+        confirmed = true;
       } catch (error) {
         debugPrint('Fallo al sincronizar ${item.id}: $error');
+        if (await _purgeForeignKeyOrphan(item, error)) continue;
         await _scheduleRetry(item);
         blockedEntities.add(entity);
         failed++;
         if (item.attempts + 1 > 10) deadLetters++;
+      }
+      if (confirmed) {
+        await _releaseConfirmedParent(entity, item.targetTable, unconfirmed);
       }
     }
     return PushPhaseResult(
@@ -483,13 +552,311 @@ class SyncEngine {
     );
   }
 
-  String _entityOf(SyncQueueData item) {
-    try {
-      final decoded = jsonDecode(item.payload);
-      if (decoded is Map<String, dynamic>) {
-        return '${item.targetTable}:${syncEntityKey(item.targetTable, decoded)}';
+  Future<void> _purgeOrphanRelationalUpserts() async {
+    final items =
+        await (_db.select(_db.syncQueue)..where(
+              (t) =>
+                  t.status.equals('pending') | t.status.equals('dead_letter'),
+            ))
+            .get();
+    final queuedEntities = <String, int>{};
+    for (final item in items) {
+      final entity = _entityOf(item);
+      queuedEntities[entity] = (queuedEntities[entity] ?? 0) + 1;
+    }
+    final candidates =
+        items
+            .where(
+              (item) =>
+                  item.operation == 'upsert' &&
+                  _requiredParentTables.contains(item.targetTable),
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                syncEntityRank(a.targetTable)
+                    .compareTo(syncEntityRank(b.targetTable)),
+          );
+    for (final item in candidates) {
+      final payload = _decodePayload(item.payload);
+      if (payload == null) continue;
+      var parent = _relationalParentOf(item.targetTable, payload);
+      var broken = false;
+      while (parent != null) {
+        final parentEntity = '${parent.table}:${parent.id}';
+        if ((queuedEntities[parentEntity] ?? 0) > 0) break;
+        if (!await _localRelationalRowExists(parent.table, parent.id)) {
+          broken = true;
+          break;
+        }
+        if (!_requiredParentTables.contains(parent.table)) break;
+        parent = await _localRequiredParentOf(parent.table, parent.id);
       }
-    } catch (_) {}
+      if (!broken) continue;
+      await (_db.delete(
+        _db.syncQueue,
+      )..where((t) => t.id.equals(item.id))).go();
+      final entity = _entityOf(item);
+      final count = queuedEntities[entity] ?? 0;
+      if (count <= 1) {
+        queuedEntities.remove(entity);
+      } else {
+        queuedEntities[entity] = count - 1;
+      }
+    }
+  }
+
+  Future<({String table, String id})?> _localRequiredParentOf(
+    String table,
+    String id,
+  ) async {
+    switch (table) {
+      case 'routine_exercises':
+        final row = await (_db.select(
+          _db.routineExercises,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row == null) return null;
+        return (table: 'routines', id: row.routineId);
+      case 'routine_sets':
+        final row = await (_db.select(
+          _db.routineSets,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row == null) return null;
+        return (table: 'routine_exercises', id: row.routineExerciseId);
+      case 'workout_exercises':
+        final row = await (_db.select(
+          _db.workoutExercises,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row == null) return null;
+        return (table: 'workouts', id: row.workoutId);
+      case 'workout_sets':
+        final row = await (_db.select(
+          _db.workoutSets,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (row == null) return null;
+        return (table: 'workout_exercises', id: row.workoutExerciseId);
+      default:
+        return null;
+    }
+  }
+
+  Future<bool> _purgeForeignKeyOrphan(SyncQueueData item, Object error) async {
+    if (error is! PostgrestException || error.code != '23503') return false;
+    if (item.operation != 'upsert') return false;
+    final payload = _decodePayload(item.payload);
+    if (payload == null) return false;
+    final parent = _relationalParentOf(item.targetTable, payload);
+    if (parent == null) return false;
+    if (await _localRelationalRowExists(parent.table, parent.id)) return false;
+    await (_db.delete(_db.syncQueue)..where((t) => t.id.equals(item.id))).go();
+    return true;
+  }
+
+  Future<void> _purgeObsoleteRelationalUpserts() async {
+    final allItems = await _db.select(_db.syncQueue).get();
+    if (allItems.isEmpty) return;
+    final deletedTables = <String>{
+      for (final item in allItems)
+        if (item.operation == 'delete') item.targetTable,
+    };
+    final queuedUpsertEntities = <String>{
+      for (final item in allItems)
+        if (item.operation == 'upsert') _entityOf(item),
+    };
+    final candidates =
+        allItems
+            .where(
+              (item) =>
+                  item.operation == 'upsert' &&
+                  _relationalTables.contains(item.targetTable) &&
+                  (item.status == 'pending' || item.status == 'dead_letter'),
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                syncEntityRank(a.targetTable)
+                    .compareTo(syncEntityRank(b.targetTable)),
+          );
+    for (final item in candidates) {
+      final payload = _decodePayload(item.payload);
+      if (payload == null) continue;
+      final id = payload['id'];
+      if (id is! String || id.isEmpty) continue;
+      if (await _localRelationalRowExists(item.targetTable, id)) continue;
+      if (!_hasDeletionEvidence(
+        item.targetTable,
+        payload,
+        deletedTables,
+        queuedUpsertEntities,
+      )) {
+        continue;
+      }
+      await (_db.delete(
+        _db.syncQueue,
+      )..where((t) => t.id.equals(item.id))).go();
+      queuedUpsertEntities.remove(_entityOf(item));
+    }
+  }
+
+  bool _hasDeletionEvidence(
+    String table,
+    Map<String, dynamic> payload,
+    Set<String> deletedTables,
+    Set<String> queuedUpsertEntities,
+  ) {
+    if (_ancestorTablesOf(table).any(deletedTables.contains)) return true;
+    final parentEntity = _parentEntityFor(table, payload);
+    return parentEntity != null && !queuedUpsertEntities.contains(parentEntity);
+  }
+
+  Set<String> _ancestorTablesOf(String table) {
+    final tables = <String>{table};
+    var current = table;
+    while (true) {
+      final parent = _relationalParentRefs[current]?.table;
+      if (parent == null || !tables.add(parent)) break;
+      current = parent;
+    }
+    return tables;
+  }
+
+  Future<Map<String, int>> _unconfirmedEntityCounts() async {
+    final items =
+        await (_db.select(_db.syncQueue)..where(
+              (t) =>
+                  t.status.equals('pending') | t.status.equals('dead_letter'),
+            ))
+            .get();
+    final counts = <String, int>{};
+    for (final item in items) {
+      final entity = _entityOf(item);
+      counts[entity] = (counts[entity] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  String? _parentEntityOf(SyncQueueData item) {
+    if (item.operation != 'upsert') return null;
+    final payload = _decodePayload(item.payload);
+    if (payload == null) return null;
+    return _parentEntityFor(item.targetTable, payload);
+  }
+
+  String? _parentEntityFor(String table, Map<String, dynamic> payload) {
+    final ref = _relationalParentRefs[table];
+    if (ref == null) return null;
+    final parentId = payload[ref.column];
+    if (parentId == null) return null;
+    return '${ref.table}:$parentId';
+  }
+
+  ({String table, String id})? _relationalParentOf(
+    String table,
+    Map<String, dynamic> payload,
+  ) {
+    final ref = _relationalParentRefs[table];
+    if (ref == null) return null;
+    final parentId = payload[ref.column];
+    if (parentId == null) return null;
+    return (table: ref.table, id: '$parentId');
+  }
+
+  Future<String> _payloadForPush(SyncQueueData item) async {
+    if (item.operation != 'upsert' || item.targetTable != 'workouts') {
+      return item.payload;
+    }
+    final payload = _decodePayload(item.payload);
+    if (payload == null) return item.payload;
+    final routineId = payload['routine_id'];
+    if (routineId == null) return item.payload;
+    if (await _localRelationalRowExists('routines', '$routineId')) {
+      return item.payload;
+    }
+    final normalized = Map<String, dynamic>.from(payload)..remove('routine_id');
+    return jsonEncode(normalized);
+  }
+
+  Future<void> _releaseConfirmedParent(
+    String entity,
+    String table,
+    Map<String, int> unconfirmed,
+  ) async {
+    final current = unconfirmed[entity] ?? 0;
+    if (current > 1) {
+      unconfirmed[entity] = current - 1;
+      return;
+    }
+    unconfirmed.remove(entity);
+    if (!_relationalParentRefs.values.any((ref) => ref.table == table)) {
+      return;
+    }
+    await _reschedulePendingChildrenOf(entity);
+  }
+
+  Future<void> _reschedulePendingChildrenOf(String parentEntity) async {
+    final now = clock();
+    final pending = await (_db.select(
+      _db.syncQueue,
+    )..where((t) => t.status.equals('pending'))).get();
+    for (final child in pending) {
+      if (!child.nextAttemptAt.isAfter(now)) continue;
+      if (_parentEntityOf(child) != parentEntity) continue;
+      await (_db.update(_db.syncQueue)..where((t) => t.id.equals(child.id)))
+          .write(SyncQueueCompanion(nextAttemptAt: Value(now)));
+    }
+  }
+
+  Future<bool> _localRelationalRowExists(String table, String id) async {
+    switch (table) {
+      case 'routines':
+        return await (_db.select(
+              _db.routines,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      case 'routine_exercises':
+        return await (_db.select(
+              _db.routineExercises,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      case 'routine_sets':
+        return await (_db.select(
+              _db.routineSets,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      case 'workouts':
+        return await (_db.select(
+              _db.workouts,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      case 'workout_exercises':
+        return await (_db.select(
+              _db.workoutExercises,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      case 'workout_sets':
+        return await (_db.select(
+              _db.workoutSets,
+            )..where((t) => t.id.equals(id))).getSingleOrNull() !=
+            null;
+      default:
+        return false;
+    }
+  }
+
+  Map<String, dynamic>? _decodePayload(String payloadJson) {
+    try {
+      final decoded = jsonDecode(payloadJson);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _entityOf(SyncQueueData item) {
+    final decoded = _decodePayload(item.payload);
+    if (decoded != null) {
+      return '${item.targetTable}:${syncEntityKey(item.targetTable, decoded)}';
+    }
     return '${item.targetTable}:${item.id}';
   }
 

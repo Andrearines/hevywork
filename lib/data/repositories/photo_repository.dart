@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/progress_photos.dart';
 import '../local/database.dart';
+import '../sync/sync_outbox.dart';
 import 'workout_repository.dart' show MutationEnqueuer;
 
 /// Sube los bytes de una foto al bucket privado (spec 009, RF-7). Se
@@ -21,9 +22,38 @@ typedef PhotoUploader = Future<void> Function(
 /// tests/réplica para resolver rutas locales sin cliente Supabase real.
 typedef PhotoDownloader = Future<Uint8List> Function(String remotePath);
 
-/// Resultado de la fase de fotos del ciclo. Un fallo de Storage o un archivo
-/// ausente deja `pendingRemaining > 0` y se propaga al motor, que no puede
-/// marcar «Actualizado» ni limpiar la atención.
+class PhotoObjectNotFoundException implements Exception {
+  const PhotoObjectNotFoundException([this.remotePath]);
+
+  final String? remotePath;
+
+  @override
+  String toString() =>
+      'Objeto remoto no encontrado'
+      '${remotePath == null ? '' : ': $remotePath'}';
+}
+
+enum PhotoHydrationStatus { resolved, missing, failed }
+
+class PhotoHydrationResult {
+  const PhotoHydrationResult.resolved(this.path)
+    : status = PhotoHydrationStatus.resolved;
+
+  const PhotoHydrationResult.missing()
+    : status = PhotoHydrationStatus.missing,
+      path = null;
+
+  const PhotoHydrationResult.failed()
+    : status = PhotoHydrationStatus.failed,
+      path = null;
+
+  final PhotoHydrationStatus status;
+  final String? path;
+}
+
+/// Resultado de la fase de fotos del ciclo. Un fallo real de Storage deja
+/// `pendingRemaining > 0` y se propaga al motor, que no puede marcar
+/// «Actualizado» ni limpiar la atención.
 class PhotoCycleResult {
   const PhotoCycleResult({
     required this.uploaded,
@@ -192,11 +222,20 @@ class PhotoRepository {
     var downloadFailures = 0;
     for (final photo in hydrated) {
       if (photo.path.isNotEmpty && File(photo.path).existsSync()) continue;
-      final resolved = await hydrateRemotePhoto(
+      final result = await hydrateRemotePhoto(
         id: photo.id,
         remotePath: await _remotePath(photo),
       );
-      if (resolved == null) downloadFailures++;
+      switch (result.status) {
+        case PhotoHydrationStatus.resolved:
+          break;
+        case PhotoHydrationStatus.missing:
+          await _removeLocalOrphan(photo.id);
+          break;
+        case PhotoHydrationStatus.failed:
+          downloadFailures++;
+          break;
+      }
     }
     final remaining = await (_db.select(
       _db.progressPhotos,
@@ -211,25 +250,31 @@ class PhotoRepository {
   Future<Uint8List?> _download(String remotePath) async {
     final downloader = this.downloader;
     if (downloader != null) {
-      try {
-        return await downloader(remotePath);
-      } catch (_) {
-        return null;
-      }
+      return downloader(remotePath);
     }
     final supabase = _supabase;
     if (supabase == null) return null;
     try {
       return await supabase.storage.from(bucket).download(remotePath);
-    } catch (_) {
-      return null;
+    } catch (error) {
+      if (_isNotFound(error)) {
+        throw PhotoObjectNotFoundException(remotePath);
+      }
+      rethrow;
     }
+  }
+
+  bool _isNotFound(Object error) {
+    if (error is! StorageException) return false;
+    if (error.statusCode == '404') return true;
+    final text = error.toString().toLowerCase();
+    return text.contains('404') || text.contains('not found');
   }
 
   /// Resuelve la ruta local de una foto remota hidratada: descarga los bytes,
   /// los persiste en documentos y ACTUALIZA la fila con la ruta real. Devuelve
-  /// `null` (fallback explícito en la UI) si no hay bytes o falla la descarga.
-  Future<String?> hydrateRemotePhoto({
+  /// `missing` si el objeto no existe y `failed` ante cualquier otro fallo.
+  Future<PhotoHydrationResult> hydrateRemotePhoto({
     required String id,
     required String remotePath,
   }) async {
@@ -241,15 +286,27 @@ class PhotoRepository {
     if (stored != null &&
         stored.path.isNotEmpty &&
         File(stored.path).existsSync()) {
-      return stored.path;
+      return PhotoHydrationResult.resolved(stored.path);
     }
-    final bytes = await _download(remotePath);
-    if (bytes == null || bytes.isEmpty) return null;
-    final file = await _writeFile(id, bytes);
-    await (_db.update(_db.progressPhotos)..where((t) => t.id.equals(id))).write(
-      ProgressPhotosCompanion(path: Value(file.path)),
-    );
-    return file.path;
+    Uint8List? bytes;
+    try {
+      bytes = await _download(remotePath);
+    } on PhotoObjectNotFoundException {
+      return const PhotoHydrationResult.missing();
+    } catch (_) {
+      return const PhotoHydrationResult.failed();
+    }
+    if (bytes == null || bytes.isEmpty) {
+      return const PhotoHydrationResult.failed();
+    }
+    try {
+      final file = await _writeFile(id, bytes);
+      await (_db.update(_db.progressPhotos)..where((t) => t.id.equals(id)))
+          .write(ProgressPhotosCompanion(path: Value(file.path)));
+      return PhotoHydrationResult.resolved(file.path);
+    } catch (_) {
+      return const PhotoHydrationResult.failed();
+    }
   }
 
   /// Devuelve la ruta local de la foto, descargándola desde Storage si no
@@ -260,10 +317,11 @@ class PhotoRepository {
     if (photo.path.isNotEmpty && File(photo.path).existsSync()) {
       return photo.path;
     }
-    return hydrateRemotePhoto(
+    final result = await hydrateRemotePhoto(
       id: photo.id,
       remotePath: await _remotePath(photo),
     );
+    return result.status == PhotoHydrationStatus.resolved ? result.path : null;
   }
 
   /// Igual que [ensureLocal] pero devuelve la foto con su `path` ya resuelto,
@@ -328,6 +386,12 @@ class PhotoRepository {
     if (file.existsSync()) {
       await file.delete();
     }
+  }
+
+  Future<void> _removeLocalOrphan(String id) async {
+    final protected = await unconfirmedKeys(_db, 'progress_photos');
+    if (protected.contains(id)) return;
+    await (_db.delete(_db.progressPhotos)..where((t) => t.id.equals(id))).go();
   }
 
   Future<LocalProfile> _profile() async =>
