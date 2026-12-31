@@ -69,5 +69,7 @@ pkg/
 
 src/
 
-hevywork-3.0.0-1-x86_64.pkg.tar.zst
-hevywork-3.0.0.tar.gz
+*.pkg.tar.zst
+*tar.gz
+
+*.apk
