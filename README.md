@@ -1,4 +1,4 @@
-# hevywork 2.3.0
+# hevywork 3.0.0
 
 
 App de entrenamiento en Flutter: rutinas, registro de sesiones, objetivos,
@@ -98,3 +98,23 @@ conectarla con su propio proyecto Supabase siguiendo estos pasos:
 - **Autenticación**: La app funciona tanto con auth de Supabase como sin él (modo anónimo/local)
   - Si usas auth de Supabase, los datos se aislán por `user_id`
   - Si usas modo anónimo, usa `local_user_id` fijo para el dispositivo actual
+
+
+## Instalation
+
+## apk
+flutter build linux --release \
+  --dart-define=SUPABASE_URL=https://tu-proyecto.supabase.co \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=tu-anon-key
+
+## linux
+flutter build linux --release \
+  --dart-define=SUPABASE_URL=https://tu-proyecto.supabase.co \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=tu-anon-key
+
+tar -czf hevywork-3.0.0.tar.gz -C build/linux/x64/release/bundle .
+makepkg -f --nodeps
+
+
+### 4. Instalar
+sudo pacman -U hevywork-3.0.0-5-x86_64.pkg.tar.zst

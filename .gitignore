@@ -61,3 +61,15 @@ app.*.map.json
 
 # Golden test failure diffs
 test/failures/
+
+
+node_modules/
+
+pkg/
+
+src/
+
+*.pkg.tar.zst
+*tar.gz
+
+*.apk
