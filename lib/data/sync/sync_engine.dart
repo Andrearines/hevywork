@@ -955,6 +955,10 @@ class SyncEngine {
       await supabase.from(table).upsert(row, onConflict: 'user_id,exercise_id');
       return;
     }
+    if (table == 'user_consents') {
+      await supabase.from(table).upsert(row, onConflict: 'user_id,consent_id');
+      return;
+    }
     await supabase.from(table).upsert(row, onConflict: 'id');
   }
 
