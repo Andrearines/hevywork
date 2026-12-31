@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,9 +20,12 @@ import '../../domain/units.dart';
 import '../../domain/use_cases/fatigue_notifier.dart';
 import '../../domain/use_cases/workout_manager.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_picker.dart';
+import '../widgets/exercise_reorder_sheet.dart';
 import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_thumb.dart';
 import '../views/exercise_info_view.dart';
@@ -443,13 +447,74 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
       setsByExercise.putIfAbsent(set.workoutExerciseId, () => []).add(set);
     }
 
+    final width = MediaQuery.sizeOf(context).width;
+    final isExpanded = width >= kExpandedBreakpoint;
+
+    if (isExpanded) {
+      return Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 7,
+                child: CustomScrollView(
+                  slivers: [
+                    if (entries.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            'Añade tu primer ejercicio para empezar',
+                            style: TextStyle(
+                              color: kOnSurfaceVariant,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 0, 96),
+                        sliver: SliverList.builder(
+                          itemCount: entries.length,
+                          itemBuilder: (context, index) => _exerciseCard(
+                            entry: entries[index],
+                            sets:
+                                setsByExercise[entries[index].item.id] ??
+                                const <WorkoutSet>[],
+                            isFirst: index == 0,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const VerticalDivider(width: 1, color: kSurfaceContainerHighest),
+              Expanded(
+                flex: 5,
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(child: _summaryStrip(workout, sets)),
+                    SliverToBoxAdapter(child: _progressionStrip()),
+                    _buildFatigueSectionSliver(fatigueSnap),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _restIsland(),
+        ],
+      );
+    }
+
     return Stack(
       children: [
         CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _summaryStrip(workout, sets)),
             SliverToBoxAdapter(child: _progressionStrip()),
-            // Fatigue section after progression strip
             _buildFatigueSectionSliver(fatigueSnap),
             if (entries.isEmpty)
               SliverFillRemaining(
@@ -520,6 +585,29 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
         _restIsland(),
       ],
     );
+  }
+
+  Future<void> _openReorderSheet(Workout workout) async {
+    if (_currentEntries.length < 2) return;
+    final orderedIds = await showExerciseReorderSheet(
+      context,
+      items: [
+        for (final entry in _currentEntries)
+          ExerciseReorderItem(
+            id: entry.item.id,
+            name: entry.exercise.name,
+            subtitle:
+                '${entry.exercise.bodyPart} · ${entry.exercise.equipment}',
+            exercise: entry.exercise,
+          ),
+      ],
+    );
+    if (orderedIds == null || !mounted) return;
+    await workoutRepository.reorderExercises(workout.id, orderedIds);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Orden guardado')));
   }
 
   /// Solo una tarjeta por ejercicio posee el Hero: la primera aparición, o la
@@ -853,11 +941,28 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
         return Scaffold(
           backgroundColor: kSurface,
           extendBodyBehindAppBar: true,
-          appBar: hevySecondaryAppBar(context, title: 'Entrenar'),
+          appBar: hevySecondaryAppBar(
+            context,
+            title: 'Entrenar',
+            actions: [
+              if (_currentEntries.length >= 2)
+                IconButton(
+                  key: const Key('live-reorder-exercises'),
+                  tooltip: 'Ordenar ejercicios',
+                  onPressed: () => _openReorderSheet(workout),
+                  icon: const Icon(
+                    Icons.swap_vert,
+                    size: 22,
+                    color: kOnSurface,
+                  ),
+                ),
+            ],
+          ),
           body: Padding(
             padding: hevyAppBarTopPadding(context),
-            child:
-                StreamBuilder<
+            child: ResponsiveContainer(
+              mode: ResponsiveWidthMode.workspace,
+              child: StreamBuilder<
                   List<({WorkoutExercise item, Exercise exercise})>
                 >(
                   stream: _exercises,
@@ -971,6 +1076,7 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
                     );
                   },
                 ),
+            ),
           ),
         );
       },

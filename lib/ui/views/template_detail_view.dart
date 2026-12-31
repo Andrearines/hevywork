@@ -4,6 +4,7 @@ import '../widgets/hevy_app_bar.dart';
 
 import '../../data/repositories/template_repository.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 
 /// Detalle de una plantilla (spec 010, H1/H2): metadata, desglose de días y
@@ -79,7 +80,9 @@ class _TemplateDetailViewState extends State<TemplateDetailView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: _loading
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: _loading
             ? const Center(
                 child: Text(
                   'Cargando plantilla...',
@@ -123,18 +126,43 @@ class _TemplateDetailViewState extends State<TemplateDetailView> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  for (final day in detail.days) ...[
-                    Text(
-                      day.day.name,
-                      style: textTheme.titleMedium?.copyWith(color: kOnSurface),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final entry in day.exercises)
-                      _ExerciseRow(entry: entry),
-                    const SizedBox(height: 20),
-                  ],
+                  ResponsiveBentoGrid(
+                    compactColumns: 1,
+                    mediumColumns: 2,
+                    expandedColumns: 2,
+                    largeColumns: 3,
+                    gutter: 16,
+                    runSpacing: 16,
+                    children: [
+                      for (final day in detail.days)
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: kSurfaceContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: kSurfaceContainerHighest),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                day.day.name,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: kOnSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final entry in day.exercises)
+                                _ExerciseRow(entry: entry),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
+        ),
       ),
       bottomNavigationBar: _loading || detail == null
           ? null

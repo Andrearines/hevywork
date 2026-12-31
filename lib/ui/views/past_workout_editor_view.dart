@@ -6,10 +6,13 @@ import '../../data/local/database.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_picker.dart';
+import '../widgets/exercise_reorder_sheet.dart';
 import 'exercise_info_view.dart';
 
 /// Serie de una sesión pasada en edición.
@@ -474,71 +477,148 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
       ),
       body: Padding(
         padding: hevyAppBarTopPadding(context),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            _label(theme, 'Cuándo'),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _pickDate,
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(
-                '${_date.day.toString().padLeft(2, '0')}/'
-                '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              adaptiveMarginOf(
+                windowSizeClassOf(MediaQuery.sizeOf(context).width),
               ),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                minimumSize: const Size.fromHeight(48),
+              16,
+              adaptiveMarginOf(
+                windowSizeClassOf(MediaQuery.sizeOf(context).width),
               ),
+              24,
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _pickTime,
-              icon: const Icon(Icons.schedule, size: 18),
-              label: Text(_start.format(context)),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('past-duration'),
-              controller: _durationCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Duración (min)'),
-            ),
-            const SizedBox(height: 20),
-            _label(theme, 'Ejercicios'),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _pickRoutine,
-              icon: const Icon(Icons.playlist_play, size: 18),
-              label: const Text('Elegir rutina'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _pickExercise,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Añadir ejercicio'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-            if (_drafts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 16),
-                child: Text(
-                  'Añade los ejercicios que hiciste ese día: elige una rutina '
-                  'o búscalos en el catálogo.',
-                  style: TextStyle(color: kOnSurfaceVariant, fontSize: 13),
+            children: [
+              ResponsiveTwoPane(
+                breakpoint: kExpandedBreakpoint,
+                primaryFlex: 4,
+                secondaryFlex: 7,
+                gutter: 20,
+                verticalSpacing: 20,
+                primary: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: kSurfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: kSurfaceContainerHighest),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _label(theme, 'Cuándo'),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _pickDate,
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                        ),
+                        label: Text(
+                          '${_date.day.toString().padLeft(2, '0')}/'
+                          '${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _pickTime,
+                        icon: const Icon(Icons.schedule, size: 18),
+                        label: Text(_start.format(context)),
+                        style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('past-duration'),
+                        controller: _durationCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Duración (min)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                secondary: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        _label(theme, 'Ejercicios'),
+                        const Spacer(),
+                        if (_drafts.length >= 2)
+                          TextButton.icon(
+                            key: const Key('past-reorder-exercises'),
+                            onPressed: _openReorderSheet,
+                            style: TextButton.styleFrom(
+                              foregroundColor: kOnSurface,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.swap_vert, size: 18),
+                            label: const Text('Ordenar'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy ? null : _pickRoutine,
+                            icon: const Icon(Icons.playlist_play, size: 18),
+                            label: const Text('Elegir rutina'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy ? null : _pickExercise,
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Añadir ejercicio'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_drafts.isEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 16),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: kSurfaceContainer,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: kSurfaceContainerHighest),
+                        ),
+                        child: const Text(
+                          'Añade los ejercicios que hiciste ese día: elige una '
+                          'rutina o búscalos en el catálogo.',
+                          style: TextStyle(
+                            color: kOnSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    for (final draft in _drafts) _draftTile(draft),
+                  ],
                 ),
               ),
-            for (final draft in _drafts) _draftTile(draft),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: Container(
@@ -566,6 +646,37 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
         ),
       ),
     );
+  }
+
+  Future<void> _openReorderSheet() async {
+    if (_drafts.length < 2) return;
+    final orderedKeys = await showExerciseReorderSheet(
+      context,
+      items: [
+        for (final draft in _drafts)
+          ExerciseReorderItem(
+            id: draft.key,
+            name: draft.name,
+            subtitle: draft.sets.length == 1
+                ? '1 serie'
+                : '${draft.sets.length} series',
+            exercise: draft.exercise,
+          ),
+      ],
+    );
+    if (orderedKeys == null || !mounted) return;
+    final byKey = {for (final draft in _drafts) draft.key: draft};
+    setState(() {
+      final reordered = <_DraftExercise>[];
+      for (final key in orderedKeys) {
+        final item = byKey.remove(key);
+        if (item != null) reordered.add(item);
+      }
+      reordered.addAll(byKey.values);
+      _drafts
+        ..clear()
+        ..addAll(reordered);
+    });
   }
 
   Widget _label(ThemeData theme, String text) => Text(

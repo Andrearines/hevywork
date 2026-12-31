@@ -5,6 +5,7 @@ import '../widgets/hevy_app_bar.dart';
 import '../../data/local/database.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_picker.dart';
@@ -235,7 +236,9 @@ class _GoalEditorViewState extends State<GoalEditorView> {
             )
           : Padding(
               padding: hevyAppBarTopPadding(context),
-              child: ListView(
+              child: ResponsiveContainer(
+                mode: ResponsiveWidthMode.reading,
+                child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
                   Text(
@@ -262,6 +265,7 @@ class _GoalEditorViewState extends State<GoalEditorView> {
                   const SizedBox(height: 20),
                   _deadlineField(),
                 ],
+              ),
               ),
             ),
       bottomNavigationBar: _initializing

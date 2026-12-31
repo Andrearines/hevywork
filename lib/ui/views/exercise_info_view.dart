@@ -17,8 +17,11 @@ import '../../domain/units.dart';
 import '../../domain/weight_progress.dart';
 import '../../main.dart' show customExerciseRepository, gifCache;
 import '../../app/theme/palette.dart' as palette;
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../unit_system_scope.dart';
 import '../widgets/chart_enums.dart';
+import '../widgets/common/index.dart';
 import '../widgets/hevy_app_bar.dart';
 import '../widgets/exercise_thumb.dart';
 import '../widgets/muscle_map.dart';
@@ -319,77 +322,91 @@ class _ExerciseInfoViewState extends State<ExerciseInfoView> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.only(top: hevyAppBarHeight(context)),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // SCR-2: Identidad
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: _buildIdentityBadgesWithTitle(exercise),
-                    ),
-                    // SCR-3: Media / GIF
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: ExerciseHero(
-                        tag: exerciseHeroTag(exercise.id),
-                        child: _buildMedia(exercise),
-                      ),
-                    ),
-                    // SCR-4: KPI 2×2 with skeleton
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                      child: _buildKpiSection(kpis),
-                    ),
-                    // SCR-5: Gráfico de progresión with skeleton
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                      child: _buildChartSection(),
-                    ),
-                    // SCR-6: Biomecánica & Cues with skeleton
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(0, 24, 0, 0),
-                      child: Divider(
-                        height: 1,
-                        color: palette.kSurfaceContainerHighest,
-                      ),
-                    ),
-                    _buildBiomechanicsSection(exercise),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: _buildActivationSection(exercise),
-                    ),
-                    // SCR-7: Historial de sesiones with skeleton
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                      child: _buildHistorySection(),
-                    ),
-                    // SCR-9: Descanso
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                      child: _buildRestSetting(),
-                    ),
-                    if (exercise.attribution != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        child: Text(
-                          exercise.attribution!,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: palette.kOutline,
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  adaptiveMarginOf(
+                    windowSizeClassOf(MediaQuery.sizeOf(context).width),
+                  ),
+                  hevyAppBarHeight(context) + 12,
+                  adaptiveMarginOf(
+                    windowSizeClassOf(MediaQuery.sizeOf(context).width),
+                  ),
+                  100,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: ResponsiveTwoPane(
+                    breakpoint: kExpandedBreakpoint,
+                    primaryFlex: 5,
+                    secondaryFlex: 6,
+                    gutter: 24,
+                    verticalSpacing: 20,
+                    primary: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildIdentityBadgesWithTitle(exercise),
+                        const SizedBox(height: 16),
+                        ExerciseHero(
+                          tag: exerciseHeroTag(exercise.id),
+                          child: _buildMedia(exercise),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: palette.kSurfaceContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: palette.kSurfaceContainerHighest,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildBiomechanicsSection(exercise),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  16,
+                                ),
+                                child: _buildActivationSection(exercise),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    const SizedBox(height: 100),
-                  ],
+                        const SizedBox(height: 16),
+                        _buildRestSetting(),
+                        if (exercise.attribution != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            exercise.attribution!,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: palette.kOutline,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    secondary: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildKpiSection(kpis),
+                        const SizedBox(height: 20),
+                        _buildChartSection(),
+                        const SizedBox(height: 20),
+                        _buildHistorySection(),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: _buildCTABar(),

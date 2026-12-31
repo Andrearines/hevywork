@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../widgets/hevy_app_bar.dart';
+import '../widgets/common/index.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +16,8 @@ import '../../domain/training_calendar.dart';
 import '../../domain/providers/routine_providers.dart';
 import '../../domain/providers/catalog_providers.dart'
     show catalogRepositoryProvider;
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../widgets/animated_list_item.dart';
 import '../widgets/exercise_thumb.dart' show ExerciseThumb;
@@ -517,31 +520,143 @@ class _RoutinesContent extends ConsumerWidget {
         : now.difference(firstSession).inDays ~/ 7 + 1;
 
     final reserve = HevyScrollReserve.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final sizeClass = windowSizeClassOf(width);
+    final margin = adaptiveMarginOf(sizeClass);
+    final gutter = adaptiveGutterOf(sizeClass);
+    final isWide = sizeClass != WindowSizeClass.compact;
+
+    final headerWidget = _header(context: context, openEditor: openEditor);
+    final cycleCard = _CycleCard(
+      week: cycleWeek,
+      done: sessionsThisWeek,
+      goal: orderedRoutines.first.targetDays ?? 4,
+    );
+
     return ListView(
       physics: const ClampingScrollPhysics(),
-      padding: reserve,
+      padding: EdgeInsets.fromLTRB(
+        margin,
+        reserve.top + 8,
+        margin,
+        reserve.bottom + 32,
+      ),
       children: [
-        _header(context: context, openEditor: openEditor),
-        _CycleCard(
-          week: cycleWeek,
-          done: sessionsThisWeek,
-          goal: orderedRoutines.first.targetDays ?? 4,
+        ResponsiveContainer(
+          mode: ResponsiveWidthMode.workspace,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (sizeClass == WindowSizeClass.expanded ||
+                  sizeClass == WindowSizeClass.large)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(flex: 3, child: headerWidget),
+                    SizedBox(width: gutter),
+                    Expanded(flex: 2, child: cycleCard),
+                  ],
+                )
+              else ...[
+                headerWidget,
+                SizedBox(height: gutter),
+                cycleCard,
+              ],
+              SizedBox(height: gutter),
+              _FilterChips(
+                total: routines.length,
+                selected: filter,
+                onSelected: onFilterChanged,
+              ),
+              SizedBox(height: gutter),
+              if (isWide)
+                _buildWideRoutinesLayout(
+                  sizeClass: sizeClass,
+                  activeRoutineId: activeRoutineId,
+                  gutter: gutter,
+                )
+              else
+                _buildRoutinesAnimatedList(
+                  activeRoutineId: activeRoutineId,
+                  counts: counts,
+                  setStats: setStats,
+                  lastUsed: lastUsed,
+                ),
+              SizedBox(height: gutter),
+              _ExploreCard(onTap: exploreTemplates),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        _FilterChips(
-          total: routines.length,
-          selected: filter,
-          onSelected: onFilterChanged,
-        ),
-        const SizedBox(height: 4),
-        _buildRoutinesAnimatedList(
+      ],
+    );
+  }
+
+  Widget _buildWideRoutinesLayout({
+    required WindowSizeClass sizeClass,
+    required String? activeRoutineId,
+    required double gutter,
+  }) {
+    final routines = filteredRoutines;
+    if (routines.isEmpty) {
+      return HevyEmptyState(
+        icon: Icons.filter_list_off,
+        title: 'No hay rutinas en esta categoría',
+        message: 'Prueba con otro filtro o crea una nueva rutina.',
+      );
+    }
+
+    final featured = buildRoutineCard(
+      routine: routines.first,
+      animation: const AlwaysStoppedAnimation(1.0),
+      index: 0,
+      activeRoutineId: activeRoutineId,
+    );
+    final rest = [
+      for (var i = 1; i < routines.length; i++)
+        buildRoutineCard(
+          routine: routines[i],
+          animation: const AlwaysStoppedAnimation(1.0),
+          index: i,
           activeRoutineId: activeRoutineId,
-          counts: counts,
-          setStats: setStats,
-          lastUsed: lastUsed,
         ),
-        _ExploreCard(onTap: exploreTemplates),
-        const SizedBox(height: 32),
+    ];
+
+    if (rest.isEmpty) return featured;
+
+    if (sizeClass == WindowSizeClass.expanded ||
+        sizeClass == WindowSizeClass.large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          featured,
+          SizedBox(height: gutter),
+          ResponsiveBentoGrid(
+            compactColumns: 1,
+            mediumColumns: 2,
+            expandedColumns: 2,
+            largeColumns: 3,
+            gutter: gutter,
+            runSpacing: gutter,
+            children: rest,
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        featured,
+        SizedBox(height: gutter),
+        ResponsiveBentoGrid(
+          compactColumns: 1,
+          mediumColumns: 2,
+          expandedColumns: 2,
+          largeColumns: 2,
+          gutter: gutter,
+          runSpacing: gutter,
+          children: rest,
+        ),
       ],
     );
   }
@@ -553,14 +668,10 @@ class _RoutinesContent extends ConsumerWidget {
     required Map<String, DateTime> lastUsed,
   }) {
     if (filteredRoutines.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(
-          child: Text(
-            'No hay rutinas en esta categoría',
-            style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
-          ),
-        ),
+      return HevyEmptyState(
+        icon: Icons.filter_list_off,
+        title: 'No hay rutinas en esta categoría',
+        message: 'Prueba con otro filtro o crea una nueva rutina.',
       );
     }
 
@@ -586,58 +697,58 @@ class _RoutinesContent extends ConsumerWidget {
     required Future<void> Function([Routine?]) openEditor,
   }) {
     final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PLANIFICACIÓN',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: kOnSurfaceVariant,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w500,
-                  ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'PLANIFICACIÓN',
+                style: textTheme.labelSmall?.copyWith(
+                  color: kOnSurfaceVariant,
+                  letterSpacing: 0.9,
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Mis Rutinas',
-                  style: textTheme.headlineSmall?.copyWith(
-                    color: kOnSurface,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Organiza tus programas de entrenamiento',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: kOnSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            height: 40,
-            child: FilledButton.icon(
-              onPressed: () => openEditor(),
-              style: FilledButton.styleFrom(
-                backgroundColor: kPrimary,
-                foregroundColor: kOnPrimary,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Nueva'),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                'Mis Rutinas',
+                style: textTheme.headlineMedium?.copyWith(
+                  color: kOnSurface,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Organiza tus programas de entrenamiento',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: kOnSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          height: 42,
+          child: FilledButton.icon(
+            onPressed: () => openEditor(),
+            style: FilledButton.styleFrom(
+              backgroundColor: kPrimary,
+              foregroundColor: kOnPrimary,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nueva'),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -648,48 +759,16 @@ class _EmptyRoutines extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.fitness_center,
-              size: 40,
-              color: kOnSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Aún no tienes rutinas',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineSmall?.copyWith(
-                color: kOnSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Crea una plantilla con tus ejercicios y entrena con ella.',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => RoutineEditorView(
-                      catalogRepository: ref.read(catalogRepositoryProvider),
-                    ),
-                  ),
-                ),
-                child: const Text('Nueva rutina'),
-              ),
-            ),
-          ],
+    return HevyEmptyState(
+      icon: Icons.fitness_center,
+      title: 'Aún no tienes rutinas',
+      message: 'Crea una plantilla con tus ejercicios y entrena con ella.',
+      actionLabel: 'Nueva rutina',
+      onActionTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RoutineEditorView(
+            catalogRepository: ref.read(catalogRepositoryProvider),
+          ),
         ),
       ),
     );
@@ -713,69 +792,68 @@ class _CycleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final dots = goal.clamp(1, 7);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kSurfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: kSurfaceContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.calendar_today,
-                size: 20,
-                color: kPrimary,
-              ),
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kSurfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kSurfaceContainerHighest),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: kSurfaceContainerHigh,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: kSurfaceContainerHighest),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Ciclo Activo: Semana $week',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: kOnSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$done de $goal sesiones completadas esta semana',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: kOnSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+            child: const Icon(
+              Icons.calendar_today,
+              size: 18,
+              color: kPrimary,
             ),
-            const SizedBox(width: 8),
-            Row(
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < dots; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: i < done ? kPrimary : kSurfaceContainerHighest,
-                      shape: BoxShape.circle,
-                    ),
+                Text(
+                  'Ciclo Activo: Semana $week',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: kOnSurface,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$done de $goal sesiones completadas esta semana',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: kOnSurfaceVariant,
+                  ),
+                ),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          Row(
+            children: [
+              for (var i = 0; i < dots; i++) ...[
+                if (i > 0) const SizedBox(width: 5),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: i < done ? kPrimary : kSurfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -796,10 +874,9 @@ class _FilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 44,
+      height: 40,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
           _chip(context, label: 'Todas ($total)', value: ''),
           for (final filter in kRoutineCategoryFilters)
@@ -894,25 +971,17 @@ class _FeaturedCard extends ConsumerWidget {
     ];
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: kSurfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
+        color: kSurfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kSurfaceContainerHighest),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            height: 2,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [kPrimary, kSecondary, Colors.transparent],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -943,7 +1012,7 @@ class _FeaturedCard extends ConsumerWidget {
                       routine.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleLarge?.copyWith(
+                      style: textTheme.headlineSmall?.copyWith(
                         color: kOnSurface,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.3,
@@ -957,18 +1026,19 @@ class _FeaturedCard extends ConsumerWidget {
             ],
           ),
           if (cells.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: kSurfaceContainer,
-                borderRadius: BorderRadius.circular(8),
+                color: kSurfaceContainerHigh,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kSurfaceContainerHighest),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (var i = 0; i < cells.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
+                    if (i > 0) const SizedBox(width: 12),
                     Expanded(
                       child: _MetricCell(
                         label: cells[i].$1,
@@ -1282,11 +1352,12 @@ class _SecondaryCard extends ConsumerWidget {
         : rirRangeLabel(stats!.minRir, stats!.maxRir);
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: kSurfaceContainerLow,
+        color: kSurfaceContainer,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kSurfaceContainerHighest),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1537,56 +1608,55 @@ class _ExploreCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: kSurfaceContainerLow,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: kSurfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.explore, size: 20, color: kPrimary),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: kSurfaceContainer,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kSurfaceContainerHighest),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: kSurfaceContainerHigh,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: kSurfaceContainerHighest),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Explorar Biblioteca de Plantillas',
-                      style: textTheme.titleSmall?.copyWith(
-                        color: kOnSurface,
-                        fontWeight: FontWeight.w500,
-                      ),
+              child: const Icon(Icons.explore, size: 20, color: kPrimary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Explorar Biblioteca de Plantillas',
+                    style: textTheme.titleSmall?.copyWith(
+                      color: kOnSurface,
+                      fontWeight: FontWeight.w500,
                     ),
-                    Text(
-                      'Programas verificados de hipertrofia y fuerza',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: kOnSurfaceVariant,
-                      ),
+                  ),
+                  Text(
+                    'Programas verificados de hipertrofia y fuerza',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: kOnSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const Icon(
-                Icons.arrow_forward,
-                size: 20,
-                color: kOnSurfaceVariant,
-              ),
-            ],
-          ),
+            ),
+            const Icon(
+              Icons.arrow_forward,
+              size: 20,
+              color: kOnSurfaceVariant,
+            ),
+          ],
         ),
       ),
     );

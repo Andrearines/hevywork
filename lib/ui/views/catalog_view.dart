@@ -13,9 +13,13 @@ import '../../domain/exercise_filter.dart';
 import '../../domain/providers/catalog_providers.dart';
 import '../../domain/providers/routine_providers.dart'
     show activeWorkoutProvider, workoutRepositoryProvider;
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
+import '../widgets/common/index.dart';
 import '../widgets/exercise_filter_bar.dart';
 import '../widgets/exercise_list.dart' show ExerciseList;
+import '../widgets/exercise_thumb.dart';
 import '../widgets/skeleton/error_placeholder.dart';
 import '../widgets/skeleton/skeleton_grid.dart';
 import 'custom_exercise_editor_view.dart';
@@ -151,95 +155,149 @@ class _CatalogViewState extends ConsumerState<CatalogView> {
       )),
     );
 
-    return Column(
-      children: [
-        activeWorkoutAsync.when(
-          data: (active) => Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => _startOrResume(active),
-                child: Text(
-                  active == null
-                      ? 'Iniciar Entreno Libre'
-                      : 'Continuar sesión en curso',
-                ),
+    final sizeClass = windowSizeClassOf(MediaQuery.sizeOf(context).width);
+    final margin = adaptiveMarginOf(sizeClass);
+    final isWide = sizeClass != WindowSizeClass.compact;
+
+    final startButton = activeWorkoutAsync.when(
+      data: (active) => SizedBox(
+        height: 44,
+        child: FilledButton.icon(
+          onPressed: () => _startOrResume(active),
+          style: FilledButton.styleFrom(
+            backgroundColor: kPrimary,
+            foregroundColor: kOnPrimary,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          icon: Icon(
+            active == null ? Icons.play_arrow : Icons.fitness_center,
+            size: 18,
+          ),
+          label: Text(
+            active == null
+                ? 'Iniciar Entreno Libre'
+                : 'Continuar sesión en curso',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      loading: () => SizedBox(
+        height: 44,
+        child: FilledButton(
+          onPressed: null,
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Cargando...'),
+        ),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+    );
+
+    final createButton = SizedBox(
+      height: 44,
+      child: OutlinedButton.icon(
+        key: const Key('catalog-create-custom'),
+        onPressed: _createCustom,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: kSurfaceContainer,
+          foregroundColor: kOnSurface,
+          side: const BorderSide(color: kSurfaceContainerHighest),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Crear ejercicio'),
+      ),
+    );
+
+    final searchField = TextField(
+      controller: _searchCtrl,
+      decoration: const InputDecoration(
+        hintText: 'Buscar ejercicio...',
+        prefixIcon: Icon(Icons.search),
+      ),
+    );
+
+    return ResponsiveContainer(
+      mode: ResponsiveWidthMode.workspace,
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(margin, 12, margin, 8),
+            child: isWide
+                ? Row(
+                    children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: 10),
+                      createButton,
+                      const SizedBox(width: 10),
+                      startButton,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      startButton,
+                      const SizedBox(height: 8),
+                      createButton,
+                      const SizedBox(height: 10),
+                      searchField,
+                    ],
+                  ),
+          ),
+          optionsAsync.when(
+            data: (options) => Padding(
+              padding: EdgeInsets.symmetric(horizontal: isWide ? margin - 16 : 0),
+              child: ExerciseFilterBar(
+                filter: _filter,
+                options: options,
+                onChanged: (filter) {
+                  _searchDebounce?.cancel();
+                  setState(() => _filter = filter);
+                  ref.invalidate(
+                    exerciseSearchProvider((
+                      query: _effectiveQuery,
+                      filter: filter,
+                      offset: 0,
+                      pageSize: _pageSize,
+                    )),
+                  );
+                },
               ),
             ),
+            loading: () => const SizedBox.shrink(),
+            error: (_, __) => const SizedBox.shrink(),
           ),
-          loading: () => const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: null,
-                child: Text('Cargando...'),
-              ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: isWide ? margin - 16 : 0),
+            child: _ResultBar(
+              total: catalogLength,
+              filter: _filter,
+              onClear: _clearFilters,
             ),
           ),
-          error: (_, __) => const SizedBox.shrink(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              key: const Key('catalog-create-custom'),
-              onPressed: _createCustom,
-              icon: const Icon(Icons.add),
-              label: const Text('Crear ejercicio'),
+          Expanded(
+            child: _CatalogBody(
+              searchAsync: searchAsync,
+              scrollCtrl: _scrollCtrl,
+              filter: _filter,
+              query: _effectiveQuery,
+              pageSize: _pageSize,
+              onExerciseTap: _openExercise,
+              loadMore: _loadMore,
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: TextField(
-            controller: _searchCtrl,
-            decoration: const InputDecoration(
-              hintText: 'Buscar ejercicio...',
-              prefixIcon: Icon(Icons.search),
-            ),
-          ),
-        ),
-        optionsAsync.when(
-          data: (options) => ExerciseFilterBar(
-            filter: _filter,
-            options: options,
-            onChanged: (filter) {
-              _searchDebounce?.cancel();
-              setState(() => _filter = filter);
-              ref.invalidate(
-                exerciseSearchProvider((
-                  query: _effectiveQuery,
-                  filter: filter,
-                  offset: 0,
-                  pageSize: _pageSize,
-                )),
-              );
-            },
-          ),
-          loading: () => const SizedBox.shrink(),
-          error: (_, __) => const SizedBox.shrink(),
-        ),
-        _ResultBar(
-          total: catalogLength,
-          filter: _filter,
-          onClear: _clearFilters,
-        ),
-        Expanded(
-          child: _CatalogBody(
-            searchAsync: searchAsync,
-            scrollCtrl: _scrollCtrl,
-            filter: _filter,
-            query: _effectiveQuery,
-            pageSize: _pageSize,
-            onExerciseTap: _openExercise,
-            loadMore: _loadMore,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -451,11 +509,107 @@ class _CatalogBodyState extends ConsumerState<_CatalogBody> {
         ),
       );
     }
-    return ExerciseList(
-      exercises: _exercises,
-      scrollController: widget.scrollCtrl,
-      loadingMore: _loadingMore,
-      onExerciseTap: widget.onExerciseTap,
+    final sizeClass = windowSizeClassOf(MediaQuery.sizeOf(context).width);
+    final cols = gridColumnsOf(sizeClass);
+    if (cols == 1) {
+      return ExerciseList(
+        exercises: _exercises,
+        scrollController: widget.scrollCtrl,
+        loadingMore: _loadingMore,
+        onExerciseTap: widget.onExerciseTap,
+      );
+    }
+
+    final margin = adaptiveMarginOf(sizeClass);
+    final gutter = adaptiveGutterOf(sizeClass);
+    return GridView.builder(
+      controller: widget.scrollCtrl,
+      padding: EdgeInsets.fromLTRB(margin, 8, margin, 24),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        mainAxisSpacing: gutter,
+        crossAxisSpacing: gutter,
+        mainAxisExtent: 86,
+      ),
+      itemCount: _exercises.length + (_loadingMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == _exercises.length) {
+          return const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
+        final exercise = _exercises[index];
+        return _CatalogGridCard(
+          exercise: exercise,
+          onTap: () => widget.onExerciseTap(exercise),
+        );
+      },
+    );
+  }
+}
+
+class _CatalogGridCard extends StatelessWidget {
+  const _CatalogGridCard({required this.exercise, required this.onTap});
+
+  final Exercise exercise;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: kSurfaceContainer,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kSurfaceContainerHighest),
+        ),
+        child: Row(
+          children: [
+            ExerciseThumb(exercise: exercise, size: 52),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    exercise.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: kOnSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${exercise.bodyPart} · ${exercise.equipment}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: kOnSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: kOnSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

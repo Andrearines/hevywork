@@ -6,6 +6,8 @@ import '../../data/local/database.dart';
 import '../../domain/body_metrics.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/measure_evolution.dart';
@@ -68,8 +70,14 @@ class _MeasuresViewState extends State<MeasuresView> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
-                MeasuresSection(records: records),
-                MeasureEvolution(records: records),
+                ResponsiveContainer(
+                  mode: ResponsiveWidthMode.workspace,
+                  child: ResponsiveTwoPane(
+                    breakpoint: kMediumBreakpoint + 120,
+                    primary: MeasuresSection(records: records),
+                    secondary: MeasureEvolution(records: records),
+                  ),
+                ),
               ],
             );
           },

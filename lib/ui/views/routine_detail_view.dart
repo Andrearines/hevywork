@@ -6,6 +6,8 @@ import '../../data/local/database.dart';
 import '../../domain/routine_overview.dart';
 import '../../domain/units.dart';
 import '../../main.dart';
+import '../layout/responsive_layout.dart';
+import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_thumb.dart';
@@ -112,51 +114,80 @@ class _RoutineDetailViewState extends State<RoutineDetailView> {
                 style: TextStyle(color: kOnSurfaceVariant, fontSize: 14),
               ),
             )
-          : ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                8 + hevyAppBarHeight(context),
-                16,
-                24,
-              ),
-              itemCount: 3 + (_entries.isEmpty ? 1 : _entries.length),
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  if (routine.description != null) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          routine.description!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: kOnSurfaceVariant,
-                            height: 1.45,
+          : ResponsiveContainer(
+              mode: ResponsiveWidthMode.workspace,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final margin = adaptiveMarginOf(
+                    windowSizeClassOf(constraints.maxWidth),
+                  );
+                  final summaryPane = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (routine.description != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: kSurfaceContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: kSurfaceContainerHighest),
+                          ),
+                          child: Text(
+                            routine.description!,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: kOnSurfaceVariant,
+                              height: 1.45,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
                       ],
-                    );
-                  }
-                  return const SizedBox.shrink();
-                }
-                if (index == 1) {
-                  return _PlanningMeta(routine: routine);
-                }
-                if (index == 2) {
-                  return SectionHeader(
-                    title: 'EJERCICIOS (${_entries.length})',
-                    trailing: _setsPill(_totalSets, textTheme),
+                      _PlanningMeta(routine: routine),
+                    ],
                   );
-                }
-                if (_entries.isEmpty) {
-                  return const _EmptyDetail();
-                }
-                final entry = _entries[index - 3];
-                return RepaintBoundary(
-                  key: ValueKey('routine-detail-exercise-${entry.itemId}'),
-                  child: _ExerciseCard(entry: entry, onExerciseChanged: _load),
-                );
-              },
+
+                  final exercisesPane = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeader(
+                        title: 'EJERCICIOS (${_entries.length})',
+                        trailing: _setsPill(_totalSets, textTheme),
+                      ),
+                      if (_entries.isEmpty)
+                        const _EmptyDetail()
+                      else
+                        for (final entry in _entries)
+                          RepaintBoundary(
+                            key: ValueKey(
+                              'routine-detail-exercise-${entry.itemId}',
+                            ),
+                            child: _ExerciseCard(
+                              entry: entry,
+                              onExerciseChanged: _load,
+                            ),
+                          ),
+                    ],
+                  );
+
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      margin,
+                      8 + hevyAppBarHeight(context),
+                      margin,
+                      24,
+                    ),
+                    child: ResponsiveTwoPane(
+                      breakpoint: kExpandedBreakpoint,
+                      primaryFlex: 4,
+                      secondaryFlex: 7,
+                      gutter: 20,
+                      verticalSpacing: 16,
+                      primary: summaryPane,
+                      secondary: exercisesPane,
+                    ),
+                  );
+                },
+              ),
             ),
       bottomNavigationBar: _loading || _entries.isEmpty
           ? null

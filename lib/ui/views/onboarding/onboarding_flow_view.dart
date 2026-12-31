@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hevywork/domain/providers/consent_providers.dart';
 import 'package:hevywork/domain/providers/onboarding_providers.dart';
 import 'package:hevywork/domain/services/consent_service.dart';
+import 'package:hevywork/ui/layout/responsive_layout.dart';
 import 'package:hevywork/ui/views/onboarding/analytics_consent_view.dart';
 import 'package:hevywork/ui/views/onboarding/notification_permission_view.dart';
 import 'package:hevywork/ui/views/onboarding/terms_privacy_consent_view.dart';
@@ -31,7 +32,12 @@ class _OnboardingFlowViewState extends ConsumerState<OnboardingFlowView> {
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: SafeArea(child: _buildCurrentStep()),
+      body: SafeArea(
+        child: ResponsiveContainer(
+          mode: ResponsiveWidthMode.reading,
+          child: _buildCurrentStep(),
+        ),
+      ),
     );
   }
 

@@ -3,135 +3,45 @@ import 'package:flutter/services.dart';
 
 import '../../ui/theme/colors.dart';
 import '../../ui/widgets/skeleton/skeleton_theme.dart';
+import 'design_tokens.dart';
 
 /// Tema global "Obsidian Kinetic" (docs/designer.md §3, §5, §6, §7 y §14).
 ThemeData buildAppTheme() {
   const colorScheme = ColorScheme.dark(
-    surface: kSurface,
-    surfaceContainerLowest: kSurfaceContainerLowest,
-    surfaceContainerLow: kSurfaceContainerLow,
-    surfaceContainer: kSurfaceContainer,
-    surfaceContainerHigh: kSurfaceContainerHigh,
-    surfaceContainerHighest: kSurfaceContainerHighest,
-    onSurface: kOnSurface,
-    onSurfaceVariant: kOnSurfaceVariant,
-    primary: kPrimary,
-    onPrimary: kOnPrimary,
-    secondary: kSecondary,
-    outline: kOutline,
-    outlineVariant: kOutlineVariant,
-    error: kError,
-    errorContainer: kErrorContainer,
-    onErrorContainer: kOnErrorContainer,
-    tertiaryContainer: kTertiaryContainer,
-    onTertiaryContainer: kOnTertiaryContainer,
+    surface: DesignTokens.surface,
+    surfaceContainerLowest: DesignTokens.surfaceContainerLowest,
+    surfaceContainerLow: DesignTokens.surfaceContainerLow,
+    surfaceContainer: DesignTokens.surfaceContainer,
+    surfaceContainerHigh: DesignTokens.surfaceContainerHigh,
+    surfaceContainerHighest: DesignTokens.surfaceContainerHighest,
+    onSurface: DesignTokens.onSurface,
+    onSurfaceVariant: DesignTokens.onSurfaceVariant,
+    primary: DesignTokens.primary,
+    onPrimary: DesignTokens.onPrimary,
+    secondary: DesignTokens.secondary,
+    outline: DesignTokens.outline,
+    outlineVariant: DesignTokens.outlineVariant,
+    error: DesignTokens.error,
+    errorContainer: DesignTokens.errorContainer,
+    onErrorContainer: DesignTokens.onErrorContainer,
+    tertiaryContainer: DesignTokens.success,
+    onTertiaryContainer: DesignTokens.onSuccess,
   );
 
   const textTheme = TextTheme(
-    displayLarge: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 44,
-      fontWeight: FontWeight.w600,
-      height: 48 / 44,
-      letterSpacing: -0.04 * 44,
-      color: kOnSurface,
-    ),
-    headlineLarge: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 32,
-      fontWeight: FontWeight.w600,
-      height: 38 / 32,
-      letterSpacing: -0.03 * 32,
-      color: kOnSurface,
-    ),
-    headlineMedium: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 26,
-      fontWeight: FontWeight.w600,
-      height: 32 / 26,
-      letterSpacing: -0.02 * 26,
-      color: kOnSurface,
-    ),
-    headlineSmall: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 20,
-      fontWeight: FontWeight.w500,
-      height: 26 / 20,
-      letterSpacing: -0.02 * 20,
-      color: kOnSurface,
-    ),
-    titleLarge: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 36,
-      fontWeight: FontWeight.w700,
-      height: 40 / 36,
-      letterSpacing: -0.03 * 36,
-      color: kOnSurface,
-    ),
-    titleMedium: TextStyle(
-      fontFamily: 'SpaceGrotesk',
-      fontSize: 22,
-      fontWeight: FontWeight.w600,
-      height: 26 / 22,
-      letterSpacing: -0.02 * 22,
-      color: kOnSurface,
-    ),
-    titleSmall: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 16,
-      fontWeight: FontWeight.w400,
-      height: 24 / 16,
-      letterSpacing: -0.01 * 16,
-      color: kOnSurface,
-    ),
-    bodyLarge: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 16,
-      fontWeight: FontWeight.w400,
-      height: 24 / 16,
-      letterSpacing: -0.01 * 16,
-      color: kOnSurface,
-    ),
-    bodyMedium: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 14,
-      fontWeight: FontWeight.w400,
-      height: 20 / 14,
-      letterSpacing: -0.005 * 14,
-      color: kOnSurface,
-    ),
-    bodySmall: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 12,
-      fontWeight: FontWeight.w500,
-      height: 16 / 12,
-      letterSpacing: 0.04 * 12,
-      color: kOnSurface,
-    ),
-    labelLarge: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 12,
-      fontWeight: FontWeight.w500,
-      height: 16 / 12,
-      letterSpacing: 0.04 * 12,
-      color: kOnSurface,
-    ),
-    labelMedium: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      height: 14 / 11,
-      letterSpacing: 0.06 * 11,
-      color: kOnSurface,
-    ),
-    labelSmall: TextStyle(
-      fontFamily: 'Geist',
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      height: 14 / 11,
-      letterSpacing: 0.06 * 11,
-      color: kOnSurface,
-    ),
+    displayLarge: DesignTokens.displayLarge,
+    headlineLarge: DesignTokens.headlineLarge,
+    headlineMedium: DesignTokens.headlineMedium,
+    headlineSmall: DesignTokens.headlineSmall,
+    titleLarge: DesignTokens.titleLarge,
+    titleMedium: DesignTokens.titleMedium,
+    titleSmall: DesignTokens.titleSmall,
+    bodyLarge: DesignTokens.bodyLarge,
+    bodyMedium: DesignTokens.bodyMedium,
+    bodySmall: DesignTokens.bodySmall,
+    labelLarge: DesignTokens.labelLarge,
+    labelMedium: DesignTokens.labelMedium,
+    labelSmall: DesignTokens.labelSmall,
   );
 
   return ThemeData(
@@ -139,11 +49,11 @@ ThemeData buildAppTheme() {
     brightness: Brightness.dark,
     colorScheme: colorScheme,
     textTheme: textTheme,
-    scaffoldBackgroundColor: kSurface,
+    scaffoldBackgroundColor: DesignTokens.surface,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
-    hoverColor: kSurfaceContainerHigh,
-    focusColor: kSurfaceContainerHigh,
+    hoverColor: DesignTokens.surfaceContainerHigh,
+    focusColor: DesignTokens.surfaceContainerHigh,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: _AppPageTransitionsBuilder(),
@@ -153,29 +63,37 @@ ThemeData buildAppTheme() {
         TargetPlatform.windows: _AppPageTransitionsBuilder(),
       },
     ),
-    iconTheme: const IconThemeData(color: kOnSurfaceVariant, size: 20),
-    dividerColor: kOutlineVariant,
+    iconTheme: const IconThemeData(
+      color: DesignTokens.onSurfaceVariant,
+      size: DesignTokens.iconSizeLg,
+    ),
+    dividerColor: DesignTokens.divider,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
-      foregroundColor: kOnSurface,
+      foregroundColor: DesignTokens.onSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      toolbarHeight: 64,
+      toolbarHeight: DesignTokens.appBarContentHeight,
       systemOverlayStyle: SystemUiOverlayStyle.light,
-      iconTheme: IconThemeData(color: kOnSurface, size: 20),
+      iconTheme: IconThemeData(
+        color: DesignTokens.onSurface,
+        size: DesignTokens.iconSizeLg,
+      ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: kPrimary,
-        foregroundColor: kOnPrimary,
-        disabledBackgroundColor: kSurfaceContainerHigh,
-        disabledForegroundColor: kOutline,
+        backgroundColor: DesignTokens.primary,
+        foregroundColor: DesignTokens.onPrimary,
+        disabledBackgroundColor: DesignTokens.surfaceContainerHigh,
+        disabledForegroundColor: DesignTokens.outline,
         elevation: 0,
-        minimumSize: const Size(64, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        minimumSize: const Size(DesignTokens.touchTargetMin, DesignTokens.buttonHeight),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
+        ),
         textStyle: const TextStyle(
-          fontFamily: 'Geist',
+          fontFamily: DesignTokens.fontFamilyBody,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.01 * 16,
@@ -184,45 +102,113 @@ ThemeData buildAppTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: kOnSurfaceVariant,
-        minimumSize: const Size(64, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        foregroundColor: DesignTokens.onSurfaceVariant,
+        minimumSize: const Size(DesignTokens.touchTargetMin, DesignTokens.buttonHeightSm),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: DesignTokens.onSurface,
+        backgroundColor: DesignTokens.surfaceContainerHigh,
+        minimumSize: const Size(DesignTokens.touchTargetMin, DesignTokens.buttonHeight),
+        side: const BorderSide(color: DesignTokens.outlineVariant),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: DesignTokens.fontFamilyBody,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: kSurfaceContainerHighest,
-      hintStyle: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
-      labelStyle: textTheme.bodyMedium?.copyWith(color: kOnSurfaceVariant),
-      floatingLabelStyle: textTheme.bodyMedium?.copyWith(color: kOnSurface),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      fillColor: DesignTokens.surfaceContainerHighest,
+      hintStyle: textTheme.bodyMedium?.copyWith(color: DesignTokens.onSurfaceVariant),
+      labelStyle: textTheme.bodyMedium?.copyWith(color: DesignTokens.onSurfaceVariant),
+      floatingLabelStyle: textTheme.bodyMedium?.copyWith(color: DesignTokens.onSurface),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 12,
+      ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: kOnSurface),
+        borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
+        borderSide: const BorderSide(color: DesignTokens.onSurface, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(DesignTokens.roundedSm),
+        borderSide: const BorderSide(color: DesignTokens.error, width: 1.5),
       ),
     ),
     snackBarTheme: const SnackBarThemeData(
       elevation: 0,
       behavior: SnackBarBehavior.floating,
-      backgroundColor: kSurfaceContainerHigh,
+      backgroundColor: DesignTokens.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(8)),
+        borderRadius: BorderRadius.all(Radius.circular(DesignTokens.roundedSm)),
       ),
       contentTextStyle: TextStyle(
-        fontFamily: 'Geist',
+        fontFamily: DesignTokens.fontFamilyBody,
         fontSize: 14,
         fontWeight: FontWeight.w400,
         height: 20 / 14,
-        color: kOnSurface,
+        color: DesignTokens.onSurface,
       ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return DesignTokens.secondary;
+        }
+        return Colors.transparent;
+      }),
+      checkColor: WidgetStateProperty.all(DesignTokens.surface),
+      side: const BorderSide(
+        color: DesignTokens.outlineVariant,
+        width: 1.5,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(DesignTokens.roundedXs),
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.compact,
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return DesignTokens.primary;
+        }
+        return DesignTokens.onSurfaceVariant;
+      }),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.compact,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return DesignTokens.primary;
+        }
+        return DesignTokens.onSurfaceVariant;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return DesignTokens.primary.withValues(alpha: 0.3);
+        }
+        return DesignTokens.surfaceContainerHighest;
+      }),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     ),
     extensions: const [HevyColors.dark, SkeletonTheme.standard],
   );
@@ -233,7 +219,7 @@ class _AppPageTransitionsBuilder extends PageTransitionsBuilder {
   const _AppPageTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 200);
+  Duration get transitionDuration => DesignTokens.durationMedium;
 
   @override
   Widget buildTransitions<T>(
@@ -246,8 +232,8 @@ class _AppPageTransitionsBuilder extends PageTransitionsBuilder {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     final curved = CurvedAnimation(
       parent: animation,
-      curve: Curves.easeInOutCubic,
-      reverseCurve: Curves.easeInOutCubic,
+      curve: DesignTokens.curveStandard,
+      reverseCurve: DesignTokens.curveStandard,
     );
     return FadeTransition(opacity: curved, child: child);
   }

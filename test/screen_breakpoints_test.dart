@@ -51,4 +51,37 @@ void main() {
       expect(kTabletBreakpoint, equals(600.0));
     });
   });
+
+  group('windowSizeClassOf', () {
+    test('clasifica por ancho en dp', () {
+      expect(windowSizeClassOf(320.0), equals(WindowSizeClass.compact));
+      expect(windowSizeClassOf(599.0), equals(WindowSizeClass.compact));
+      expect(windowSizeClassOf(600.0), equals(WindowSizeClass.medium));
+      expect(windowSizeClassOf(899.0), equals(WindowSizeClass.medium));
+      expect(windowSizeClassOf(900.0), equals(WindowSizeClass.expanded));
+      expect(windowSizeClassOf(1199.0), equals(WindowSizeClass.expanded));
+      expect(windowSizeClassOf(1200.0), equals(WindowSizeClass.large));
+      expect(windowSizeClassOf(1440.0), equals(WindowSizeClass.large));
+    });
+  });
+
+  group('adaptive helpers', () {
+    test('márgenes adaptativos', () {
+      expect(adaptiveMarginOf(WindowSizeClass.compact), equals(16.0));
+      expect(adaptiveMarginOf(WindowSizeClass.medium), equals(24.0));
+      expect(adaptiveMarginOf(WindowSizeClass.expanded), equals(28.0));
+      expect(adaptiveMarginOf(WindowSizeClass.large), equals(32.0));
+    });
+
+    test('gutters y columnas adaptativas', () {
+      expect(adaptiveGutterOf(WindowSizeClass.compact), equals(12.0));
+      expect(adaptiveGutterOf(WindowSizeClass.medium), equals(16.0));
+      expect(adaptiveGutterOf(WindowSizeClass.expanded), equals(20.0));
+      expect(adaptiveGutterOf(WindowSizeClass.large), equals(20.0));
+      expect(gridColumnsOf(WindowSizeClass.compact), equals(1));
+      expect(gridColumnsOf(WindowSizeClass.medium), equals(2));
+      expect(gridColumnsOf(WindowSizeClass.expanded), equals(2));
+      expect(gridColumnsOf(WindowSizeClass.large), equals(3));
+    });
+  });
 }
