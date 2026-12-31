@@ -14,6 +14,7 @@ import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_picker.dart';
+import '../widgets/exercise_reorder_sheet.dart';
 import '../widgets/exercise_thumb.dart';
 import '../views/exercise_info_view.dart';
 
@@ -516,6 +517,21 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
                               color: kPrimary,
                             ),
                           ),
+                          const Spacer(),
+                          if (_drafts.length >= 2)
+                            TextButton.icon(
+                              key: const Key('routine-reorder-exercises'),
+                              onPressed: _openReorderSheet,
+                              style: TextButton.styleFrom(
+                                foregroundColor: kOnSurface,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.swap_vert, size: 18),
+                              label: const Text('Ordenar'),
+                            ),
                         ],
                       ),
                     );
@@ -605,6 +621,37 @@ class _RoutineEditorViewState extends State<RoutineEditorView> {
         ),
       ),
     );
+  }
+
+  Future<void> _openReorderSheet() async {
+    if (_drafts.length < 2) return;
+    final orderedKeys = await showExerciseReorderSheet(
+      context,
+      items: [
+        for (final draft in _drafts)
+          ExerciseReorderItem(
+            id: draft.key,
+            name: draft.name,
+            subtitle: draft.sets.length == 1
+                ? '1 serie'
+                : '${draft.sets.length} series',
+            exercise: draft.exercise,
+          ),
+      ],
+    );
+    if (orderedKeys == null || !mounted) return;
+    final byKey = {for (final draft in _drafts) draft.key: draft};
+    setState(() {
+      final reordered = <_DraftExercise>[];
+      for (final key in orderedKeys) {
+        final item = byKey.remove(key);
+        if (item != null) reordered.add(item);
+      }
+      reordered.addAll(byKey.values);
+      _drafts
+        ..clear()
+        ..addAll(reordered);
+    });
   }
 
   /// Sección de metadata de planificación (RF-18/RF-19): categoría, nivel,

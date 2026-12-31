@@ -25,6 +25,7 @@ import '../layout/screen_breakpoints.dart';
 import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_picker.dart';
+import '../widgets/exercise_reorder_sheet.dart';
 import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_thumb.dart';
 import '../views/exercise_info_view.dart';
@@ -586,6 +587,29 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
     );
   }
 
+  Future<void> _openReorderSheet(Workout workout) async {
+    if (_currentEntries.length < 2) return;
+    final orderedIds = await showExerciseReorderSheet(
+      context,
+      items: [
+        for (final entry in _currentEntries)
+          ExerciseReorderItem(
+            id: entry.item.id,
+            name: entry.exercise.name,
+            subtitle:
+                '${entry.exercise.bodyPart} · ${entry.exercise.equipment}',
+            exercise: entry.exercise,
+          ),
+      ],
+    );
+    if (orderedIds == null || !mounted) return;
+    await workoutRepository.reorderExercises(workout.id, orderedIds);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Orden guardado')));
+  }
+
   /// Solo una tarjeta por ejercicio posee el Hero: la primera aparición, o la
   /// última miniatura pulsada. Evita tags duplicados al navegar con ejercicios
   /// repetidos en la misma sesión.
@@ -917,7 +941,23 @@ class _LiveWorkoutViewState extends ConsumerState<LiveWorkoutView>
         return Scaffold(
           backgroundColor: kSurface,
           extendBodyBehindAppBar: true,
-          appBar: hevySecondaryAppBar(context, title: 'Entrenar'),
+          appBar: hevySecondaryAppBar(
+            context,
+            title: 'Entrenar',
+            actions: [
+              if (_currentEntries.length >= 2)
+                IconButton(
+                  key: const Key('live-reorder-exercises'),
+                  tooltip: 'Ordenar ejercicios',
+                  onPressed: () => _openReorderSheet(workout),
+                  icon: const Icon(
+                    Icons.swap_vert,
+                    size: 22,
+                    color: kOnSurface,
+                  ),
+                ),
+            ],
+          ),
           body: Padding(
             padding: hevyAppBarTopPadding(context),
             child: ResponsiveContainer(

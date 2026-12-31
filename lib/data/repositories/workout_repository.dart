@@ -717,6 +717,64 @@ class WorkoutRepository {
     }
   }
 
+  Future<void> reorderExercises(
+    String workoutId,
+    List<String> orderedExerciseIds,
+  ) async {
+    if (orderedExerciseIds.length < 2) return;
+    final now = DateTime.now();
+    await _db.transaction(() async {
+      final existing =
+          await (_db.select(_db.workoutExercises)
+                ..where((t) => t.workoutId.equals(workoutId))
+                ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+              .get();
+      if (existing.length < 2) return;
+      final byId = {for (final item in existing) item.id: item};
+      final ordered = <WorkoutExercise>[];
+      final seen = <String>{};
+      for (final id in orderedExerciseIds) {
+        final item = byId[id];
+        if (item != null && seen.add(id)) {
+          ordered.add(item);
+        }
+      }
+      for (final item in existing) {
+        if (seen.add(item.id)) {
+          ordered.add(item);
+        }
+      }
+
+      var changed = false;
+      for (var i = 0; i < ordered.length; i++) {
+        if (ordered[i].orderIndex != i + 1) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return;
+
+      for (var i = 0; i < ordered.length; i++) {
+        await (_db.update(_db.workoutExercises)
+              ..where((t) => t.id.equals(ordered[i].id)))
+            .write(WorkoutExercisesCompanion(orderIndex: Value(-(i + 1))));
+      }
+
+      for (var i = 0; i < ordered.length; i++) {
+        final updated = ordered[i].copyWith(
+          orderIndex: i + 1,
+          updatedAt: now,
+        );
+        await _db.update(_db.workoutExercises).replace(updated);
+        await _enqueueRow(
+          'upsert',
+          'workout_exercises',
+          _exercisePayload(updated),
+        );
+      }
+    });
+  }
+
   /// Deshace la última serie completada de la sesión `active`: pasa a
   /// `completed = false` sin borrarla (RF-1). Devuelve `null` si no hay
   /// nada que deshacer.

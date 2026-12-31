@@ -12,6 +12,7 @@ import '../theme/colors.dart';
 import '../unit_system_scope.dart';
 import '../widgets/exercise_chips.dart';
 import '../widgets/exercise_picker.dart';
+import '../widgets/exercise_reorder_sheet.dart';
 import 'exercise_info_view.dart';
 
 /// Serie de una sesión pasada en edición.
@@ -548,7 +549,26 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
                 secondary: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _label(theme, 'Ejercicios'),
+                    Row(
+                      children: [
+                        _label(theme, 'Ejercicios'),
+                        const Spacer(),
+                        if (_drafts.length >= 2)
+                          TextButton.icon(
+                            key: const Key('past-reorder-exercises'),
+                            onPressed: _openReorderSheet,
+                            style: TextButton.styleFrom(
+                              foregroundColor: kOnSurface,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: const Icon(Icons.swap_vert, size: 18),
+                            label: const Text('Ordenar'),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -626,6 +646,37 @@ class _PastWorkoutEditorViewState extends State<PastWorkoutEditorView> {
         ),
       ),
     );
+  }
+
+  Future<void> _openReorderSheet() async {
+    if (_drafts.length < 2) return;
+    final orderedKeys = await showExerciseReorderSheet(
+      context,
+      items: [
+        for (final draft in _drafts)
+          ExerciseReorderItem(
+            id: draft.key,
+            name: draft.name,
+            subtitle: draft.sets.length == 1
+                ? '1 serie'
+                : '${draft.sets.length} series',
+            exercise: draft.exercise,
+          ),
+      ],
+    );
+    if (orderedKeys == null || !mounted) return;
+    final byKey = {for (final draft in _drafts) draft.key: draft};
+    setState(() {
+      final reordered = <_DraftExercise>[];
+      for (final key in orderedKeys) {
+        final item = byKey.remove(key);
+        if (item != null) reordered.add(item);
+      }
+      reordered.addAll(byKey.values);
+      _drafts
+        ..clear()
+        ..addAll(reordered);
+    });
   }
 
   Widget _label(ThemeData theme, String text) => Text(

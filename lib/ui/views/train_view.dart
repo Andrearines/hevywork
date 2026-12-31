@@ -120,29 +120,73 @@ class _TrainViewState extends State<TrainView> {
     final width = MediaQuery.sizeOf(context).width;
     final sizeClass = windowSizeClassOf(width);
     final margin = adaptiveMarginOf(sizeClass);
+    final isWide = sizeClass == WindowSizeClass.expanded ||
+        sizeClass == WindowSizeClass.large;
+    final textTheme = Theme.of(context).textTheme;
+
+    final pageTitle = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'ENTRENAMIENTO',
+          style: textTheme.labelSmall?.copyWith(
+            color: kOnSurfaceVariant,
+            letterSpacing: 0.9,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Entrenar',
+          style: textTheme.headlineMedium?.copyWith(
+            color: kOnSurface,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ],
+    );
+
+    final modeToggle = PillToggle<TrainMode>(
+      expand: true,
+      selected: _mode,
+      onChanged: (mode) => setState(() => _mode = mode),
+      options: const [
+        (
+          value: TrainMode.register,
+          label: 'Registro en Vivo',
+          icon: Icons.play_circle_outline,
+        ),
+        (
+          value: TrainMode.history,
+          label: 'Historial & Calendario',
+          icon: Icons.calendar_month_outlined,
+        ),
+      ],
+    );
 
     final topControls = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: margin),
-          child: PillToggle<TrainMode>(
-            expand: true,
-            selected: _mode,
-            onChanged: (mode) => setState(() => _mode = mode),
-            options: const [
-              (
-                value: TrainMode.register,
-                label: 'Registro en Vivo',
-                icon: Icons.play_circle_outline,
-              ),
-              (
-                value: TrainMode.history,
-                label: 'Historial & Calendario',
-                icon: Icons.calendar_month_outlined,
-              ),
-            ],
-          ),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(flex: 2, child: pageTitle),
+                    const SizedBox(width: 16),
+                    Expanded(flex: 3, child: modeToggle),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    pageTitle,
+                    const SizedBox(height: 12),
+                    modeToggle,
+                  ],
+                ),
         ),
         const SizedBox(height: 16),
         StreamBuilder<Workout?>(
