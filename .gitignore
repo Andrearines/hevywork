@@ -61,3 +61,13 @@ app.*.map.json
 
 # Golden test failure diffs
 test/failures/
+
+
+node_modules/
+
+pkg/
+
+src/
+
+hevywork-3.0.0-1-x86_64.pkg.tar.zst
+hevywork-3.0.0.tar.gz
